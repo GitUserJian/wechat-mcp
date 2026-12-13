@@ -1,5 +1,15 @@
 # Configuration, Client Setup & Troubleshooting
 
+## Outbound ledger upgrade
+
+Use a separate `WECHAT_SEND_LEDGER` for each account. Stop older writers before opening a ledger with the new code. Missing account bindings are never inferred from the active profile. Use [the explicit migration workflow](REPLY.md#migrating-an-existing-ledger) for eligible queued work. No new send permission is enabled by migration.
+
+## Separate local accounts
+
+Use one [connection profile](COMPANION.md) per account for read-only access. For two legacy `--config` workers, choosing different `db_dir` values leaves other defaults shared. Set distinct `keys_file`, `decrypted_dir`, `runtime_dir`, `decoded_image_dir`, `media_export_dir` and `audio_export_dir` values. Keep optional archives and any explicit outbound ledger separate. Check both files with [maintenance isolation](MAINTENANCE.md#compare-two-storage-configurations) before starting either worker. The check is optional and cannot change your settings.
+
+Media tools return the actual output path. Configured exports use private subdirectories based on local source paths, the configured account when available, media type and content. Do not construct the path from the original filename or assume an old file was updated in place. Embedders passing both a history reader and a configuration must use the same snapshot directory for both.
+
 ## Configuration Precedence
 
 **Explicit CLI Flags > Environment Variables > JSON Config File > Auto-Discovery Defaults**
@@ -100,7 +110,7 @@ Copy [config.example.json](../config.example.json) to `~/.config/wechat-mcp/conf
 | `WECHAT_SEND_ALLOWED_TARGETS` | Empty (`filehelper` always allowed unless blocked) | Comma-separated session allowlist for outbound sending |
 | `WECHAT_SEND_BLOCKED_TARGETS` | Empty | Comma-separated session blocklist for outbound sending |
 | `WECHAT_SEND_TIMEOUT` | `15.0` | Timeout in seconds for outbound HTTP adapter calls |
-| `WECHAT_SEND_LEDGER` | `<runtime_dir>/outbound.sqlite` | Path to the SQLite WAL outbound idempotency ledger |
+| `WECHAT_SEND_LEDGER` | `<runtime_dir>/outbound.sqlite` | Private SQLite WAL operation ledger. Use a separate file per account and preserve it across upgrades. See [receipt recovery](REPLY.md#operation-receipts) |
 | `WECHAT_SEND_REQUIRE_ALLOWLIST` | `1` (`true`) | Require target to be in allowlist (`filehelper` exempt unless blocked); set `0` to opt out |
 | `WECHAT_SEND_ALLOW_GROUPS` | `0` (`false`) | Allow sending to `*@chatroom` group sessions when explicitly enabled |
 | `WECHAT_SEND_MIN_TARGET_INTERVAL` | `10.0` | Minimum seconds between consecutive sends to the same target |
@@ -188,7 +198,32 @@ command = "wechat-mcp"
 args = ["mcp", "--transport", "stdio"]
 ```
 
-### SSE Remote Companion
+### Read-only connections and Streamable HTTP
+
+Use [the Companion guide](COMPANION.md) to create a private profile and generate a stdio entry. A connection profile has a dedicated, read-only registry and never falls back to default account discovery. Keep one profile and one token per account. The profile is selected only by an explicit CLI option.
+
+```sh
+wechat-mcp mcp --connection-profile DIR --companion /absolute/path/to/wechat-companion
+wechat-mcp mcp --connection-profile DIR --transport streamable-http --port 8302
+```
+
+The Swift helper is optional. Without it, authorized local snapshot queries still work. Streamable HTTP uses `/mcp`, the selected profile's private `http-token` file and the exact loopback authority. A standalone demo requires both `--demo` and a distinct `--http-token-file`. A regular `--config`, `--db-dir` or `--demo` cannot be combined with a connection profile. The CLI never reads REST credentials for this transport.
+
+### Legacy SSE
+
+SSE still uses the standard tool catalog. Bind only to loopback. Use stdio or authenticated Streamable HTTP for a connection profile.
+
+### Optional scoped reads and action rehearsal
+
+`mcp --connection-profile DIR --message-tools` enables two more read-only tools. For stdio, `companion client-config` accepts the same flag. For HTTP, use it on the server.
+
+For [contacts, groups, Moments and notes](SOCIAL.md), use `--social-tools` with a registered snapshot or a new demo created with `companion init-demo --with-social`. Both `mcp` and `companion client-config` require a profile, explicit `--companion` and stdio. `--social-sandbox` includes these reads and enables private rehearsals on that demo only. The owner CLI uses `companion social` and requires `--sandbox` for rehearsals and operation lookup. Demo data and receipts stay under `social/` inside the profile. Saving a ZIP uses `social-exports/`. No global setting activates either surface.
+
+For the [desktop workspace](DESKTOP.md), use `companion init-demo --with-desktop` for a new synthetic profile or `companion init-desktop` with an explicit registered instance and generation. The private store lives under `desktop/` inside that profile. The owner invokes `companion desk` for JSON commands or `companion desktop` with a trusted `--app` and `--companion` for a local window. Specify `--profile` once per login. The optional `--desktop-tools` flag on `mcp` or `companion client-config` requires stdio and a trusted helper. It grants no authority to edit rules or record observations. Existing send and reply settings are independent.
+
+For local media jobs, initialize a new demo with `companion init-demo --with-media` or add an empty job store to a registered snapshot profile with `companion init-media`. Both `mcp` and `companion client-config` accept `--media-tools` only with a profile, explicit Companion and stdio. Read and media grants are required. Only synthetic profiles have a fixture publisher. See [media jobs](MEDIA_JOBS.md) for owner-only rules, authorization, output storage and examples.
+
+`companion init-demo --with-actions` creates a **new synthetic profile** with private exercise files. The separate `--action-sandbox` flag requires this profile, an explicit Swift Companion executable and stdio. It includes the additional read tools. No setting in a standard profile, environment variable or send adapter can activate the sandbox. See [the walkthrough](MESSAGE_ACTIONS.md).
 ```json
 {
   "mcpServers": {
@@ -200,6 +235,14 @@ args = ["mcp", "--transport", "stdio"]
 ```
 
 > **REST Token Note:** Starting the REST service via `wechat-mcp serve --mode api` (as well as `wechat-mcp api` and `wechat-mcp serve --mode all`) creates `<runtime_dir>/api-token` (`0600`) on first launch.
+
+### Read-only window observation
+
+Run `wechat-mcp companion window-status --app "$desk"` with the absolute path to the trusted project desktop program. Add `--stdio` for the separate [one-tool server](TOOLS.md#native-window-status). These options are local to this command. No profile, login, listening port, client configuration or default tool catalog is changed. See [how to interpret the counts](COMPANION.md#native-window-check).
+
+### Project maintenance
+
+[Owner commands](MAINTENANCE.md) need no new configuration file. `maintenance diagnose` accepts optional paths to trusted local programs and an initialized desktop profile. The desktop requires `--allow-update-check` and confirmation for each online check. CI and the disable switch take precedence. Offscreen verification reads no existing user cache.
 
 ### Additional Environment Variables
 
@@ -214,8 +257,8 @@ args = ["mcp", "--transport", "stdio"]
 | `WECHAT_SUMMARY_DEFAULT_TONE` | `analytical` (`Config`) / `technical` (`SummaryPipeline`) | Default editorial tone (`technical`, `executive`, `casual`, `bulletin`) |
 | `WECHAT_SUMMARY_DEFAULT_TEMPLATE` | `quick_brief` (`Config`) / `default_card` (`SummaryPipeline`) | Default visual card template for group link summaries |
 | `WECHAT_SUMMARY_TIMEOUT_SECONDS`, `WECHAT_SUMMARY_TIMEOUT` | `30` | Timeout in seconds for summary LLM HTTP calls |
-| `WECHAT_MCP_NO_UPDATE_CHECK` | Unset (`0`) | Set to `1` / `true` to disable daily GitHub Release update checks |
-| `WECHAT_MCP_CACHE_DIR` | `~/.config/wechat-mcp` | Directory where `update-check.json` is stored |
+| `WECHAT_MCP_NO_UPDATE_CHECK` | Unset (`0`) | Set to `1` / `true` to disable daily checks and explicit maintenance requests to GitHub |
+| `WECHAT_MCP_CACHE_DIR` | `~/.config/wechat-mcp` | Directory for `update-check.json`. Cleanup excludes custom locations |
 | `ONEBOT_SEND_API`, `ONEBOT_TOKEN`, `ONEBOT_SEND_TIMEOUT` | Fallback aliases | Legacy aliases for `WECHAT_SEND_API`, `WECHAT_SEND_TOKEN`, and `WECHAT_SEND_TIMEOUT` |
 
 ### Multimodal OCR & Voice Indexing Options

@@ -16,6 +16,7 @@
 """Comprehensive unit tests for the unified Click CLI router and all subcommands."""
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 import logging
@@ -238,13 +239,16 @@ def test_mcp_stdio_uses_configured_snapshot_when_source_is_unavailable(
 
 def test_cli_mcp_sse_dispatch(cli_runner: CliRunner):
     """wechat-mcp mcp --transport sse binds custom host and port."""
-    with patch("wechat_mcp.mcp.create_mcp_server") as mock_create_mcp:
+    with patch("wechat_mcp.mcp.create_mcp_server") as mock_create_mcp, patch("uvicorn.run") as run:
         mock_server = MagicMock()
         mock_create_mcp.return_value = mock_server
 
-        result = cli_runner.invoke(main, ["mcp", "--transport", "sse", "--host", "0.0.0.0", "--port", "8355"])
+        result = cli_runner.invoke(main, ["mcp", "--transport", "sse", "--host", "127.0.0.1", "--port", "8355"])
         assert result.exit_code == 0
-        mock_server.run.assert_called_once_with(transport="sse", host="0.0.0.0", port=8355)
+        assert (mock_server.settings.host, mock_server.settings.port) == ("127.0.0.1", 8355)
+        mock_server.sse_app.assert_called_once_with()
+        assert run.call_args.args[0] is mock_server.sse_app.return_value
+        assert run.call_args.kwargs["port"] == 8355 and not run.call_args.kwargs["access_log"]
 
 
 def test_cli_api_dispatch(cli_runner: CliRunner):
@@ -373,7 +377,7 @@ def test_cli_serve_modes(cli_runner: CliRunner):
         with patch("wechat_mcp.mcp.create_mcp_server") as mock_create_mcp:
             mock_srv = MagicMock()
             mock_create_mcp.return_value = mock_srv
-            with patch("threading.Thread") as mock_thread_cls:
+            with patch("threading.Thread") as mock_thread_cls, patch("uvicorn.run") as run:
                 mock_thread = MagicMock()
                 mock_thread_cls.return_value = mock_thread
 
@@ -383,7 +387,7 @@ def test_cli_serve_modes(cli_runner: CliRunner):
                 assert "REST API:    http://127.0.0.1:8300" in result.output
                 assert "FastMCP SSE: http://127.0.0.1:8301/sse" in result.output
                 assert mock_thread.start.called
-                assert mock_srv.run.called
+                assert mock_srv.sse_app.called and run.call_args.kwargs["port"] == 8301
 
 
 @pytest.mark.parametrize("command", ["api", "serve"])
@@ -405,12 +409,12 @@ def test_cli_dossier_favorites_index_and_find(cli_runner: CliRunner, tmp_path: P
     fav_dir.mkdir(parents=True)
     contact_dir.mkdir(parents=True)
 
-    with sqlite3.connect(contact_dir / "contact.db") as cdb:
+    with contextlib.closing(sqlite3.connect(contact_dir / "contact.db")) as cdb, cdb:
         cdb.execute("CREATE TABLE contact(id INT PRIMARY KEY, username TEXT, alias TEXT, remark TEXT, nick_name TEXT);")
         cdb.execute("INSERT INTO contact VALUES(1, 'wxid_alice', '', 'Alice Lead', 'Alice');")
         cdb.commit()
 
-    with sqlite3.connect(fav_dir / "favorite.db") as fdb:
+    with contextlib.closing(sqlite3.connect(fav_dir / "favorite.db")) as fdb, fdb:
         fdb.execute(
             "CREATE TABLE fav_db_item(local_id INT PRIMARY KEY, server_id INT, type INT, update_time INT, content TEXT, source_id TEXT, fromusr TEXT, realchatname TEXT, star INT);"
         )
@@ -514,18 +518,18 @@ def test_cli_index_chats_and_find_kind_chat(cli_runner: CliRunner, tmp_path: Pat
     for d in (msg_dir, contact_dir, sess_dir):
         d.mkdir(parents=True)
 
-    with sqlite3.connect(contact_dir / "contact.db") as cdb:
+    with contextlib.closing(sqlite3.connect(contact_dir / "contact.db")) as cdb, cdb:
         cdb.execute("CREATE TABLE contact(id INT PRIMARY KEY, username TEXT, alias TEXT, remark TEXT, nick_name TEXT);")
         cdb.execute("INSERT INTO contact VALUES(1, 'wxid_alice', '', 'Alice Lead', 'Alice');")
         cdb.commit()
 
-    with sqlite3.connect(sess_dir / "session.db") as sdb:
+    with contextlib.closing(sqlite3.connect(sess_dir / "session.db")) as sdb, sdb:
         sdb.execute("CREATE TABLE SessionTable(username TEXT PRIMARY KEY);")
         sdb.execute("INSERT INTO SessionTable VALUES('wxid_alice');")
         sdb.commit()
 
     t_alice = md5_table("wxid_alice")
-    with sqlite3.connect(msg_dir / "message_0.db") as mdb:
+    with contextlib.closing(sqlite3.connect(msg_dir / "message_0.db")) as mdb, mdb:
         mdb.execute("CREATE TABLE Name2Id(user_name TEXT PRIMARY KEY, is_session INTEGER);")
         mdb.execute("INSERT INTO Name2Id(rowid, user_name, is_session) VALUES(1, 'wxid_alice', 0);")
         mdb.execute(
@@ -600,11 +604,11 @@ def test_cli_index_files_and_find_kind_file(cli_runner: CliRunner, tmp_path: Pat
     sess_dir = db_dir / "session"
     for d in (msg_dir, contact_dir, sess_dir):
         d.mkdir(parents=True)
-    with sqlite3.connect(contact_dir / "contact.db") as cdb:
+    with contextlib.closing(sqlite3.connect(contact_dir / "contact.db")) as cdb, cdb:
         cdb.execute("CREATE TABLE contact(id INT PRIMARY KEY, username TEXT, alias TEXT, remark TEXT, nick_name TEXT);")
         cdb.execute("INSERT INTO contact VALUES(1, 'wxid_bob', '', 'Bob', 'Bob');")
         cdb.commit()
-    with sqlite3.connect(sess_dir / "session.db") as sdb:
+    with contextlib.closing(sqlite3.connect(sess_dir / "session.db")) as sdb, sdb:
         sdb.execute("CREATE TABLE SessionTable(username TEXT PRIMARY KEY, unread_count INT, summary TEXT, is_hidden INT, sort_timestamp INT, last_timestamp INT);")
         sdb.execute("INSERT INTO SessionTable VALUES('wxid_bob', 0, '', 0, 1796700000, 1796700000);")
         sdb.commit()
@@ -626,7 +630,7 @@ def test_cli_index_files_and_find_kind_file(cli_runner: CliRunner, tmp_path: Pat
         "<msg><appmsg><title>VendorMatrix.xlsx</title><type>6</type>"
         "<appattach><totallen>512</totallen><fileext>xlsx</fileext></appattach></appmsg></msg>"
     )
-    with sqlite3.connect(msg_dir / "message_0.db") as mdb:
+    with contextlib.closing(sqlite3.connect(msg_dir / "message_0.db")) as mdb, mdb:
         mdb.execute("CREATE TABLE Name2Id(user_name TEXT PRIMARY KEY, is_session INTEGER);")
         mdb.execute("INSERT INTO Name2Id(rowid, user_name, is_session) VALUES(1, 'wxid_bob', 0);")
         mdb.execute(

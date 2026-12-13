@@ -89,3 +89,9 @@ export/
 exports/
 *.export.json
 
+
+# Swift companion development products
+companion/.build/
+companion/.swiftpm/
+desktop/.build/
+desktop/.swiftpm/

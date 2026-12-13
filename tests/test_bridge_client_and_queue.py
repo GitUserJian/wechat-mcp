@@ -16,6 +16,7 @@
 """Tests for SSRF-hardened bridge_client, doctor 4.2+/iLink checks, and CLI bridge/iLink queue UX."""
 from __future__ import annotations
 
+import contextlib
 import http.server
 import json
 from pathlib import Path
@@ -245,6 +246,17 @@ def test_bridge_url_validation_and_redirect_blocking() -> None:
         assert st_unreachable["reachable"] is False
     finally:
         mock_srv.close()
+
+
+@pytest.fixture(autouse=True)
+def _isolate_ambient_wechat_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Keep CLI bridge-queue tests independent of any host WeChat installation or config."""
+    blank_home = tmp_path / "_home"
+    blank_home.mkdir(exist_ok=True)
+    monkeypatch.setenv("HOME", str(blank_home))
+    monkeypatch.setenv("USERPROFILE", str(blank_home))
+    for key in ("WECHAT_CONFIG_FILE", "WECHAT_WXID", "WECHAT_DB_DIR", "WECHAT_DECRYPTED_DIR"):
+        monkeypatch.delenv(key, raising=False)
 
 
 def test_bridge_client_status_approvals_ilink_and_ledger_reconciliation(tmp_path: Path) -> None:
@@ -508,7 +520,8 @@ def test_bridge_hardening_proxy_bypass_redaction_and_reconcile_edge_cases(
             ],
         )
         assert res_unk.exit_code == 1
-        assert ledger.get("k-unk")["state"] == DeliveryState.AWAITING_APPROVAL.value
+        assert ledger.get("k-unk")["state"] == DeliveryState.UNKNOWN.value
+        assert ledger.claim_deliverable() == []
         mock_srv.force_approve_state = None
 
         # 6. Staged reconciliation preserves consecutive_failures & is idempotent on 2nd call
@@ -518,7 +531,7 @@ def test_bridge_hardening_proxy_bypass_redaction_and_reconcile_edge_cases(
             "bridge_approval_required:apr-stg",
             metadata_update={"bridge_approval_required": True},
         )
-        with sqlite3.connect(ledger_path) as conn:
+        with contextlib.closing(sqlite3.connect(ledger_path)) as conn, conn:
             conn.execute("UPDATE queue_state SET consecutive_failures = 2 WHERE id = 1;")
             conn.commit()
         r1 = ledger.reconcile_bridge_approval("apr-stg", delivery_state=DeliveryState.STAGED.value)

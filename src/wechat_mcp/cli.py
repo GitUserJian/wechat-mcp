@@ -31,6 +31,7 @@ from typing import Any, Optional
 import click
 
 from wechat_mcp import __version__
+from wechat_mcp.companion.cli import companion
 from wechat_mcp.config import (
     Config,
     WeChatConfigError,
@@ -48,6 +49,7 @@ from wechat_mcp.crypto.sync import (
     write_sync_status_file,
 )
 from wechat_mcp.db.moments_refresh import refresh_moments
+from wechat_mcp.maintenance.cli import maintenance
 from wechat_mcp.private_files import (
     cross_process_file_lock,
     invoking_user_owner,
@@ -81,6 +83,10 @@ def main(ctx: click.Context, config: str | None, verbose: bool) -> None:
         logging.getLogger().setLevel(logging.DEBUG)
         logger.setLevel(logging.DEBUG)
     ctx.call_on_close(lambda: _notify_update_safe(ctx.invoked_subcommand))
+
+
+main.add_command(companion)
+main.add_command(maintenance)
 
 
 def _resolve_config_path(ctx: click.Context, local_config: str | None) -> str | None:
@@ -904,9 +910,18 @@ def decrypt(db_path: str, output_path: str, key: str) -> None:
 
 
 @main.command()
-@click.option("--transport", type=click.Choice(["stdio", "sse"]), default="stdio", help="MCP transport mechanism")
-@click.option("--host", default=None, help="Host to bind for SSE transport")
-@click.option("--port", type=int, default=None, help="Port to bind for SSE transport")
+@click.option("--transport", type=click.Choice(["stdio", "sse", "streamable-http"]), default="stdio", help="MCP transport mechanism")
+@click.option("--host", default=None, help="Loopback address for SSE or Streamable HTTP")
+@click.option("--port", type=click.IntRange(1, 65535), default=None, help="SSE port (8301) or Streamable HTTP port (8302)")
+@click.option("--connection-profile", type=click.Path(file_okay=False, path_type=Path), help="Use an isolated read-only profile")
+@click.option("--message-tools", is_flag=True, help="Include allowed conversation summaries and counts for a profile")
+@click.option("--media-tools", is_flag=True, help="Enable scoped private media jobs for an initialized stdio profile")
+@click.option("--action-sandbox", is_flag=True, help="Simulate actions in an explicit synthetic stdio profile only")
+@click.option("--social-tools", is_flag=True, help="Read an authorized directory, groups, Moments and notes over stdio")
+@click.option("--social-sandbox", is_flag=True, help="Include social tools and synthetic rehearsals over stdio")
+@click.option("--desktop-tools", is_flag=True, help="Include read-only desktop tools for an initialized stdio profile")
+@click.option("--companion", type=click.Path(dir_okay=False, path_type=Path), help="Absolute path to a trusted Swift Companion")
+@click.option("--http-token-file", type=click.Path(dir_okay=False, path_type=Path), help="Private token file for demo HTTP. Profiles use their own http-token")
 @click.option("--db-dir", type=click.Path(), default=None, help="WeChat db_storage directory")
 @click.option("--config", "-c", type=click.Path(dir_okay=False), default=None, help="Path to config.json file")
 @click.option("--core-only", is_flag=True, default=False, envvar="WECHAT_MCP_CORE_ONLY", help="Expose only the 38 wechat_core_* tools (omit 10 legacy aliases)")
@@ -923,17 +938,127 @@ def mcp(
     core_only: bool,
     demo: bool,
     demo_dir: str | None,
+    connection_profile: Path | None,
+    companion: Path | None,
+    http_token_file: Path | None,
+    message_tools: bool,
+    action_sandbox: bool,
+    media_tools: bool,
+    social_tools: bool,
+    social_sandbox: bool,
+    desktop_tools: bool,
 ) -> None:
-    """Run the FastMCP server exposing 48 tools (or 38 with --core-only)."""
+    """Run FastMCP with 48 tools, 38 core tools or a read-only connection profile."""
+    from wechat_mcp.companion.profile import ConnectionProblem, Profile
     from wechat_mcp.db.reader import HistoryReader
     from wechat_mcp.mcp import create_mcp_server
 
-    if demo:
+    address = "127.0.0.1" if host in (None, "localhost") else host
+    if transport != "stdio" and address not in ("127.0.0.1", "::1"):
+        raise click.UsageError("MCP HTTP transports require a loopback address.")
+    if media_tools and (transport != "stdio" or connection_profile is None or companion is None):
+        raise click.UsageError("--media-tools requires stdio, --connection-profile and --companion.")
+    if desktop_tools and (transport != "stdio" or connection_profile is None or companion is None):
+        raise click.UsageError("--desktop-tools requires stdio, --connection-profile and --companion.")
+    if (social_tools or social_sandbox) and (transport != "stdio" or connection_profile is None or companion is None):
+        raise click.UsageError("Social tools require stdio, --connection-profile and --companion.")
+    if action_sandbox and (transport != "stdio" or connection_profile is None or companion is None):
+        raise click.UsageError("--action-sandbox requires stdio, --connection-profile and --companion.")
+    if (companion is not None or message_tools) and connection_profile is None:
+        raise click.UsageError("--companion and --message-tools require --connection-profile.")
+    if http_token_file is not None and (transport != "streamable-http" or not demo):
+        raise click.UsageError("--http-token-file is only used with --demo --transport streamable-http.")
+    if transport == "streamable-http" and connection_profile is None and not (demo and http_token_file):
+        raise click.UsageError("Streamable HTTP requires --connection-profile or --demo with --http-token-file.")
+
+    if connection_profile is not None:
+        from wechat_mcp.companion.manager import ConnectionManager
+        from wechat_mcp.mcp.connection import Snapshot, create_connection_server
+
+        if demo or demo_dir or db_dir or _resolve_config_path(ctx, config) or transport == "sse":
+            raise click.UsageError("Use a connection profile alone over stdio or authenticated Streamable HTTP.")
+        try:
+            bound = Profile(connection_profile)
+        except ConnectionProblem as exc:
+            raise click.ClickException(exc.code) from None
+        manager = ConnectionManager(bound, companion)
+        snapshot = Snapshot(bound)
+        ctx.call_on_close(manager.close)
+        ctx.call_on_close(snapshot.close)
+        server = create_connection_server(
+            manager, snapshot, message_tools=message_tools or action_sandbox or media_tools
+        )
+        if desktop_tools:
+            import sqlite3
+
+            from wechat_mcp.companion.client import executable_path
+            from wechat_mcp.desk.service import Desk
+            from wechat_mcp.desk.store import Store
+            from wechat_mcp.mcp.desktop import install_desktop
+            from wechat_mcp.media_jobs.source import Sources
+            from wechat_mcp.social.scope import Access
+
+            try:
+                executable_path(companion)
+                install_desktop(server, Desk(Store(Access(Sources(manager, snapshot)))))
+            except ConnectionProblem as exc:
+                raise click.ClickException(exc.code) from None
+            except (OSError, sqlite3.Error, ValueError):
+                raise click.ClickException("Desktop workspace unavailable") from None
+        if social_tools or social_sandbox:
+            import sqlite3
+
+            from wechat_mcp.companion.client import executable_path
+            from wechat_mcp.mcp.social import install_social
+            from wechat_mcp.media_jobs.source import Sources
+            from wechat_mcp.social.scope import Access
+
+            try:
+                executable_path(companion)
+                install_social(server, Access(Sources(manager, snapshot), sandbox=social_sandbox))
+            except ConnectionProblem as exc:
+                raise click.ClickException(exc.code) from None
+            except (OSError, sqlite3.Error, ValueError):
+                raise click.ClickException("Social workspace unavailable") from None
+        if media_tools:
+            import sqlite3
+
+            from wechat_mcp.companion.client import executable_path
+            from wechat_mcp.mcp.media_jobs import install_media
+            from wechat_mcp.media_jobs.service import Jobs
+            from wechat_mcp.media_jobs.source import Sources
+
+            try:
+                executable_path(companion)
+                install_media(server, Jobs(Sources(manager, snapshot)))
+            except ConnectionProblem as exc:
+                raise click.ClickException(exc.code) from None
+            except (OSError, sqlite3.Error):
+                raise click.ClickException("Media workspace unavailable") from None
+        if action_sandbox:
+            import sqlite3
+
+            from wechat_mcp.companion.client import executable_path
+            from wechat_mcp.mcp.sandbox import install_sandbox
+            from wechat_mcp.messaging.sandbox import ActionSandbox
+
+            try:
+                executable_path(companion)
+                install_sandbox(server, ActionSandbox(manager, snapshot))
+            except ConnectionProblem as exc:
+                raise click.ClickException(exc.code) from None
+            except (OSError, sqlite3.Error):
+                raise click.ClickException("Sandbox unavailable") from None
+        http_token_file = bound.root / "http-token"
+    elif demo:
         from wechat_mcp.demo import create_demo_workspace
 
         try:
+            if http_token_file:
+                from wechat_mcp.mcp.http import read_token
+                read_token(http_token_file)
             ws = create_demo_workspace(demo_dir)
-        except (ValueError, OSError) as exc:
+        except (ValueError, OSError, ConnectionProblem) as exc:
             raise click.ClickException(str(exc)) from exc
         click.echo(
             f"Starting FastMCP DEMO server (synthetic data only) at {ws.root_dir}...",
@@ -965,10 +1090,19 @@ def mcp(
     click.echo(f"Starting FastMCP server with transport={transport}...", err=True)
     if transport == "stdio":
         server.run(transport="stdio")
+    elif transport == "streamable-http":
+        from wechat_mcp.mcp.http import restrict_demo_tools, run_http
+
+        try:
+            if demo:
+                restrict_demo_tools(server)
+            run_http(server, address, port or 8302, http_token_file)
+        except ConnectionProblem as exc:
+            raise click.ClickException(exc.code) from None
     else:
-        h = host or "127.0.0.1"
-        p = port or 8301
-        server.run(transport="sse", host=h, port=p)
+        from wechat_mcp.mcp.http import run_sse
+
+        run_sse(server, address, port or 8301)
 
 
 @main.command()
@@ -1038,7 +1172,9 @@ def send(
         raise click.ClickException(str(exc)) from exc
 
     click.echo(json.dumps(result, ensure_ascii=False))
-    if result.get("status") not in ("ok", "staged", "awaiting_approval", "pending"):
+    if result.get("status") == "unknown":
+        ctx.exit(2)
+    if result.get("status") not in ("ok", "staged", "awaiting_approval", "pending", "submitted"):
         raise click.ClickException("send failed: " + str(result.get("result")))
 
 
@@ -1098,6 +1234,9 @@ def send_queue_status(
             "counts": {
                 "pending": 0,
                 "sending": 0,
+                "submitted": 0,
+                "unknown": 0,
+                "unbound": 0,
                 "staged": 0,
                 "unwired": 0,
                 "sent": 0,
@@ -1123,24 +1262,52 @@ def send_queue_status(
 
 
 @send_queue.command("list")
+@click.option("--unbound", is_flag=True, help="Show unbound work without message bodies")
 @click.option("--limit", type=int, default=100, show_default=True, help="Max approval rows to show")
 @click.option("--ledger", type=click.Path(), default=None, help="Optional outbound SQLite ledger path")
 @click.option("--config", "-c", type=click.Path(dir_okay=False), default=None, help="Path to config.json file")
 @click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON")
 @click.pass_context
 def send_queue_list(
-    ctx: click.Context, limit: int, ledger: str | None, config: str | None, as_json: bool
+    ctx: click.Context, limit: int, unbound: bool, ledger: str | None, config: str | None, as_json: bool
 ) -> None:
     """List outbound messages currently awaiting human approval."""
     from wechat_mcp.reply.ledger import OutboundLedger
 
-    _, ledger_path = _resolve_send_queue_context(ctx, config, ledger)
-    if not ledger_path.is_file():
-        payload = {"approvals": [], "total": 0}
-    else:
-        rows = OutboundLedger(ledger_path).list_approvals(limit=limit)
-        payload = {"approvals": rows, "total": len(rows)}
+    cfg, ledger_path = _resolve_send_queue_context(ctx, config, ledger)
+    rows = []
+    if ledger_path.is_file():
+        queue = OutboundLedger(ledger_path)
+        rows = queue.list_unbound(limit) if unbound else queue.list_approvals(
+            limit=limit, account_id=cfg.wxid if cfg else "",
+        )
+    payload = {"unbound" if unbound else "approvals": rows, "total": len(rows)}
     click.echo(json.dumps(payload, ensure_ascii=False, indent=2 if as_json else None))
+
+
+@send_queue.command("bind")
+@click.argument("key")
+@click.option("--account", required=True, help="Must match the selected profile's account ID")
+@click.option("--target", required=True, help="Must match the stored target exactly")
+@click.option("--ledger", type=click.Path(), default=None, help="Optional outbound SQLite ledger path")
+@click.option("--config", "-c", type=click.Path(dir_okay=False), default=None, help="Path to config.json file")
+@click.pass_context
+def send_queue_bind(
+    ctx: click.Context, key: str, account: str, target: str, ledger: str | None, config: str | None,
+) -> None:
+    """Bind one unbound local queue item for review. Never approve or send it."""
+    from wechat_mcp.reply.ledger import OutboundLedger
+
+    cfg, path = _resolve_send_queue_context(ctx, config, ledger)
+    if not cfg or not account.strip() or account.strip() != (cfg.wxid or "").strip():
+        raise click.ClickException("Account must match the selected profile")
+    if not path.is_file():
+        raise click.ClickException("Outbound ledger not found")
+    try:
+        result = OutboundLedger(path).bind_unbound(key, account_id=account, target=target)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(result, ensure_ascii=False))
 
 
 @send_queue.command("approve")
@@ -1207,11 +1374,13 @@ def send_queue_approve(
         ) as exc:
             raise click.ClickException(str(exc)) from exc
         click.echo(json.dumps(res, ensure_ascii=False, indent=2 if as_json else None))
-        if res.get("status") not in ("ok", "pending"):
+        if res.get("status") == "unknown":
+            ctx.exit(2)
+        if res.get("status") not in ("ok", "pending", "submitted", "staged", "awaiting_approval"):
             raise click.ClickException("approved send failed: " + str(res.get("result")))
         return
 
-    res = out_ledger.approve(key)
+    res = out_ledger.approve(key, account_id=cfg.wxid if cfg else "")
     if res.get("status") == "not_found":
         raise click.ClickException(f"Outbound request '{key}' not found")
     if not res.get("updated") and res.get("status") != "pending":
@@ -1239,10 +1408,10 @@ def send_queue_reject(
     """Reject an awaiting_approval or pending outbound request."""
     from wechat_mcp.reply.ledger import OutboundLedger
 
-    _, ledger_path = _resolve_send_queue_context(ctx, config, ledger)
+    cfg, ledger_path = _resolve_send_queue_context(ctx, config, ledger)
     if not ledger_path.is_file():
         raise click.ClickException(f"Outbound ledger not found: {ledger_path}")
-    res = OutboundLedger(ledger_path).reject(key, reason=reason)
+    res = OutboundLedger(ledger_path).reject(key, reason=reason, account_id=cfg.wxid if cfg else "")
     if res.get("status") == "not_found":
         raise click.ClickException(f"Outbound request '{key}' not found")
     if not res.get("updated") and res.get("status") != "rejected":
@@ -1356,12 +1525,39 @@ def _redact_bridge_payload(payload: Any) -> Any:
     return _walk_text_fields(scrubbed)
 
 
-def _parse_bridge_approval_state(bridge_res: dict[str, Any]) -> Optional[str]:
-    """Return explicit 'sent' or 'staged' from bridge response, or None when unrecognized."""
-    raw = str(bridge_res.get("state") or "").strip().lower()
-    if raw in ("sent", "staged"):
-        return raw
-    return None
+def _bridge_decision(
+    ctx: click.Context, approval_id: str, ledger: str | None, config: str | None,
+    api_url: str | None, as_json: bool, *, approve: bool, reason: str = "",
+) -> None:
+    import sqlite3
+
+    from wechat_mcp.privacy import redact_sensitive
+    from wechat_mcp.reply.ledger import OutboundLedger
+    from wechat_mcp.send import resolve_approval, resolve_outbound_ledger_path
+
+    cfg, adapter, _ = _resolve_bridge_api_context(ctx, config, api_url)
+    ledger_arg = ledger or ((ctx.obj or {}).get("send_queue_ledger") if ctx else None)
+    path = resolve_outbound_ledger_path(config=cfg, ledger_path=ledger_arg)
+    try:
+        result = resolve_approval(
+            adapter, approval_id, approve=approve, note=reason, account_id=cfg.wxid if cfg else "",
+            ledger=OutboundLedger(path) if path.is_file() else None,
+        )
+    except (sqlite3.Error, ValueError, OSError) as exc:
+        raise click.ClickException(redact_sensitive(str(exc))) from exc
+    payload = _redact_bridge_payload(result)
+    info = payload["ledger_reconciled"]
+    if as_json:
+        click.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+    elif payload["status"] == "partial":
+        click.secho(f"{info['error']}. {info['hint']}", fg="yellow", err=True)
+    else:
+        click.secho(
+            f"Bridge approval {approval_id} ({info['state']}). Reconciled {info['matched_count']} local row(s).",
+            fg="green" if payload["status"] == "ok" else "yellow",
+        )
+    if payload["status"] in ("partial", "unknown"):
+        ctx.exit(1 if payload["status"] == "partial" else 2)
 
 
 @send_queue.command("bridge-status")
@@ -1449,107 +1645,7 @@ def send_queue_bridge_approve(
     as_json: bool,
 ) -> None:
     """Approve an item on the bridge and reconcile any matching local OutboundLedger row."""
-    import sqlite3
-
-    from wechat_mcp.bridge_client import BridgeClientError, resolve_bridge_approval
-    from wechat_mcp.privacy import redact_sensitive
-    from wechat_mcp.reply.ledger import OutboundLedger
-    from wechat_mcp.send import resolve_outbound_ledger_path
-
-    cfg, adapter, _ = _resolve_bridge_api_context(ctx, config, api_url)
-    ledger_arg = ledger or ((ctx.obj or {}).get("send_queue_ledger") if ctx else None)
-    ledger_path = resolve_outbound_ledger_path(config=cfg, ledger_path=ledger_arg)
-    try:
-        bridge_res = resolve_bridge_approval(
-            adapter.api_url,
-            approval_id,
-            approve=True,
-            token=adapter.token,
-        )
-    except (BridgeClientError, ValueError) as exc:
-        raise click.ClickException(redact_sensitive(str(exc))) from exc
-
-    delivery_state = _parse_bridge_approval_state(bridge_res)
-    if delivery_state is None:
-        err_msg = (
-            f"Bridge /approve returned unrecognized delivery state {bridge_res.get('state')!r}; "
-            "local ledger left untouched."
-        )
-        partial_payload = _redact_bridge_payload(
-            {
-                "status": "partial",
-                "approval_id": approval_id,
-                "bridge": bridge_res,
-                "ledger_reconciled": {
-                    "matched_count": 0,
-                    "updated_keys": [],
-                    "reconciled": False,
-                    "error": err_msg,
-                },
-            }
-        )
-        if as_json:
-            click.echo(json.dumps(partial_payload, ensure_ascii=False, indent=2))
-        else:
-            click.secho(err_msg, fg="red", err=True)
-        sys.exit(1)
-
-    if ledger_path.is_file():
-        try:
-            reconciled = OutboundLedger(ledger_path).reconcile_bridge_approval(
-                approval_id, delivery_state=delivery_state
-            )
-        except sqlite3.Error as exc:
-            err_msg = redact_sensitive(str(exc) or type(exc).__name__)
-            partial_payload = _redact_bridge_payload(
-                {
-                    "status": "partial",
-                    "approval_id": approval_id,
-                    "bridge": bridge_res,
-                    "ledger_reconciled": {
-                        "matched_count": 0,
-                        "updated_keys": [],
-                        "state": delivery_state,
-                        "approval_id": approval_id,
-                        "reconciled": False,
-                        "error": err_msg,
-                        "hint": f"Bridge approval succeeded ({delivery_state}); re-run `wechat-mcp send-queue bridge-approve {approval_id}` after SQLite lock clears.",
-                    },
-                }
-            )
-            if as_json:
-                click.echo(json.dumps(partial_payload, ensure_ascii=False, indent=2))
-            else:
-                click.secho(
-                    f"Bridge approval {approval_id} succeeded ({delivery_state}), but local ledger reconciliation failed: {err_msg}",
-                    fg="yellow",
-                    err=True,
-                )
-            sys.exit(1)
-    else:
-        reconciled = {
-            "matched_count": 0,
-            "updated_keys": [],
-            "state": delivery_state,
-            "approval_id": approval_id,
-            "ledger_exists": False,
-        }
-
-    payload = _redact_bridge_payload(
-        {
-            "status": "ok",
-            "approval_id": approval_id,
-            "bridge": bridge_res,
-            "ledger_reconciled": reconciled,
-        }
-    )
-    if as_json:
-        click.echo(json.dumps(payload, ensure_ascii=False, indent=2))
-        return
-    click.secho(
-        f"Bridge approval {approval_id} approved ({delivery_state}); reconciled {reconciled['matched_count']} local row(s).",
-        fg="green",
-    )
+    _bridge_decision(ctx, approval_id, ledger, config, api_url, as_json, approve=True)
 
 
 @send_queue.command("bridge-reject")
@@ -1570,82 +1666,7 @@ def send_queue_bridge_reject(
     as_json: bool,
 ) -> None:
     """Reject a bridge approval and mark any matching local OutboundLedger row rejected."""
-    import sqlite3
-
-    from wechat_mcp.bridge_client import BridgeClientError, resolve_bridge_approval
-    from wechat_mcp.privacy import redact_sensitive
-    from wechat_mcp.reply.ledger import OutboundLedger
-    from wechat_mcp.send import resolve_outbound_ledger_path
-
-    cfg, adapter, _ = _resolve_bridge_api_context(ctx, config, api_url)
-    ledger_arg = ledger or ((ctx.obj or {}).get("send_queue_ledger") if ctx else None)
-    ledger_path = resolve_outbound_ledger_path(config=cfg, ledger_path=ledger_arg)
-    try:
-        bridge_res = resolve_bridge_approval(
-            adapter.api_url,
-            approval_id,
-            approve=False,
-            note=reason,
-            token=adapter.token,
-        )
-    except (BridgeClientError, ValueError) as exc:
-        raise click.ClickException(redact_sensitive(str(exc))) from exc
-
-    if ledger_path.is_file():
-        try:
-            reconciled = OutboundLedger(ledger_path).reconcile_bridge_approval(
-                approval_id, delivery_state="rejected", reason=reason
-            )
-        except sqlite3.Error as exc:
-            err_msg = redact_sensitive(str(exc) or type(exc).__name__)
-            partial_payload = _redact_bridge_payload(
-                {
-                    "status": "partial",
-                    "approval_id": approval_id,
-                    "bridge": bridge_res,
-                    "ledger_reconciled": {
-                        "matched_count": 0,
-                        "updated_keys": [],
-                        "state": "rejected",
-                        "approval_id": approval_id,
-                        "reconciled": False,
-                        "error": err_msg,
-                        "hint": f"Bridge rejection succeeded; re-run `wechat-mcp send-queue bridge-reject {approval_id}` after SQLite lock clears.",
-                    },
-                }
-            )
-            if as_json:
-                click.echo(json.dumps(partial_payload, ensure_ascii=False, indent=2))
-            else:
-                click.secho(
-                    f"Bridge approval {approval_id} rejected, but local ledger reconciliation failed: {err_msg}",
-                    fg="yellow",
-                    err=True,
-                )
-            sys.exit(1)
-    else:
-        reconciled = {
-            "matched_count": 0,
-            "updated_keys": [],
-            "state": "rejected",
-            "approval_id": approval_id,
-            "ledger_exists": False,
-        }
-
-    payload = _redact_bridge_payload(
-        {
-            "status": "ok",
-            "approval_id": approval_id,
-            "bridge": bridge_res,
-            "ledger_reconciled": reconciled,
-        }
-    )
-    if as_json:
-        click.echo(json.dumps(payload, ensure_ascii=False, indent=2))
-        return
-    click.echo(
-        f"Bridge approval {approval_id} rejected; reconciled {reconciled['matched_count']} local row(s)."
-    )
+    _bridge_decision(ctx, approval_id, ledger, config, api_url, as_json, approve=False, reason=reason)
 
 
 @send_queue.command("ilink-senders")
@@ -1778,12 +1799,11 @@ def send_queue_review(
         derive_bridge_base_url,
         list_bridge_approvals,
         list_ilink_senders,
-        resolve_bridge_approval,
         resolve_ilink_sender,
     )
     from wechat_mcp.privacy import redact_sensitive, redact_text
     from wechat_mcp.reply.ledger import OutboundLedger
-    from wechat_mcp.send import SendAdapterConfig, approve_and_send
+    from wechat_mcp.send import SendAdapterConfig, approve_and_send, resolve_approval
 
     cfg, ledger_path = _resolve_send_queue_context(ctx, config, ledger)
     try:
@@ -1800,7 +1820,7 @@ def send_queue_review(
     local_rows: list[dict[str, Any]] = []
     if ledger_path.is_file():
         out_ledger = OutboundLedger(ledger_path)
-        for row in out_ledger.list_approvals(limit=100):
+        for row in out_ledger.list_approvals(limit=100, account_id=cfg.wxid if cfg else ""):
             raw_meta = row.get("metadata")
             meta: dict[str, Any] = {}
             if isinstance(raw_meta, str) and raw_meta.strip():
@@ -1868,15 +1888,16 @@ def send_queue_review(
             try:
                 if adapter.api_url:
                     res = approve_and_send(key, config=cfg, ledger=out_ledger, api_url=adapter.api_url)
-                    click.secho(f"  -> {res.get('status')}", fg="green")
+                    color = "green" if res.get("status") == "ok" else "yellow"
+                    click.secho(f"  -> {res.get('status')}", fg=color)
                 else:
-                    out_ledger.approve(key)
+                    out_ledger.approve(key, account_id=cfg.wxid if cfg else "")
                     click.secho("  -> marked pending", fg="green")
             except Exception as exc:
                 click.secho(f"  -> approve failed: {redact_sensitive(str(exc))}", fg="red")
         elif action == "r":
             reason = click.prompt("Rejection reason (optional)", default="", show_default=False)
-            out_ledger.reject(key, reason=reason)
+            out_ledger.reject(key, reason=reason, account_id=cfg.wxid if cfg else "")
             click.echo("  -> rejected")
 
     for appr in bridge_rows:
@@ -1890,52 +1911,18 @@ def send_queue_review(
             return
         if action == "s":
             continue
-        if action == "a":
+        if action in ("a", "r"):
+            note = click.prompt("Rejection note (optional)", default="", show_default=False) if action == "r" else ""
             try:
-                res = resolve_bridge_approval(
-                    adapter.api_url or "", appr_id, approve=True, token=adapter.token
+                result = resolve_approval(
+                    adapter, appr_id, approve=action == "a", note=note, ledger=out_ledger,
+                    account_id=cfg.wxid if cfg else "",
                 )
-                dstate = _parse_bridge_approval_state(res)
-                if dstate is None:
-                    click.secho(
-                        f"  -> bridge returned unrecognized state {res.get('state')!r}; local ledger left untouched",
-                        fg="yellow",
-                    )
-                    continue
-                if ledger_path.is_file():
-                    try:
-                        OutboundLedger(ledger_path).reconcile_bridge_approval(
-                            appr_id, delivery_state=dstate
-                        )
-                    except sqlite3.Error as exc:
-                        click.secho(
-                            f"  -> bridge approved ({dstate}), but local ledger reconcile failed: {redact_sensitive(str(exc))}",
-                            fg="yellow",
-                        )
-                        continue
-                click.secho(f"  -> bridge approved ({dstate})", fg="green")
-            except (BridgeClientError, ValueError) as exc:
-                click.secho(f"  -> approve failed: {redact_sensitive(str(exc))}", fg="red")
-        elif action == "r":
-            reason = click.prompt("Rejection note (optional)", default="", show_default=False)
-            try:
-                resolve_bridge_approval(
-                    adapter.api_url or "", appr_id, approve=False, note=reason, token=adapter.token
-                )
-                if ledger_path.is_file():
-                    try:
-                        OutboundLedger(ledger_path).reconcile_bridge_approval(
-                            appr_id, delivery_state="rejected", reason=reason
-                        )
-                    except sqlite3.Error as exc:
-                        click.secho(
-                            f"  -> bridge rejected, but local ledger reconcile failed: {redact_sensitive(str(exc))}",
-                            fg="yellow",
-                        )
-                        continue
-                click.echo("  -> bridge rejected")
-            except (BridgeClientError, ValueError) as exc:
-                click.secho(f"  -> reject failed: {redact_sensitive(str(exc))}", fg="red")
+                info = result["ledger_reconciled"]
+                color = "green" if result["status"] == "ok" else "yellow"
+                click.secho(f"  -> bridge {info['state']} {info.get('hint', '')}".rstrip(), fg=color)
+            except (sqlite3.Error, ValueError, OSError) as exc:
+                click.secho(f"  -> bridge decision failed: {redact_sensitive(str(exc))}", fg="red")
 
     for sender in ilink_rows:
         sender_id = str(sender.get("sender_id") or "")
@@ -2126,7 +2113,9 @@ def serve(ctx: click.Context, host: str | None, port: int | None, mcp_port: int 
             daemon=True,
         )
         api_thread.start()
-        mcp_srv.run(transport="sse", host=bind_host, port=sse_p)
+        from wechat_mcp.mcp.http import run_sse
+
+        run_sse(mcp_srv, bind_host, sse_p)
 
 
 @main.command()
@@ -2144,6 +2133,8 @@ def upgrade(check: bool, as_json: bool) -> None:
 @click.option("--ledger", type=click.Path(), default=None, help="Outbound ledger SQLite path")
 @click.option("--db-dir", type=click.Path(), default=None, help="WeChat db_storage or decrypted directory")
 @click.option("--transport-cmd", default=None, help="External send helper argv (shlex-parsed); receives request JSON on stdin")
+@click.option("--connection-profile", type=click.Path(file_okay=False, path_type=Path), default=None,
+              help="Add account, conversation and revocation checks to an existing reply adapter")
 @click.option("--once", is_flag=True, help="Single poll+ingest+flush and exit")
 @click.option("--interval", "-i", type=float, default=10.0, help="Polling interval in seconds")
 @click.option("--self-wxid", default=None, help="Explicit own wxid to skip self-messages (overrides config.wxid)")
@@ -2156,6 +2147,7 @@ def reply(
     ledger: str | None,
     db_dir: str | None,
     transport_cmd: str | None,
+    connection_profile: Path | None,
     once: bool,
     interval: float,
     self_wxid: str | None,
@@ -2178,17 +2170,45 @@ def reply(
     from wechat_mcp.send_policy import SendSafetyPolicy
 
     config_file = _resolve_config_path(ctx, config)
+    profile = None
+    if connection_profile is not None:
+        from wechat_mcp.companion.profile import ConnectionProblem, Profile
+        from wechat_mcp.reply.receipts import account_scope
+
+        if not config_file or db_dir or allow_empty_self:
+            raise click.UsageError("Profile-gated replies require an explicit --config and its own database and actor.")
+        try:
+            profile = Profile(connection_profile)
+            if profile.policy().source != "registered":
+                raise ConnectionProblem("registered_profile_required")
+        except ConnectionProblem as exc:
+            raise click.ClickException(exc.code) from None
     cfg, _ = _load_cli_config_strict(config_file, db_dir=db_dir)
 
     target_db_dir = Path(db_dir) if db_dir else (cfg.decrypted_dir if cfg else None)
     if target_db_dir is None:
         raise click.ClickException("No database directory. Pass --db-dir or configure wechat-mcp.")
-    reader = HistoryReader(target_db_dir)
     resolved_self_wxid = (self_wxid or (cfg.wxid if cfg else "") or "").strip()
     if not resolved_self_wxid and not allow_empty_self:
         raise click.ClickException(
             "Cannot resolve self wxid (risk of auto-reply self-loop). Set wxid in config or pass --self-wxid."
         )
+
+    permitted = None
+    if profile is not None:
+        if not cfg or resolved_self_wxid != cfg.wxid or profile.account != account_scope(cfg.wxid):
+            raise click.ClickException("account_mismatch")
+
+        def permitted() -> list[str]:
+            try:
+                access = profile.policy()
+                access.check("read")
+                return list(access.conversations)
+            except ConnectionProblem:
+                return []
+
+    reader = HistoryReader(target_db_dir)
+    ctx.call_on_close(reader.shards.close)
 
     def _resolve_display_name(session: str) -> str:
         try:
@@ -2201,12 +2221,13 @@ def reply(
         click.secho("Warning: no reply rules configured; nothing will be queued.", fg="yellow", err=True)
 
     ledger_path = Path(ledger) if ledger else (
+        profile.root / "reply-queue.sqlite" if profile is not None else
         (cfg.runtime_dir / "reply-queue.sqlite") if cfg else Path("reply-queue.sqlite")
     )
     out_ledger = OutboundLedger(ledger_path)
     transport = CommandTransport(shlex.split(transport_cmd)) if transport_cmd else NoopTransport()
     sessions = sorted(ruleset.sessions) if (ruleset.rules and not ruleset.has_catch_all) else None
-    source = ReaderPollSource(reader, self_wxid=resolved_self_wxid, sessions=sessions)
+    source = ReaderPollSource(reader, self_wxid=resolved_self_wxid, sessions=sessions, permitted_sessions=permitted)
     try:
         policy = SendSafetyPolicy.from_env_and_config(cfg)
     except (ValueError, WeChatConfigError) as exc:
@@ -2220,6 +2241,7 @@ def reply(
         resolve_display_name=_resolve_display_name,
         allow_empty_self_wxid=allow_empty_self,
         policy=policy,
+        profile=profile,
     )
 
     click.echo(
@@ -2231,15 +2253,16 @@ def reply(
         return
 
     click.echo(f"Polling every {interval}s (Ctrl+C to stop)...")
+    previous_held = 0
     try:
         while True:
             summary = engine.run_once()
-            if any(
-                value
-                for key, value in summary.items()
-                if key.startswith("in_queued") or key.startswith("out_sent")
+            held = summary.get("out_scope_held", 0)
+            if held != previous_held or any(
+                summary.get(key) for key in ("in_queued", "out_sent", "in_skipped_scope", "out_scope_revoked")
             ):
                 click.echo(json.dumps(summary, ensure_ascii=False))
+            previous_held = held
             _time.sleep(interval)
     except KeyboardInterrupt:
         click.echo("\nStopping reply pipeline.")

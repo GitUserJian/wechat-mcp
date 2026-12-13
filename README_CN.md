@@ -151,6 +151,14 @@ MCP 客户端最简配置（完整环境变量与客户端示例见 [docs/CONFIG
 
 ## 文档索引与协议
 
+- [项目维护与离线构建](docs/MAINTENANCE.md) — 无需登录微信即可运行 `wechat-mcp maintenance diagnose`。在「关于与维护」里查看版本、启动诊断和可清理的缓存。离线构建只用合成账号核验 wheel 和两个 Swift 程序。
+- [独立桌面工作台](docs/DESKTOP.md) — 在中英文界面切换账号视图、试算回复规则、核对群成员变化，查看撤回证据和默认隐藏金额的收款记录。演练只写合成数据，另有 8 个可选的只读 stdio 工具。
+- [通讯录、群聊、朋友圈和笔记](docs/SOCIAL.md) — 支持中英文终端选择器，可区分同名联系人、查看授权快照、按时间或条数导出朋友圈 ZIP。好友关系、群设置、发帖和笔记编辑只在独立的合成环境里演练。
+- [私有媒体任务](docs/MEDIA_JOBS.md) — 在授权范围内检索聊天、附件名和收藏，按时间顺序导出 TXT、JSONL 或 Markdown，可附带本地媒体、断点继续、取消和逐项核验。原图补取、表情库与共享笔记仅用合成数据演练。
+- [精确消息查询与离线预演](docs/MESSAGE_ACTIONS.md) — 按授权会话查看摘要、统计消息和定位引用。在合成账号上预演回复、群成员提及、附件、已读、撤回和收藏。[多账号支持](docs/ROADMAP.md#multiple-accounts-and-client-launches)覆盖已登记实例的隔离与选择，不会启动第二个微信客户端。
+- [只读连接配置与演示](docs/COMPANION.md) — 可选 Swift Companion 按账号隔离权限、实例和事件游标，支持带身份校验的 Streamable HTTP。实例信息由本地提供方显式登记。演示使用合成账号，无需访问微信客户端。
+- [操作回执](docs/REPLY.md#operation-receipts)与[独立实现路线图](docs/ROADMAP.md) — 遇到 `submitted` 或 `unknown`，请用原请求键核查，避免重复发送。适配器确认无法证明对方已收到。
+- [旧队列迁移](docs/REPLY.md#migrating-an-existing-ledger) — 升级前停止旧写入进程并备份账本。用 `send-queue list --unbound` 查找缺少账号归属的项目。确认账号和目标后，可逐项绑定并重新审批。
 - [FastMCP 与 REST 接口全览](docs/TOOLS.md) — 48 个 MCP 工具参数、Resources 与 Prompts、SSE 推送与 REST 接口
 - [配置、客户端接入与排查](docs/CONFIG.md) — `config.example.json`、环境变量（含 `WECHAT_MCP_AUTO_SYNC`、`WECHAT_MCP_AUTO_SYNC_INTERVAL`、`WECHAT_EXCLUDED_*`、`WECHAT_LIVE_SQLCIPHER`、Whisper/STT 与外发护栏）、客户端配置与 FAQ
 - 持续增量同步：`wechat-mcp sync --watch`（支持 `--core-only`、`--debounce-ms`、`--fallback-interval`、`--full-sync-interval`、`--status-file`）、内置 macOS LaunchAgent 守护进程（`wechat-mcp daemon install|status|uninstall`）、可选 Keychain/0600 口令盐轮换自愈（`keys --save-passphrase` / `--clear-passphrase`）、`doctor` 逐库 Page 1 HMAC 体检，以及 MCP 查询前默认增量自同步（`WECHAT_MCP_AUTO_SYNC`、`WECHAT_MCP_AUTO_SYNC_INTERVAL`）
