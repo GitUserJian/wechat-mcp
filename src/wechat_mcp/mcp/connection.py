@@ -216,6 +216,8 @@ class Snapshot:
                     args["group"] = session
                 elif name in ("messages", "context", "search", "message_count"):
                     args["session"] = session
+                    if name in ("messages", "context"):
+                        args.setdefault("include_recalls", False)
                     if name == "context" and args.get("server_id") is not None:
                         sid = parse_server_id(args["server_id"])
                         if not sid:

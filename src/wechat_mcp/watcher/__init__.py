@@ -23,6 +23,13 @@ from wechat_mcp.watcher.kqueue import (
     WatcherEvent,
 )
 from wechat_mcp.watcher.recall import RecallArchive, ReferenceRecallArchive
+from wechat_mcp.watcher.recall_merge import (
+    RecalledRecord,
+    WindowBounds,
+    compute_page_window_bounds,
+    load_recalls_readonly,
+    merge_recalls_inline,
+)
 
 __all__ = [
     "VnodeWatch",
@@ -34,4 +41,9 @@ __all__ = [
     "ReferenceEventJournal",
     "RecallArchive",
     "ReferenceRecallArchive",
+    "RecalledRecord",
+    "WindowBounds",
+    "compute_page_window_bounds",
+    "load_recalls_readonly",
+    "merge_recalls_inline",
 ]

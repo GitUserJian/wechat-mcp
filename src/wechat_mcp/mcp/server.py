@@ -25,7 +25,7 @@ import os
 from pathlib import Path
 import sys
 import time
-from typing import Any, Callable, Dict, List, Mapping, Optional, Union
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
 from urllib.parse import unquote
 
 import mcp.types as mcp_types
@@ -78,7 +78,13 @@ from wechat_mcp.send import (
     send_text as _send_text,
 )
 from wechat_mcp.send_policy import SendSafetyPolicy
-from wechat_mcp.watcher.recall import RecallArchive
+from wechat_mcp.watcher.recall import RecallArchive, _safe_int
+from wechat_mcp.watcher.recall_merge import (
+    RecalledRecord,
+    compute_page_window_bounds,
+    load_recalls_readonly,
+    merge_recalls_inline,
+)
 
 logger = logging.getLogger("wechat_mcp.mcp.server")
 
@@ -249,12 +255,49 @@ def create_mcp_server(
     )
 
     # The default reader can look for legacy data without opting into an archive write.
+    configured_recall_path = (
+        config.recall_archive_path
+        if config is not None and config.recall_archive_path is not None
+        else None
+    )
     if recall_archive is None and recall_dir is not None:
         try:
-            recall_archive = RecallArchive(recall_dir, reader=reader, create_if_missing=False)
+            recall_archive = RecallArchive(
+                recall_dir,
+                archive_path=configured_recall_path,
+                reader=reader,
+                create_if_missing=False,
+            )
         except Exception as e:
             logger.debug("RecallArchive auto-initialization note: %s", e)
             recall_archive = None
+
+    def _get_recall_archive_path() -> Optional[Path]:
+        if recall_archive is not None:
+            arch_path = getattr(recall_archive, "archive_path", None)
+            if arch_path is not None:
+                return Path(arch_path)
+        if configured_recall_path is not None:
+            return Path(configured_recall_path)
+        if recall_dir is not None:
+            return Path(recall_dir) / "recall-archive.sqlite"
+        return None
+
+    def _resolve_recall_display_name(
+        sess_id: str, meta_map: Mapping[str, Mapping[str, Any]]
+    ) -> str:
+        meta = meta_map.get(sess_id)
+        if meta and meta.get("display_name"):
+            return str(meta["display_name"])
+        sender_res = getattr(reader, "sender", None)
+        if sender_res is not None and hasattr(sender_res, "resolve_display_name"):
+            try:
+                disp = sender_res.resolve_display_name(sess_id)
+                if disp:
+                    return str(disp)
+            except Exception:
+                pass
+        return sess_id
 
     base_data_dir = Path(recall_dir) if recall_dir is not None else Path("decrypted")
     favorites_reader = FavoritesReader(base_data_dir, reader=reader)
@@ -1048,6 +1091,7 @@ def create_mcp_server(
         sender: Optional[str] = None,
         max_chars: Optional[int] = None,
         type_: Optional[int] = None,
+        include_recalls: bool = True,
     ) -> dict:
         """Page one session's bounded snapshot (use latest=True, compact=True for concise agent reads)."""
         def _impl() -> dict:
@@ -1163,9 +1207,104 @@ def create_mcp_server(
                     total_is_exact = not has_more
                     next_cursor = f"cursor_{parsed_offset + len(messages)}" if has_more else None
 
+            if include_recalls:
+                arch_path = _get_recall_archive_path()
+                if arch_path is not None:
+                    recalls = load_recalls_readonly(
+                        arch_path,
+                        session=session,
+                        since_time=since or None,
+                        until_time=until,
+                    )
+                    if recalls:
+                        prev_tail_ts: Optional[int] = None
+                        if not latest and parsed_offset > 0:
+                            if policy.is_empty:
+                                prev_res = reader.get_messages(
+                                    session,
+                                    limit=1,
+                                    offset=parsed_offset - 1,
+                                    **base_kwargs,
+                                )
+                                prev_msgs = list(prev_res.get("messages") or [])
+                            else:
+                                prev_paged = filter_transform_paged_items(
+                                    _fetch_msg_page,
+                                    lambda m: policy.filter_message(
+                                        m,
+                                        session_meta_map=meta_index.meta_map,
+                                        _name_index=meta_index.name_index,
+                                    ),
+                                    limit=1,
+                                    offset=parsed_offset - 1,
+                                )
+                                prev_msgs = prev_paged.items
+                            if prev_msgs:
+                                pts = int(
+                                    prev_msgs[0].get("create_time")
+                                    or prev_msgs[0].get("ts")
+                                    or 0
+                                )
+                                if pts > 0:
+                                    prev_tail_ts = pts
+                        window_bounds = compute_page_window_bounds(
+                            messages,
+                            order=order,
+                            offset=parsed_offset,
+                            has_more=has_more,
+                            latest=latest,
+                            prev_page_tail_ts=prev_tail_ts,
+                        )
+                        messages = merge_recalls_inline(
+                            messages,
+                            recalls,
+                            session=session,
+                            order=order,
+                            compact=compact,
+                            since_time=since or None,
+                            until_time=until,
+                            window_bounds=window_bounds,
+                            sender=sender,
+                            type_=type_,
+                        )
+                        if not policy.is_empty:
+                            messages = [
+                                fm
+                                for fm in (
+                                    policy.filter_message(
+                                        m,
+                                        session_meta_map=meta_index.meta_map,
+                                        _name_index=meta_index.name_index,
+                                    )
+                                    for m in messages
+                                )
+                                if fm is not None
+                            ]
+                        if len(messages) > visible_total:
+                            visible_total = len(messages)
+
+            pre_budget_messages = messages
             messages, truncated, omitted_count = _apply_max_chars_budget(
                 messages, max_chars, keep_tail=(latest and order == "asc")
             )
+            if (
+                truncated
+                and not latest
+                and omitted_count > 0
+                and not any(not m.get("restored_from_recall") for m in messages)
+            ):
+                first_db_idx = next(
+                    (
+                        idx
+                        for idx, m in enumerate(pre_budget_messages)
+                        if not m.get("restored_from_recall")
+                    ),
+                    None,
+                )
+                if first_db_idx is not None:
+                    messages = pre_budget_messages[: first_db_idx + 1]
+                    omitted_count = len(pre_budget_messages) - len(messages)
+                    truncated = omitted_count > 0
 
             payload: Dict[str, Any] = {
                 "schema": "wechat.core.v1",
@@ -1185,8 +1324,12 @@ def create_mcp_server(
                 payload["truncated"] = True
                 payload["omitted_count"] = omitted_count
                 if not latest and messages and omitted_count:
-                    payload["has_more"] = True
-                    payload["next_cursor"] = f"cursor_{parsed_offset + len(messages)}"
+                    consumed_db_rows = sum(
+                        1 for m in messages if not m.get("restored_from_recall")
+                    )
+                    if consumed_db_rows > 0:
+                        payload["has_more"] = True
+                        payload["next_cursor"] = f"cursor_{parsed_offset + consumed_db_rows}"
             return payload
         return safe(_impl)
 
@@ -1199,6 +1342,7 @@ def create_mcp_server(
         after: int = 10,
         compact: bool = True,
         refresh: bool = False,
+        include_recalls: bool = True,
     ) -> dict:
         """Fetch chronological messages immediately before and after a server_id or timestamp anchor."""
         def _impl() -> dict:
@@ -1235,6 +1379,37 @@ def create_mcp_server(
                 )
             )
             messages = list(res.get("messages") or [])
+            if include_recalls:
+                arch_path = _get_recall_archive_path()
+                if arch_path is not None:
+                    ts_vals = [
+                        _safe_int(m.get("create_time") or m.get("ts"), 0)
+                        for m in messages
+                        if _safe_int(m.get("create_time") or m.get("ts"), 0) > 0
+                    ]
+                    ctx_bounds: Optional[Tuple[Optional[int], Optional[int]]] = None
+                    if ts_vals:
+                        ctx_bounds = (min(ts_vals), max(ts_vals))
+                    elif around_time is not None:
+                        ctx_bounds = (int(around_time), int(around_time))
+                    if ctx_bounds is not None:
+                        recalls = load_recalls_readonly(
+                            arch_path,
+                            session=session,
+                            since_time=ctx_bounds[0],
+                            until_time=ctx_bounds[1],
+                        )
+                        if recalls:
+                            messages = merge_recalls_inline(
+                                messages,
+                                recalls,
+                                session=session,
+                                order="asc",
+                                compact=compact,
+                                window_bounds=ctx_bounds,
+                            )
+                            if messages and not res.get("found") and around_time is not None:
+                                res["found"] = True
             if not policy.is_empty and messages:
                 messages = policy.filter_messages(messages, session_meta_map=meta_index.meta_map)
             anchor_index: Optional[int] = None
@@ -1251,15 +1426,14 @@ def create_mcp_server(
             res["messages"] = messages
             res["count"] = len(messages)
             res["anchor_index"] = anchor_index
-            if not policy.is_empty:
-                if anchor_index is None:
-                    res["before_count"] = 0
-                    res["after_count"] = 0
-                    if server_id is not None:
-                        res["found"] = False
-                else:
-                    res["before_count"] = anchor_index
-                    res["after_count"] = len(messages) - anchor_index - 1
+            if anchor_index is not None:
+                res["before_count"] = anchor_index
+                res["after_count"] = len(messages) - anchor_index - 1
+            elif not policy.is_empty:
+                res["before_count"] = 0
+                res["after_count"] = 0
+                if server_id is not None:
+                    res["found"] = False
             return {
                 "schema": "wechat.core.v1",
                 **res,
@@ -1505,23 +1679,126 @@ def create_mcp_server(
         cursor: Optional[str] = None,
         redact: bool = False,
         refresh: bool = False,
+        include_recalls: bool = True,
     ) -> dict:
         """Query unified chronological messages across decrypted sessions with privacy filtering."""
         def _impl() -> dict:
             _ensure_fresh(refresh)
             policy = _get_privacy_policy()
+            norm_stype = (session_type or "all").strip().lower()
+            raw_recalls: List[RecalledRecord] = []
+            if include_recalls:
+                arch_path = _get_recall_archive_path()
+                if arch_path is not None:
+                    loaded = load_recalls_readonly(
+                        arch_path,
+                        since_time=since,
+                        until_time=until,
+                    )
+                    for rec in loaded:
+                        is_grp = bool(rec.chatroom_id) or rec.session.lower().endswith(
+                            ("@chatroom", "@im.chatroom")
+                        )
+                        if norm_stype == "dm" and is_grp:
+                            continue
+                        if norm_stype == "group" and not is_grp:
+                            continue
+                        raw_recalls.append(rec)
+
+            defer_redact = bool(redact and raw_recalls and not query)
             tl = TimelineReader(reader, privacy_policy=policy)
-            res = tl.query_timeline(
-                since=0 if since is None else since,
-                until=until,
-                limit=limit,
-                cursor=cursor,
-                order=order,
-                session_type=session_type,
-                query=query,
-                redact=redact,
-                include_hidden=False,
+            res = dict(
+                tl.query_timeline(
+                    since=0 if since is None else since,
+                    until=until,
+                    limit=limit,
+                    cursor=cursor,
+                    order=order,
+                    session_type=session_type,
+                    query=query,
+                    redact=(False if defer_redact else redact),
+                    include_hidden=False,
+                )
             )
+            if raw_recalls:
+                tl_msgs = list(res.get("messages") or [])
+                effective_recalls = raw_recalls
+                if redact and query and not defer_redact:
+                    effective_recalls = [
+                        RecalledRecord(
+                            server_id=r.server_id,
+                            session=r.session,
+                            sender=r.sender,
+                            sender_wxid=r.sender_wxid,
+                            content=redact_text(r.content)[0],
+                            created_at=r.created_at,
+                            recalled_at=r.recalled_at,
+                            source=r.source,
+                            seq=r.seq,
+                            media_path=r.media_path,
+                            chatroom_id=r.chatroom_id,
+                        )
+                        for r in raw_recalls
+                    ]
+                prev_tl_ts: Optional[int] = None
+                if cursor:
+                    from wechat_mcp.db.timeline import _decode_cursor
+
+                    prev_tl_ts = _decode_cursor(cursor, expected_order=order)[0]
+                window_bounds = compute_page_window_bounds(
+                    tl_msgs,
+                    order=order,
+                    offset=(1 if cursor else 0),
+                    has_more=bool(res.get("has_more")),
+                    prev_page_tail_ts=prev_tl_ts,
+                )
+                merged = merge_recalls_inline(
+                    tl_msgs,
+                    effective_recalls,
+                    order=order,
+                    compact=False,
+                    since_time=since,
+                    until_time=until,
+                    window_bounds=window_bounds,
+                    query=query,
+                    timeline_sort=True,
+                )
+                meta_index = (
+                    _build_session_meta_index(policy)
+                    if not policy.is_empty
+                    else SessionMetaIndex.empty()
+                )
+                for msg in merged:
+                    if not msg.get("session_display_name") and msg.get("session"):
+                        msg["session_display_name"] = _resolve_recall_display_name(
+                            str(msg["session"]), meta_index.meta_map
+                        )
+                if not policy.is_empty:
+                    merged = [
+                        fm
+                        for fm in (
+                            policy.filter_message(
+                                m,
+                                session_meta_map=meta_index.meta_map,
+                                _name_index=meta_index.name_index,
+                                query=query,
+                            )
+                            for m in merged
+                        )
+                        if fm is not None
+                    ]
+                if defer_redact:
+                    merged = [redact_message(m)[0] for m in merged]
+                    meta_out = dict(res.get("meta") or {})
+                    meta_out["redacted"] = True
+                    res["meta"] = meta_out
+                elif redact:
+                    merged = [
+                        redact_message(m)[0] if m.get("restored_from_recall") else m
+                        for m in merged
+                    ]
+                res["messages"] = merged
+                res["count"] = len(merged)
             return {
                 "schema": "wechat.core.v1",
                 **res,

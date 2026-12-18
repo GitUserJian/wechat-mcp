@@ -2268,6 +2268,26 @@ def reply(
         click.echo("\nStopping reply pipeline.")
 
 
+def _resolve_cli_recall_archive_path(
+    cfg: Optional[Config],
+    data_dir: Path,
+    *,
+    db_dir: Optional[str] = None,
+) -> Path:
+    """Resolve recall archive path without borrowing another account's archive on --db-dir override."""
+    if (
+        cfg is not None
+        and cfg.recall_archive_path is not None
+        and (
+            db_dir is None
+            or cfg.decrypted_dir is None
+            or Path(data_dir).resolve() == Path(cfg.decrypted_dir).resolve()
+        )
+    ):
+        return Path(cfg.recall_archive_path)
+    return Path(data_dir) / "recall-archive.sqlite"
+
+
 def _load_reader_context(
     ctx: click.Context, db_dir: Optional[str], config: Optional[str] = None
 ):
@@ -2443,6 +2463,7 @@ def _parse_timestamp_arg(raw: Optional[str], *, name: str) -> Optional[int]:
 @click.option("--cursor", default=None, help="Opaque pagination cursor from a previous timeline call")
 @click.option("--redact", is_flag=True, default=False, help="Redact phone numbers, emails, IDs, cards, and secrets")
 @click.option("--include-hidden", is_flag=True, default=False, help="Include sessions matched by configured privacy hide-lists")
+@click.option("--include-recalls/--no-include-recalls", default=True, show_default=True, help="Restore archived recalled messages in-place")
 @click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON")
 @click.pass_context
 def timeline_cmd(
@@ -2459,6 +2480,7 @@ def timeline_cmd(
     cursor: Optional[str],
     redact: bool,
     include_hidden: bool,
+    include_recalls: bool,
     as_json: bool,
 ) -> None:
     """Query unified chronological messages across decrypted sessions with privacy filtering."""
@@ -2466,7 +2488,14 @@ def timeline_cmd(
 
     from wechat_mcp.db.reader import HistoryReader
     from wechat_mcp.db.timeline import TimelineReader
-    from wechat_mcp.privacy import PrivacyPolicy
+    from wechat_mcp.privacy import PrivacyPolicy, redact_message, redact_text
+    from wechat_mcp.privacy_scope import SessionMetaIndex
+    from wechat_mcp.watcher.recall_merge import (
+        RecalledRecord,
+        compute_page_window_bounds,
+        load_recalls_readonly,
+        merge_recalls_inline,
+    )
 
     if limit < 1:
         raise click.ClickException("Invalid --limit: must be >= 1.")
@@ -2497,19 +2526,124 @@ def timeline_cmd(
     privacy_bypassed = bool(include_hidden and not policy.is_empty)
     reader = HistoryReader(target_db_dir)
     try:
+        recall_path = _resolve_cli_recall_archive_path(cfg, target_db_dir, db_dir=db_dir)
+        norm_stype = (session_type or "all").strip().lower()
+        raw_recalls: list[RecalledRecord] = []
+        if include_recalls:
+            loaded = load_recalls_readonly(
+                recall_path,
+                since_time=since_val,
+                until_time=until_val,
+            )
+            for rec in loaded:
+                is_grp = bool(rec.chatroom_id) or rec.session.lower().endswith(
+                    ("@chatroom", "@im.chatroom")
+                )
+                if norm_stype == "dm" and is_grp:
+                    continue
+                if norm_stype == "group" and not is_grp:
+                    continue
+                raw_recalls.append(rec)
+
+        defer_redact = bool(redact and raw_recalls and not query)
         tl = TimelineReader(reader, privacy_policy=policy)
-        res = tl.query_timeline(
-            since=since_val or 0,
-            until=until_val,
-            limit=limit,
-            cursor=cursor,
-            order=order,
-            session_type=session_type,
-            sender_only=sender_only,
-            query=query,
-            redact=redact,
-            include_hidden=include_hidden,
+        res = dict(
+            tl.query_timeline(
+                since=since_val or 0,
+                until=until_val,
+                limit=limit,
+                cursor=cursor,
+                order=order,
+                session_type=session_type,
+                sender_only=sender_only,
+                query=query,
+                redact=(False if defer_redact else redact),
+                include_hidden=include_hidden,
+            )
         )
+        if raw_recalls:
+            tl_msgs = list(res.get("messages") or [])
+            effective_recalls = raw_recalls
+            if redact and query and not defer_redact:
+                effective_recalls = [
+                    RecalledRecord(
+                        server_id=r.server_id,
+                        session=r.session,
+                        sender=r.sender,
+                        sender_wxid=r.sender_wxid,
+                        content=redact_text(r.content)[0],
+                        created_at=r.created_at,
+                        recalled_at=r.recalled_at,
+                        source=r.source,
+                        seq=r.seq,
+                        media_path=r.media_path,
+                        chatroom_id=r.chatroom_id,
+                    )
+                    for r in raw_recalls
+                ]
+            prev_tl_ts: Optional[int] = None
+            if cursor:
+                from wechat_mcp.db.timeline import _decode_cursor
+
+                prev_tl_ts = _decode_cursor(cursor, expected_order=order)[0]
+            window_bounds = compute_page_window_bounds(
+                tl_msgs,
+                order=order,
+                offset=(1 if cursor else 0),
+                has_more=bool(res.get("has_more")),
+                prev_page_tail_ts=prev_tl_ts,
+            )
+            merged = merge_recalls_inline(
+                tl_msgs,
+                effective_recalls,
+                order=order,
+                compact=False,
+                since_time=since_val,
+                until_time=until_val,
+                window_bounds=window_bounds,
+                sender=sender_only,
+                query=query,
+                timeline_sort=True,
+            )
+            meta_index = (
+                SessionMetaIndex.build(reader, include_chats=True, policy=policy)
+                if (not include_hidden and not policy.is_empty)
+                else SessionMetaIndex.empty()
+            )
+            for msg in merged:
+                if not msg.get("session_display_name") and msg.get("session"):
+                    sess_id = str(msg["session"])
+                    s_meta = meta_index.meta_map.get(sess_id) or {}
+                    disp = str(s_meta.get("display_name") or "")
+                    if not disp and hasattr(reader, "sender"):
+                        disp = str(reader.sender.resolve_display_name(sess_id) or "")
+                    msg["session_display_name"] = disp or sess_id
+            if not include_hidden and not policy.is_empty:
+                merged = [
+                    fm
+                    for fm in (
+                        policy.filter_message(
+                            m,
+                            session_meta_map=meta_index.meta_map,
+                            _name_index=meta_index.name_index,
+                            query=query,
+                        )
+                        for m in merged
+                    )
+                    if fm is not None
+                ]
+            if defer_redact:
+                merged = [redact_message(m)[0] for m in merged]
+                meta_out = dict(res.get("meta") or {})
+                meta_out["redacted"] = True
+                res["meta"] = meta_out
+            elif redact:
+                merged = [
+                    redact_message(m)[0] if m.get("restored_from_recall") else m
+                    for m in merged
+                ]
+            res["messages"] = merged
+            res["count"] = len(merged)
     except (OSError, sqlite3.Error, ValueError, RuntimeError) as exc:
         raise click.ClickException(str(exc)) from exc
     finally:
@@ -2988,6 +3122,7 @@ def resolve_cmd(
 @click.option("--before", type=int, default=10, show_default=True, help="Messages before the anchor")
 @click.option("--after", type=int, default=10, show_default=True, help="Messages after the anchor")
 @click.option("--raw", is_flag=True, default=False, help="Disable compact XML summarization")
+@click.option("--include-recalls/--no-include-recalls", default=True, show_default=True, help="Restore archived recalled messages in-place")
 @click.option("--db-dir", type=click.Path(file_okay=False), default=None, help="Decrypted database directory")
 @click.option("--config", "-c", type=click.Path(dir_okay=False), default=None, help="Path to config.json file")
 @click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON")
@@ -3000,6 +3135,7 @@ def context_cmd(
     before: int,
     after: int,
     raw: bool,
+    include_recalls: bool,
     db_dir: Optional[str],
     config: Optional[str],
     as_json: bool,
@@ -3007,12 +3143,14 @@ def context_cmd(
     """Fetch chronological messages immediately before and after an anchor."""
     from wechat_mcp.db.timeline import TimelineReader
     from wechat_mcp.privacy import PrivacyPolicy
+    from wechat_mcp.watcher.recall import _safe_int
+    from wechat_mcp.watcher.recall_merge import load_recalls_readonly, merge_recalls_inline
 
     if server_id is None and around_time is None:
         raise click.UsageError("Provide either --server-id or --around-time.")
     around_ts = _parse_timestamp_arg(around_time, name="around-time")
 
-    cfg, _, reader = _load_reader_context(ctx, db_dir, config=config)
+    cfg, data_dir, reader = _load_reader_context(ctx, db_dir, config=config)
     try:
         policy = PrivacyPolicy.from_env_and_config(cfg)
         meta_map: dict[str, dict[str, Any]] = {}
@@ -3034,6 +3172,36 @@ def context_cmd(
             )
         )
         msgs = list(res.get("messages") or [])
+        if include_recalls:
+            recall_path = _resolve_cli_recall_archive_path(cfg, data_dir, db_dir=db_dir)
+            ts_vals = [
+                _safe_int(m.get("create_time") or m.get("ts"), 0)
+                for m in msgs
+                if _safe_int(m.get("create_time") or m.get("ts"), 0) > 0
+            ]
+            ctx_bounds = (
+                (min(ts_vals), max(ts_vals))
+                if ts_vals
+                else ((around_ts, around_ts) if around_ts is not None else None)
+            )
+            if ctx_bounds is not None:
+                recalls = load_recalls_readonly(
+                    recall_path,
+                    session=target_session,
+                    since_time=ctx_bounds[0],
+                    until_time=ctx_bounds[1],
+                )
+                if recalls:
+                    msgs = merge_recalls_inline(
+                        msgs,
+                        recalls,
+                        session=target_session,
+                        order="asc",
+                        compact=not raw,
+                        window_bounds=ctx_bounds,
+                    )
+                    if msgs and not res.get("found") and around_ts is not None:
+                        res["found"] = True
         if not policy.is_empty and msgs:
             msgs = policy.filter_messages(msgs, session_meta_map=meta_map)
         anchor_index: Optional[int] = None
@@ -3050,15 +3218,14 @@ def context_cmd(
         res["messages"] = msgs
         res["count"] = len(msgs)
         res["anchor_index"] = anchor_index
-        if not policy.is_empty:
-            if anchor_index is None:
-                res["before_count"] = 0
-                res["after_count"] = 0
-                if server_id is not None:
-                    res["found"] = False
-            else:
-                res["before_count"] = anchor_index
-                res["after_count"] = len(msgs) - anchor_index - 1
+        if anchor_index is not None:
+            res["before_count"] = anchor_index
+            res["after_count"] = len(msgs) - anchor_index - 1
+        elif not policy.is_empty:
+            res["before_count"] = 0
+            res["after_count"] = 0
+            if server_id is not None:
+                res["found"] = False
     finally:
         if hasattr(reader, "shards") and hasattr(reader.shards, "close"):
             reader.shards.close()
@@ -3637,13 +3804,15 @@ def _fetch_cli_messages(
     limit: int,
     redact: bool,
     include_hidden: bool,
+    include_recalls: bool = True,
 ) -> tuple[Optional[Config], Path, list[dict[str, Any]], dict[str, Any], Any, dict[str, dict[str, Any]]]:
     """Load DB context, enforce PrivacyPolicy, and fetch bounded messages cleanly."""
     import sqlite3
     import time
 
     from wechat_mcp.db.timeline import TimelineReader
-    from wechat_mcp.privacy import PrivacyPolicy
+    from wechat_mcp.privacy import PrivacyPolicy, redact_message
+    from wechat_mcp.watcher.recall_merge import load_recalls_readonly, merge_recalls_inline
 
     if limit < 1:
         raise click.ClickException("Invalid --limit: must be >= 1.")
@@ -3664,6 +3833,17 @@ def _fetch_cli_messages(
             reader, tl, session, policy, include_hidden
         )
 
+        recalls = []
+        if include_recalls:
+            recall_path = _resolve_cli_recall_archive_path(cfg, data_dir, db_dir=db_dir)
+            recalls = load_recalls_readonly(
+                recall_path,
+                session=target_uname,
+                since_time=max(0, eff_since) or None,
+                until_time=until_ts,
+            )
+
+        defer_redact = bool(redact and recalls)
         collected: list[dict[str, Any]] = []
         cursor: Optional[str] = None
         excluded_count = 0
@@ -3676,7 +3856,7 @@ def _fetch_cli_messages(
                 limit=batch_limit,
                 cursor=cursor,
                 order=order,
-                redact=redact,
+                redact=(False if defer_redact else redact),
                 include_hidden=include_hidden,
                 session=target_uname,
             )
@@ -3688,6 +3868,33 @@ def _fetch_cli_messages(
             cursor = res.get("next_cursor")
             if not has_more or not cursor or not batch:
                 break
+
+        if order == "desc":
+            collected.reverse()
+
+        if recalls:
+            collected = merge_recalls_inline(
+                collected,
+                recalls,
+                session=target_uname,
+                order="asc",
+                compact=False,
+                since_time=max(0, eff_since) or None,
+                until_time=until_ts,
+            )
+            for msg in collected:
+                if not msg.get("session_display_name") and msg.get("session"):
+                    sess_id = str(msg["session"])
+                    s_meta = meta_map.get(sess_id) or {}
+                    disp = str(s_meta.get("display_name") or "")
+                    if not disp and target_uname and sess_id == target_uname and target_display:
+                        disp = str(target_display)
+                    if not disp and hasattr(reader, "sender"):
+                        disp = str(reader.sender.resolve_display_name(sess_id) or "")
+                    msg["session_display_name"] = disp or sess_id
+            if len(collected) > eff_limit:
+                collected = collected[-eff_limit:] if order == "desc" else collected[:eff_limit]
+                has_more = True
     except click.ClickException:
         raise
     except (OSError, sqlite3.Error, ValueError, RuntimeError) as exc:
@@ -3698,11 +3905,11 @@ def _fetch_cli_messages(
         if hasattr(reader, "shards") and hasattr(reader.shards, "close"):
             reader.shards.close()
 
-    if order == "desc":
-        collected.reverse()
-
     if not include_hidden and not policy.is_empty:
         collected = policy.filter_messages(collected, session_meta_map=meta_map)
+
+    if defer_redact:
+        collected = [redact_message(m)[0] for m in collected]
 
     self_wxid = (cfg.wxid if cfg else "").strip()
     for msg in collected:
@@ -3943,6 +4150,7 @@ def report_group() -> None:
 @click.option("--output", "-o", type=click.Path(dir_okay=False), default=None, help="Write report atomically (0600)")
 @click.option("--redact", is_flag=True, default=False, help="Redact phones, emails, IDs, cards, and secrets")
 @click.option("--include-hidden", is_flag=True, default=False, help="Include hide-listed sessions (CLI-only)")
+@click.option("--include-recalls/--no-include-recalls", default=True, show_default=True, help="Restore archived recalled messages in-place")
 @click.option("--claims-file", type=click.Path(dir_okay=False), default=None, help="Optional JSON claims file to verify")
 @click.option("--validate-evidence", is_flag=True, default=False, help="Fail closed if any cited claim fails EvidenceValidator")
 @click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON")
@@ -3957,6 +4165,7 @@ def report_daily_cmd(
     output: Optional[str],
     redact: bool,
     include_hidden: bool,
+    include_recalls: bool,
     claims_file: Optional[str],
     validate_evidence: bool,
     as_json: bool,
@@ -3977,6 +4186,7 @@ def report_daily_cmd(
         limit=limit,
         redact=redact,
         include_hidden=include_hidden,
+        include_recalls=include_recalls,
     )
 
     hourly_counts = [0] * 24
@@ -4287,6 +4497,7 @@ def report_favorites_cmd(
 @click.option("--output", "-o", type=click.Path(dir_okay=False), default=None, help="Write report atomically (0600)")
 @click.option("--redact", is_flag=True, default=False, help="Redact phones, emails, IDs, cards, and secrets")
 @click.option("--include-hidden", is_flag=True, default=False, help="Include hide-listed contact (CLI-only)")
+@click.option("--include-recalls/--no-include-recalls", default=True, show_default=True, help="Restore archived recalled messages in-place")
 @click.option("--claims-file", type=click.Path(dir_okay=False), default=None, help="Optional JSON claims file to verify")
 @click.option("--validate-evidence", is_flag=True, default=False, help="Fail closed if any cited claim/excerpt fails EvidenceValidator")
 @click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON")
@@ -4301,6 +4512,7 @@ def report_portrait_cmd(
     output: Optional[str],
     redact: bool,
     include_hidden: bool,
+    include_recalls: bool,
     claims_file: Optional[str],
     validate_evidence: bool,
     as_json: bool,
@@ -4319,6 +4531,7 @@ def report_portrait_cmd(
         limit=limit,
         redact=redact,
         include_hidden=include_hidden,
+        include_recalls=include_recalls,
     )
     contact_label = str(meta.get("session_display_name") or meta.get("session") or session)
     metrics = compute_portrait_metrics(contact_label, messages, self_label="Me")
@@ -4368,6 +4581,7 @@ def report_portrait_cmd(
 @click.option("--output", "-o", type=click.Path(dir_okay=False), default=None, help="Write style profile atomically (0600)")
 @click.option("--redact", is_flag=True, default=False, help="Redact phones, emails, IDs, cards, and secrets")
 @click.option("--include-hidden", is_flag=True, default=False, help="Include hide-listed sessions (CLI-only)")
+@click.option("--include-recalls/--no-include-recalls", default=True, show_default=True, help="Restore archived recalled messages in-place")
 @click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON")
 @click.pass_context
 def report_style_cmd(
@@ -4382,6 +4596,7 @@ def report_style_cmd(
     output: Optional[str],
     redact: bool,
     include_hidden: bool,
+    include_recalls: bool,
     as_json: bool,
 ) -> None:
     """Distill deterministic messaging cadence, length stats, and few-shot style exemplars."""
@@ -4398,6 +4613,7 @@ def report_style_cmd(
         limit=limit,
         redact=redact,
         include_hidden=include_hidden,
+        include_recalls=include_recalls,
     )
     aliases = list(owner_aliases)
     if (
@@ -4464,6 +4680,7 @@ def export_group() -> None:
 @click.option("--copy-media", is_flag=True, default=False, help="Copy local media attachments into attachments/")
 @click.option("--redact", is_flag=True, default=False, help="Redact phones, emails, IDs, cards, and secrets")
 @click.option("--include-hidden", is_flag=True, default=False, help="Include hide-listed sessions (CLI-only)")
+@click.option("--include-recalls/--no-include-recalls", default=True, show_default=True, help="Restore archived recalled messages in-place")
 @click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON")
 @click.pass_context
 def export_obsidian_cmd(
@@ -4480,6 +4697,7 @@ def export_obsidian_cmd(
     copy_media: bool,
     redact: bool,
     include_hidden: bool,
+    include_recalls: bool,
     as_json: bool,
 ) -> None:
     """Export conversations to private Obsidian Markdown notes with wikilinks and quote callouts."""
@@ -4500,6 +4718,7 @@ def export_obsidian_cmd(
         limit=limit,
         redact=redact,
         include_hidden=include_hidden,
+        include_recalls=include_recalls,
     )
 
     out_dir = Path(output).expanduser()
@@ -4586,6 +4805,7 @@ def _run_file_export_cmd(
     output: str,
     redact: bool,
     include_hidden: bool,
+    include_recalls: bool,
     as_json: bool,
 ) -> None:
     """Shared implementation for file-based private exporters (html, csv, jsonl)."""
@@ -4608,6 +4828,7 @@ def _run_file_export_cmd(
         limit=limit,
         redact=redact,
         include_hidden=include_hidden,
+        include_recalls=include_recalls,
     )
 
     out_path = Path(output).expanduser()
@@ -4659,6 +4880,7 @@ def _common_file_export_options(fn):
         click.option("--output", "-o", type=click.Path(dir_okay=False), required=True, help="Target output file path (0600)"),
         click.option("--redact", is_flag=True, default=False, help="Redact phones, emails, IDs, cards, and secrets"),
         click.option("--include-hidden", is_flag=True, default=False, help="Include hide-listed sessions (CLI-only)"),
+        click.option("--include-recalls/--no-include-recalls", default=True, show_default=True, help="Restore archived recalled messages in-place"),
         click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON"),
         click.pass_context,
     ]):
@@ -4680,13 +4902,15 @@ def export_html_cmd(
     output: str,
     redact: bool,
     include_hidden: bool,
+    include_recalls: bool,
     as_json: bool,
 ) -> None:
     """Export an offline chat-bubble HTML transcript with search and theme toggle."""
     _run_file_export_cmd(
         ctx, fmt="html", db_dir=db_dir, config=config, session=session,
         days=days, since=since, until=until, limit=limit, output=output,
-        redact=redact, include_hidden=include_hidden, as_json=as_json,
+        redact=redact, include_hidden=include_hidden, include_recalls=include_recalls,
+        as_json=as_json,
     )
 
 
@@ -4704,13 +4928,15 @@ def export_csv_cmd(
     output: str,
     redact: bool,
     include_hidden: bool,
+    include_recalls: bool,
     as_json: bool,
 ) -> None:
     """Export messages as formula-safe UTF-8 CSV (0600)."""
     _run_file_export_cmd(
         ctx, fmt="csv", db_dir=db_dir, config=config, session=session,
         days=days, since=since, until=until, limit=limit, output=output,
-        redact=redact, include_hidden=include_hidden, as_json=as_json,
+        redact=redact, include_hidden=include_hidden, include_recalls=include_recalls,
+        as_json=as_json,
     )
 
 
@@ -4728,13 +4954,15 @@ def export_jsonl_cmd(
     output: str,
     redact: bool,
     include_hidden: bool,
+    include_recalls: bool,
     as_json: bool,
 ) -> None:
     """Export messages as private UTF-8 JSON Lines (0600)."""
     _run_file_export_cmd(
         ctx, fmt="jsonl", db_dir=db_dir, config=config, session=session,
         days=days, since=since, until=until, limit=limit, output=output,
-        redact=redact, include_hidden=include_hidden, as_json=as_json,
+        redact=redact, include_hidden=include_hidden, include_recalls=include_recalls,
+        as_json=as_json,
     )
 
 

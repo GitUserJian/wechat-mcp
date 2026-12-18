@@ -304,16 +304,17 @@ def export_obsidian_markdown(
             hm = dt.strftime("%H:%M:%S") if dt is not None else (str(msg.get("time") or "--:--"))
             speaker_raw = str(msg.get("sender") or msg.get("sender_name") or msg.get("sender_wxid") or "Unknown")
             speaker_link = f"[[{_safe_wikilink_label(speaker_raw)}]]"
+            recalled_tag = " *(recalled)*" if msg.get("recalled") else ""
             parsed = _parse_rich_content(msg)
             body_text = parsed["text"].replace("\r\n", "\n").replace("\r", "\n")
 
             if "\n" in body_text:
                 first_line, rest = body_text.split("\n", 1)
-                lines.append(f"- **{hm}** {speaker_link}: {first_line}")
+                lines.append(f"- **{hm}** {speaker_link}{recalled_tag}: {first_line}")
                 for sub_line in rest.splitlines():
                     lines.append(f"  {sub_line}")
             else:
-                lines.append(f"- **{hm}** {speaker_link}: {body_text}")
+                lines.append(f"- **{hm}** {speaker_link}{recalled_tag}: {body_text}")
 
             if parsed["url"]:
                 lines.append(f"  - Link: {parsed['url']}")
@@ -370,7 +371,15 @@ _TRANSCRIPT_CSS = """
 .msg-row.self .bubble {
   background: var(--bubble-self); color: var(--bubble-self-text); border-color: transparent;
 }
-.msg-meta { font-size: 0.76rem; color: var(--muted); margin-bottom: 3px; display: flex; gap: 6px; }
+.msg-row.recalled .bubble {
+  border-style: dashed;
+}
+.msg-meta { font-size: 0.76rem; color: var(--muted); margin-bottom: 3px; display: flex; gap: 6px; align-items: center; }
+.recalled-badge {
+  display: inline-block; padding: 1px 6px; border-radius: 999px;
+  font-size: 0.7rem; font-weight: 600; border: 1px dashed var(--border);
+  color: var(--muted); background: var(--surface-alt);
+}
 .reply-quote {
   font-size: 0.82rem; padding: 6px 10px; margin-bottom: 6px; border-left: 3px solid var(--accent);
   background: var(--surface-alt); border-radius: 0 8px 8px 0; color: var(--muted);
@@ -478,17 +487,23 @@ def export_offline_html_transcript(
             else ""
         )
 
+        is_recalled = bool(msg.get("recalled"))
+        recalled_cls = " recalled" if is_recalled else ""
+        recalled_badge = '<span class="recalled-badge">Recalled</span>' if is_recalled else ""
+
         search_blob = " ".join(
             [speaker, time_str, msg_id, parsed["text"]]
+            + (["recalled"] if is_recalled else [])
             + [it["content"] for it in parsed["merged_items"]]
         ).lower()
 
         rows_html.append(
-            f'<div class="msg-row {side_cls} filterable-item" data-search="{_esc(search_blob)}">'
+            f'<div class="msg-row {side_cls}{recalled_cls} filterable-item" data-search="{_esc(search_blob)}">'
             '<div class="msg-meta">'
             f"<strong>{_esc(speaker)}</strong>"
             f"<span>{_esc(time_str)}</span>"
             f'<span class="badge">#{_esc(msg_id)}</span>'
+            f"{recalled_badge}"
             "</div>"
             '<div class="bubble">'
             f"{quote_html}"
@@ -498,16 +513,17 @@ def export_offline_html_transcript(
             "</div>"
         )
 
-        safe_records.append(
-            {
-                "msg_id": msg_id,
-                "speaker": speaker,
-                "time": time_str,
-                "is_self": is_self,
-                "text": parsed["text"],
-                "audio": audio_rel,
-            }
-        )
+        record_item: Dict[str, Any] = {
+            "msg_id": msg_id,
+            "speaker": speaker,
+            "time": time_str,
+            "is_self": is_self,
+            "text": parsed["text"],
+            "audio": audio_rel,
+        }
+        if is_recalled:
+            record_item["recalled"] = True
+        safe_records.append(record_item)
 
     body_html = (
         '<section class="panel">'
@@ -568,7 +584,16 @@ def sanitize_csv_cell(value: Any) -> str:
 def export_safe_csv(messages: Sequence[Dict[str, Any]], output_path: Path | str) -> Path:
     """Export messages atomically as private (0600) CSV with formula injection neutralized."""
     out_path = Path(output_path)
-    rows = [dict(m) for m in messages if isinstance(m, dict)]
+    rows: List[Dict[str, Any]] = []
+    for m in messages:
+        if not isinstance(m, dict):
+            continue
+        row = dict(m)
+        if row.get("recalled"):
+            raw_content = str(row.get("content") or "")
+            if not raw_content.startswith("[Recalled] "):
+                row["content"] = f"[Recalled] {raw_content}"
+        rows.append(row)
 
     extra_cols: List[str] = []
     seen_cols = set(_STANDARD_CSV_COLUMNS)

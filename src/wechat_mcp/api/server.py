@@ -24,7 +24,7 @@ import re
 import secrets
 import threading
 import time
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
@@ -55,7 +55,12 @@ from wechat_mcp.privacy_scope import (
     is_target_excluded,
 )
 from wechat_mcp.private_files import open_private_input, private_output
-from wechat_mcp.watcher.recall import RecallArchive
+from wechat_mcp.watcher.recall import RecallArchive, _safe_int
+from wechat_mcp.watcher.recall_merge import (
+    compute_page_window_bounds,
+    load_recalls_readonly,
+    merge_recalls_inline,
+)
 
 logger = logging.getLogger("wechat_mcp.api.server")
 _INT64_MIN = -(1 << 63)
@@ -309,6 +314,7 @@ def create_api_app(
         latest: bool = Query(False),
         compact: bool = Query(False),
         sender: Optional[str] = Query(None),
+        include_recalls: bool = Query(True),
     ) -> Dict[str, Any]:
         """Paged conversation message retrieval with optional since_id and type filter."""
         # Enforce memory bounds
@@ -347,11 +353,76 @@ def create_api_app(
         if sender is not None:
             msg_kw["sender"] = sender
         res = reader.get_messages(**msg_kw)
-        if not policy.is_empty and isinstance(res, dict) and isinstance(res.get("messages"), list):
-            filtered = policy.filter_messages(res["messages"], session_meta_map=meta_index.meta_map)
+        if not isinstance(res, dict) or not isinstance(res.get("messages"), list):
+            return res
+
+        messages = list(res["messages"])
+        changed = False
+        if include_recalls and recall_path.is_file() and not recall_path.is_symlink():
+            recalls = load_recalls_readonly(
+                recall_path,
+                session=username,
+                since_time=since_time,
+                until_time=until_time,
+            )
+            if since_id > 0:
+                recalls = [r for r in recalls if r.server_id > since_id]
+            if recalls:
+                raw_total = int(res.get("total", len(messages)))
+                has_more = (
+                    (raw_total > len(messages))
+                    if latest
+                    else ((offset + len(messages)) < raw_total)
+                )
+                prev_tail_ts: Optional[int] = None
+                if not latest and offset > 0:
+                    prev_kw = dict(msg_kw)
+                    prev_kw["limit"] = 1
+                    prev_kw["offset"] = offset - 1
+                    prev_res = reader.get_messages(**prev_kw)
+                    prev_msgs = (
+                        list(prev_res.get("messages") or [])
+                        if isinstance(prev_res, dict)
+                        else []
+                    )
+                    if prev_msgs:
+                        pts = _safe_int(
+                            prev_msgs[0].get("create_time") or prev_msgs[0].get("ts"), 0
+                        )
+                        if pts > 0:
+                            prev_tail_ts = pts
+                window_bounds = compute_page_window_bounds(
+                    messages,
+                    order=order,
+                    offset=offset,
+                    has_more=has_more,
+                    latest=latest,
+                    prev_page_tail_ts=prev_tail_ts,
+                )
+                messages = merge_recalls_inline(
+                    messages,
+                    recalls,
+                    session=username,
+                    order=order,
+                    compact=compact,
+                    since_time=since_time,
+                    until_time=until_time,
+                    window_bounds=window_bounds,
+                    sender=sender,
+                    type_=type_,
+                )
+                changed = True
+
+        if not policy.is_empty:
+            messages = policy.filter_messages(messages, session_meta_map=meta_index.meta_map)
+            changed = True
+
+        if changed:
             out = dict(res)
-            out["messages"] = filtered
-            out["count"] = len(filtered)
+            out["messages"] = messages
+            out["count"] = len(messages)
+            if "total" in out and isinstance(out["total"], int) and len(messages) > out["total"]:
+                out["total"] = len(messages)
             return out
         return res
 
@@ -363,6 +434,7 @@ def create_api_app(
         before: int = Query(10, ge=0, le=100),
         after: int = Query(10, ge=0, le=100),
         compact: bool = Query(True),
+        include_recalls: bool = Query(True),
     ) -> Dict[str, Any]:
         """Fetch chronological messages around an anchor server_id or timestamp."""
         if server_id is None and around_time is None:
@@ -381,11 +453,70 @@ def create_api_app(
             after=after,
             compact=compact,
         )
-        if not policy.is_empty and isinstance(res, dict) and isinstance(res.get("messages"), list):
+        if not isinstance(res, dict) or not isinstance(res.get("messages"), list):
+            return res
+
+        messages = list(res["messages"])
+        changed = False
+        if include_recalls and recall_path.is_file() and not recall_path.is_symlink():
+            ts_vals = [
+                _safe_int(m.get("create_time") or m.get("ts"), 0)
+                for m in messages
+                if _safe_int(m.get("create_time") or m.get("ts"), 0) > 0
+            ]
+            ctx_bounds: Optional[Tuple[Optional[int], Optional[int]]] = None
+            if ts_vals:
+                ctx_bounds = (min(ts_vals), max(ts_vals))
+            elif around_time is not None:
+                ctx_bounds = (int(around_time), int(around_time))
+            if ctx_bounds is not None:
+                recalls = load_recalls_readonly(
+                    recall_path,
+                    session=username,
+                    since_time=ctx_bounds[0],
+                    until_time=ctx_bounds[1],
+                )
+                if recalls:
+                    messages = merge_recalls_inline(
+                        messages,
+                        recalls,
+                        session=username,
+                        order="asc",
+                        compact=compact,
+                        window_bounds=ctx_bounds,
+                    )
+                    changed = True
+
+        if not policy.is_empty:
+            messages = policy.filter_messages(messages, session_meta_map=meta_index.meta_map)
+            changed = True
+
+        if changed:
             out = dict(res)
-            out["messages"] = policy.filter_messages(
-                res["messages"], session_meta_map=meta_index.meta_map
-            )
+            if messages and not out.get("found") and around_time is not None:
+                out["found"] = True
+            anchor_index: Optional[int] = None
+            for idx, msg in enumerate(messages):
+                if isinstance(msg, Mapping) and (
+                    msg.get("is_anchor") is True
+                    or (
+                        out.get("anchor_server_id") is not None
+                        and msg.get("server_id") == out.get("anchor_server_id")
+                    )
+                ):
+                    anchor_index = idx
+                    break
+            out["messages"] = messages
+            out["count"] = len(messages)
+            out["anchor_index"] = anchor_index
+            if anchor_index is not None:
+                out["before_count"] = anchor_index
+                out["after_count"] = len(messages) - anchor_index - 1
+            elif not policy.is_empty:
+                out["before_count"] = 0
+                out["after_count"] = 0
+                if server_id is not None:
+                    out["found"] = False
             return out
         return res
 

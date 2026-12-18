@@ -186,7 +186,8 @@ class RecallArchive:
         with self._lock:
             return server_id in self._archived_server_ids
 
-    def _parse_revoke_tip(self, content: str) -> Dict[str, Any]:
+    @staticmethod
+    def _parse_revoke_tip(content: str) -> Dict[str, Any]:
         """Parse revoke XML or plain text tip with regex fallback."""
         res: Dict[str, Any] = {
             "is_revoke": False,
