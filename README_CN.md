@@ -2,167 +2,155 @@
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Python: >=3.10](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
-[![Platform: macOS | Windows (Phase 1)](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20(Phase%201)-lightgrey)](#windows-phase-1-支持与限制)
-[![FastMCP Tools](https://img.shields.io/badge/FastMCP-48%20Tools-success)](https://modelcontextprotocol.io/)
+[![Platform: macOS | Windows Phase 1](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20Phase%201-lightgrey)](#平台与版本支持矩阵)
+[![FastMCP: 48/38 工具](https://img.shields.io/badge/FastMCP-48%20%2F%2038%20Tools-success)](docs/TOOLS.md)
 [![LINUX DO](https://img.shields.io/badge/Community-LINUX%20DO-1c1c1e)](https://linux.do/)
 
 [English](README.md) | **简体中文**
 
-面向微信 4.x 的统一 **Model Context Protocol (MCP)** 服务、纯 Python **SQLCipher 4** 解密器、多分片查询引擎、REST API（`:8300`）与防撤回监听器（`GPL-3.0-or-later`）。**macOS（微信 4.0 / 4.1 / 4.2）** 为主支持全功能平台，现已提供 **Windows Phase 1** 支持（`windows-latest` CI 验证），覆盖 BYOK 解密、查询引擎、MCP、REST、`demo` 与 iLink 外发桥接。
+面向微信 4.x 的纯本地 MCP 服务、纯 Python SQLCipher 4 解密器、本地混合检索引擎、REST API（`:8300`）与受控外发桥接（`GPL-3.0-or-later`）。全功能主支持 **macOS（微信 4.0 / 4.1 / 4.2）**，同时提供 **Windows Phase 1** 支持（覆盖 BYOK 解密、查询、MCP、REST、`demo` 与 iLink 外发）。
 
-## 让 AI Agent 引导你安装配置
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-zh-dark.svg">
+  <img alt="wechat-mcp 系统架构" src="docs/assets/architecture-zh-light.svg">
+</picture>
 
-不用自己啃文档或猜命令行参数——直接把下面这一句话复制给 **Claude Code、Codex、Cursor、Antigravity 或任意 AI Agent**，它会先只读探测本机环境，再用清晰的选项引导你选安装方式、取钥路线、客户端与可选外发模式：
+## 让 AI Agent 一步步帮你装好
+
+直接把下面这句话发给 Claude Code、Codex、Cursor 或 Antigravity，它会先只读探测本机环境，再给出清晰选项并确认后才修改配置：
 
 ```text
 请按 https://raw.githubusercontent.com/Popcornnnnnnnn/wechat-mcp/main/skills/wechat-mcp-setup/SKILL.md 的流程，先只读检查我的 Mac 环境，再用通俗清晰的选项一步步引导我完成 wechat-mcp 安装与配置，任何修改前先向我确认。
 ```
 
-也可通过 `npx skills add Popcornnnnnnnn/wechat-mcp` 安装本仓库提供的 Skill（`wechat-mcp-setup` 引导向导与 `wechat-mcp` 日常工作流）。
+仓库内置的 Agent Skill（`wechat-mcp-setup` 安装向导与 `wechat-mcp` 日常工作流）可通过 `npx skills add Popcornnnnnnnn/wechat-mcp` 安装。
 
-## 系统架构
+## 明确支持什么
 
-```mermaid
-flowchart LR
-    DB["微信 4.x 分片库 (WCDB SQLCipher 4 + WAL)"] -->|"Mach VM (4.0/4.1) · LLDB · Shadow · BYOK"| DEC["纯 Python SQLCipher 4 + 多分片引擎"]
-    DEC -->|"TEMP VIEW UNION + zstd/zlib + privacy_scope"| SERV["CLI · FastMCP (38/48 工具 + SSE) · REST (:8300)"]
-    DB -->|"kqueue (macOS) / 轮询"| WATCH["持续增量同步 (watch/daemon) + 查询前自同步 + 防撤回"]
-    WATCH --> SERV
-```
+### 已实测的核心能力
 
-## 核心特性与版本兼容
+| 模块 | 当前支持 | 前提与限制 |
+| --- | --- | --- |
+| **聊天、通讯录、朋友圈、收藏** | 多分片聊天记录、通讯录、群成员、收藏（`favorite.db`）、朋友圈（`sns.db` + ISAAC-64 缓存导出）、跨会话 `timeline`、会前人物简报 `dossier`、未闭环追踪 `open-loops`、双信号防撤回 | macOS 需完全磁盘访问权限与 `keys.json` SQLCipher 4 密钥 |
+| **密钥提取（`keys`）** | 4.0/4.1 活体 Mach VM 扫描（`--method vm`）、4.2+ 免 sudo LLDB 活体内存扫描（`-m lldb`，无需重启微信）、免关 SIP APFS 影子副本（`--shadow-bootstrap`）、BYOK 导入/探测（`--import`、`--discover-external`、`--passphrase-file`）、V2 `.dat` 图片密钥离线推导（`--image-keys-only`）、Page 1 HMAC 体检与 Keychain 盐轮换自愈 | 官方签名微信启用 Hardened Runtime；活体 LLDB/Mach VM 需放宽 SIP 调试或调试签名副本。锁 SIP 机器可用影子副本、BYOK 或免 SIP 的 `import-zip` |
+| **实时同步、检索与导出** | `kqueue` 持续增量同步（`sync --watch`）、macOS LaunchAgent 守护（`daemon`）、MCP 查询前自动保鲜、FTS5 + 本地回环 Ollama/OpenAI 向量 RRF 混合检索、只读监听触发器、免关 SIP 合并转发 ZIP 导入（`import-zip`）、离线 HTML 报表（`report`）、Obsidian/HTML/CSV/JSONL 私有导出（`export`） | 向量检索仅限本地回环；Windows 上 `kqueue` 自动回退为轮询 |
+| **多模态媒体、OCR 与语音转写** | 明文/XOR/V1/V2 `.dat` 图片解码、Apple Vision OCR、MCP 原生看图（`return_image=True`）、SILK v3（`pilk`）与 `OPUS_RAW_V1`（`libopus`）转 WAV、本地 Whisper/自定义 STT、PDFKit/Office 文档正文提取、本地 `.mp4` 视频导出 | 仅处理本地已缓存文件，不从腾讯服务器补拉；视频暂不自动抽帧建索引 |
+| **MCP 与 REST 接口** | 48 个 FastMCP 工具（`--core-only` 精简为 38 个核心工具）、原生 MCP Resources 与 Prompts、SSE 推送（`:8301`）、Bearer 认证 REST API（`:8300`） | 全链路统一执行故障关闭 `privacy_scope`（屏蔽联系人/群/标签、`--redact` 脱敏）；隐私元数据不可读时 REST 直接返回 HTTP `503` |
+| **微信双开 / 多账号隔离** | 多账号独立同步、独立 LaunchAgent、独立 38 工具 MCP 服务（如 `wechat` + `wechat-b`）、inode 强绑定 `companion session-counts`、存储隔离检查（`maintenance isolation`）与双号零抢焦点 iLink 后台收发 | 已在 macOS 微信 4.2.1 实测通过。详见 [微信双开与多账号隔离](#微信双开与多账号隔离) |
+| **受控外发（默认关闭）** | 4.2+ 默认：官方 1:1 iLink Bot（`setup --outbound --outbound-mode ilink`）+ 草稿暂存（`send --stage`），配套 [wechat-send-bridge](https://github.com/Popcornnnnnnnn/wechat-send-bridge)（`v0.3.0+`）。4.0/4.1 支持桌面 `wxsend`。强制白名单、频率配额、熔断、`send-queue` 审批与 P1 幂等操作回执（`operation_get`、`reconcile`） | 未配置前严格只读；禁群聊、禁 XML；4.2 窗口共享限制导致 `wxsend` 不可用；状态不确定的外发（`submitted`/`unknown`）绝不自动重放 |
 
-- **持续增量同步与密钥自愈**：支持前台 `kqueue` 持续增量同步（`sync --watch` + 防抖 + 跨进程 `flock`）、内置 macOS LaunchAgent 守护管理（`daemon install|status|uninstall`）、MCP 查询前默认增量保鲜（`WECHAT_MCP_AUTO_SYNC`）、`doctor` 逐库 Page 1 HMAC 体检，以及可选 Keychain/`0600` 口令盐轮换自愈（`keys --save-passphrase`）。
-- **纯 Python 解密**：内置 AES-256-CBC + PBKDF2-HMAC-SHA512，无需原生 C 扩展；三级 WAL 快照不锁死微信主进程。
-- **多分片查询与媒体解码**：跨分片 `ATTACH`/`TEMP VIEW` 联合查询、`Name2Id` 映射、WCDB zstd/zlib 解压、SILK v3 与 `OPUS_RAW_V1` → WAV 音频、XOR/V1/V2 DAT 图片与文档/表情解析。
-- **48 个 FastMCP 工具（支持 `--core-only` 精简 38 工具）与 REST API**：38 个标准化核心工具（`wechat_core_*`，含 `wechat_core_resolve_session`、`wechat_core_context`、`wechat_core_unread`、`wechat_core_dossier`、`wechat_core_favorites`、`wechat_core_timeline`、`wechat_core_import_zip`、`wechat_core_imported_search`、文档正文提取 `wechat_core_media_export(extract_text=True)`、原生 MCP 图片直出 `wechat_core_image_derive(return_image=True)` 及按需 OCR/STT）、10 个兼容别名、`wechat-core://events/{group}` 推送与 `:8300` HTTP 接口（含 `/api/open-loops`、`/api/unread`、`/api/recalls`、`/api/index/search?mode=hybrid`，全端点统一执行故障关闭 `privacy_scope`，隐私元数据不可读时返回 HTTP `503`）。
-- **未闭环追踪、只读触发器与本地混合语义检索**：跨会话扫描未回复提问、群内 `@我` 与承诺闭环（`open-loops`、`wechat-core://open-loops`、`open_loops_triage` 提示词）；支持 `sync --watch --triggers` / `triggers check` 只读条件通知与回环 Webhook；集成纯离线回环 Ollama/OpenAI 向量与 FTS5 RRF 混合检索（`index --files --embed` / `find --semantic` / `wechat_core_search_all(semantic=True)`）。
-- **免关 SIP 转发 ZIP 导入、交互式报表与私有导出**：支持微信 4.1.13+ 合并转发 ZIP 归档入库（`import-zip` / `wechat_core_import_zip`）、零外部依赖交互式 HTML 报表（`report daily|favorites|portrait|style`，支持 `EvidenceValidator` 引文核验）以及 `0600`/`0700` 私有导出（`export obsidian|html|csv|jsonl`），全链路执行 `PrivacyPolicy` 与 `--redact`。
-- **跨会话时间线、故障关闭隐私范围与 Agent Skill**：内置 `timeline` CLI 与 `wechat_core_timeline` MCP 工具；统一执行故障关闭（fail-closed）的 `privacy_scope` 规则（`excluded_contacts` / `excluded_groups` / `excluded_tags`、`WECHAT_EXCLUDED_*`），覆盖 MCP、REST（隐私元数据不可读时返回 HTTP `503`）、`open-loops` 与 CLI `find`；支持 `--redact` 敏感信息脱敏、免关 SIP 的 `--shadow-bootstrap`、BYOK 密钥探测/导入（`--discover-external` / `--import` / `--passphrase-hex`），并可通过 `npx skills add Popcornnnnnnnn/wechat-mcp` 安装 Agent Skill。
-- **会前人物简报、收藏解析与多模态 FTS5 检索**：本地离线整合私聊、共群、朋友圈、共享文件、撤回记录与未闭环事项（`dossier`）；安全解析 `favorite.db` 收藏（`favorites`）；支持聊天增量全文索引、Apple Vision 图片 OCR、PDFKit/Office 文档正文解析与 Whisper/自定义本地语音转写索引（`index --chats --images --voice --files` / `find`）。
-- **原生 MCP 资源与提示词模板**：在保持 48 工具精简 Schema 的同时，提供 `wechat-core://dossier/{contact}`、`wechat-core://open-loops`、`wechat-core://open-loops/{days}`、`wechat-core://favorites`、`wechat-core://index/stats` 等只读资源，以及 `pre_meeting_brief`、`open_loops_triage`、`search_multimodal_recall`、`group_digest` 等提示词模板。
-- **双信号防撤回与链接摘要**：结合 `sysmsg` 与消息消失对比留存撤回内容，并提供群聊链接 4 阶段摘要管线。
-- **开源发送配套桥接**：外发默认关闭，配好适配器后才启用。微信 4.2+ 的默认路径是官方 1:1 iLink Bot（`wechat-mcp setup --outbound --outbound-mode ilink`，也是安装向导的默认值）加上 `wechat-mcp send <target> "..." --stage`，只把草稿放进输入框，不代按发送。桌面 `wxsend` 留在 4.0/4.1。配套桥为 [Popcornnnnnnnn/wechat-send-bridge](https://github.com/Popcornnnnnnnn/wechat-send-bridge)（`v0.3.0+`）。
+### 平台与版本支持矩阵
 
-### 功能兼容性与使用前提（macOS 微信 4.0 / 4.1 / 4.2）
-
-| 功能模块 | 4.0 | 4.1 | 4.2 | 依赖条件与实际限制 |
+| 能力 | macOS 4.0 | macOS 4.1 | macOS 4.2 | Windows Phase 1 |
 | --- | --- | --- | --- | --- |
-| **聊天记录、通讯录、群成员、收藏、人物简报、防撤回** | 支持 | 支持 | 支持 | 需授予终端/IDE **完全磁盘访问权限**，并先通过 `keys.json` 提供 SQLCipher 4 数据库密钥（`wechat_mcp.crypto.decrypt`）。 |
-| **数据库密钥提取（`keys`）** | Mach VM / LLDB / Shadow / BYOK | Mach VM / LLDB / Shadow / BYOK | LLDB / Shadow / BYOK | 官方签名版微信启用了 **Hardened Runtime**（无 `get-task-allow`），在默认开启 SIP 的系统上无法直接挂载 LLDB；放宽 SIP 调试限制后，微信 4.1 现已支持 `keys --method vm` 直接从已登录进程活体扫描 WCDB 2.x 32 字节 XOR 掩码 `codec_ctx` 密钥，**无需重启或重登**。在开启 SIP 的机器上，可使用 `keys --shadow-bootstrap`（APFS 影子副本取钥，注：锁定旧版 4.1 在冷启动新登录时可能遇到服务端旧版本弹窗拦截）、`keys --passphrase-hex` 或 `keys --discover-external` / `keys --import`（兼容 `wxkey`、`wechat-cli`、`wcdb-key-tool`、`greenbubbles`）验证并导入密钥。 |
-| **朋友圈（`sns.db` 读取与 ISAAC-64 解密）** | 若存在 `sns.db` | 已实测（4.1.12） | 已实测（4.2.1 build 270604） | `sync --refresh` 通过 macOS 辅助功能发送 **`Cmd+4`** 刷新时间线。`moments_cache_export` 的 `business/sns/bkg` 与 `cache/.../Sns/Video` 已在 4.1.12 验证，并在微信 4.2.1 build 270604 上仍然存在。 |
-| **聊天图片（`image_derive` 与 Apple Vision OCR）** | 自动（`V1` 固定密钥） | 自动（`V2` 离线推导） | 自动（`V2` 离线推导） | 仅处理本地已缓存文件（不从腾讯服务器拉取）。明文 / V1 / XOR 自动解码；4.1/4.2 **V2 `.dat`** 可直接依据本地 `kvcomm` 元数据离线推导并校验 AES/XOR 密钥（`wechat-mcp keys --image-keys-only`），也支持通过 `WECHAT_IMAGE_AES_KEY` 手动覆盖。 |
-| **聊天语音（`audio_derive` 与本地转文字）** | 支持 | 支持 | 支持 | SILK v3→WAV 解码依赖可选扩展 `popcornnn-wechat-mcp[media]`（`pilk`，**自 `v0.2.1` 起已随 Homebrew Bottle 内置**；Windows 默认无预编译 wheel）；`OPUS_RAW_V1` 语音流可通过系统 `libopus` 解码为 WAV；语音索引需配置本地 Whisper `ggml-*.bin` 模型（`WECHAT_WHISPER_MODEL`）或自定义 `WECHAT_TRANSCRIBE_CMD`。 |
-| **聊天视频（`media_export`）** | 支持 | 支持 | 支持 | 将本地 `msg/video/` 中已下载的 `.mp4` 原样导出为私有文件（`0600`）供 Agent 读取。需先在微信中打开/缓存视频；`wechat-mcp index` 暂不自动抽取视频帧或音轨建索引。 |
-| **发消息与自动回复（`send` / `reply` / `send-queue`）** | 桌面 `wxsend` | 桌面 `wxsend` | iLink + 草稿 | **未配置前只读。** 4.2+ 走官方 iLink（`setup --outbound --outbound-mode ilink`）和 `send --stage`：草稿进入输入框，由人按下发送。`wxsend` 是 4.0/4.1 的路径；微信 4.2 的窗口共享限制使它不可用。白名单仅 `filehelper` 与 `WECHAT_SEND_ALLOWED_TARGETS`，默认禁群、禁 XML，正文 ≤500 字，原子配额（单会话 `10s`、全局 `3s`、`3/分钟`、`25/小时`、`120/天`），去重、可选静默时段、`send-queue` 审批，以及连续 2 次失败暂停。这些限制减少误发，不能消除平台风险。详见 [docs/REPLY.md](docs/REPLY.md)。 |
+| 解密、查询、MCP、REST、`demo` | 支持 | 支持 | 支持 | 支持（CI 验证） |
+| 活体取钥（`vm` / `lldb` / `shadow`） | 支持 | 支持 | LLDB / Shadow | 仅 BYOK 导入（Phase 2 规划） |
+| V2 `.dat` 图片离线推导密钥（`kvcomm`） | V1 固定密钥 | 支持 | 支持 | BYOK / 手动指定 |
+| 朋友圈（`sns.db` + 缓存导出） | 有库则支持 | 已实测（4.1.12） | 已实测（4.2.1） | 有 `sns.db` 可读 |
+| 实时增量同步（`kqueue` / LaunchAgent） | 支持 | 支持 | 支持 | 轮询回退（无 LaunchAgent） |
+| Apple Vision OCR / `pilk` 语音扩展 | 支持 | 支持 | 支持 | 无 Vision OCR；默认无 `pilk` wheel |
+| 外发消息 | `wxsend` / iLink | `wxsend` / iLink | iLink + `--stage` | iLink 桥接 |
 
-### Windows Phase 1 支持与限制
+### 可选扩展模块（已通过离线 / 合成数据验收）
 
-macOS（微信 4.0 / 4.1 / 4.2）仍是主支持的全功能平台。**Windows Phase 1** 已通过 `windows-latest` CI 验证，当前支持边界明确如下：
+- **Swift Companion 与 Streamable HTTP（`:8302/mcp`）**：按账号隔离的只读连接配置（默认 9 工具，可按需开启消息、媒体、社交、桌面只读工具集）、显式本地登记、事件游标与 Bearer Token 轮换。详见 [docs/COMPANION.md](docs/COMPANION.md)。
+- **独立双语桌面工作台（`wechat-desk`）**：支持中英文、最多切换 8 个账号视图，用于回复规则试算、撤回/收款/群成员变动核对、本地提醒与维护自检；演练操作仅写合成数据。详见 [docs/DESKTOP.md](docs/DESKTOP.md)。
+- **维护命令与离线构建工具（`wechat-mcp maintenance`）**：无需账号即可运行启动自检、双号存储隔离校验、版本检查与受控缓存清理。详见 [docs/MAINTENANCE.md](docs/MAINTENANCE.md)。
 
-- **现已支持**：纯 Python SQLCipher 4 解密、BYOK 密钥导入（`keys --passphrase-hex` / `--import` / `--discover-external`）、`Documents\xwechat_files` 与 Windows 注册表路径自动发现、多分片查询引擎、REST API（`:8300`）、FastMCP 服务、`demo` 沙盒，以及通过 [wechat-send-bridge](https://github.com/Popcornnnnnnnn/wechat-send-bridge) 进行 iLink 外发。
-- **Phase 1 限制说明**：
-  - **活体取钥**：Windows 原生活体密钥提取（对应 macOS 的 Mach VM / LLDB / Shadow Bootstrap）规划在 **Phase 2**；当前在 Windows 上请使用 BYOK 导入（`keys --import` / `--passphrase-hex`）。
-  - **macOS 专属能力与可选解码器**：`daemon install`（LaunchAgent）、`kqueue` 事件驱动监听（Windows 上自动回退为可中断轮询）与 Apple Vision OCR 仅支持 macOS；`pilk` SILK 解码（`popcornnn-wechat-mcp[media]`）默认无 Windows 预编译 wheel。
+### 明确不支持什么
+
+- **不修改、不破解、不替你强行双开微信（`SYS07`）**：`wechat-mcp` 不克隆或篡改微信客户端，只接入你自己独立运行的账号实例。
+- **不支持普通好友/群聊的后台静默发送**：官方 iLink Bot 仅覆盖 1:1 Bot 对话与机主指令。
+- **不支持原生引用回复发送与远端原图拉取**：`wechat_core_reply_quote` 与 `wechat_core_download_original` 明确返回 `NotImplementedError`。
+- **不上传云端、无遥测**：所有密钥、解密快照、索引与导出文件均以 `0600`/`0700` 保存在本机。
+
+## 微信双开与多账号隔离
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/multi-account-zh-dark.svg">
+  <img alt="wechat-mcp 微信双开与多账号隔离架构" src="docs/assets/multi-account-zh-light.svg">
+</picture>
+
+- **全链路账号隔离**：每个运行中的微信账号使用独立配置、`keys.json`、解密快照目录、LaunchAgent 同步守护、命名 MCP 服务（如 `wechat` 与 `wechat-b`）以及可选的独立 iLink 桥接。
+- **故障关闭防串号**：`wechat-mcp maintenance isolation` 校验两套存储路径无重叠；`wechat-mcp companion session-counts` 强绑定源文件设备号与 inode，跨号读取直接返回 `snapshot_mismatch`。
+- **全程不抢桌面焦点**：实时同步走 `kqueue`，4.2+ 取钥走免 sudo LLDB 活体内存扫描，双号收发走官方 iLink 后台通道，零模拟点击。
 
 <details>
-<summary><strong>手动安装步骤、CLI 命令与 MCP 客户端配置（供 Agent 或手动排查参考）</strong></summary>
+<summary><strong>手动安装、常用 CLI 命令与最简 MCP 配置</strong></summary>
 
-## 前置权限与安装
+### 前置权限与安装
 
-1. 在 **系统设置 → 隐私与安全性 → 完全磁盘访问权限** 中添加运行 `wechat-mcp` 的终端或 IDE，以读取 `~/Library/Containers/com.tencent.xinWeChat/Data/Documents/xwechat_files/`。
-2. 启用 LLDB 调试授权（用于 `wechat-mcp keys`；注意官方 Hardened Runtime 版微信在默认 SIP 下仍无法直接挂载，通常还需放宽 SIP 调试限制或对重签名副本取钥）：
+1. 在 **系统设置 → 隐私与安全性 → 完全磁盘访问权限** 中授权你的终端或 IDE 读取 `~/Library/Containers/com.tencent.xinWeChat/Data/Documents/xwechat_files/`。
+2. 如需活体取钥，启用 LLDB 调试授权：
    ```bash
    sudo DevToolsSecurity -enable
    sudo dscl . append /Groups/_developer GroupMembership "$(whoami)"
    ```
-3. 通过 [Homebrew](https://brew.sh/) 安装（推荐）：
+3. 通过 Homebrew（macOS 推荐）、`uv` 或 `pip` 安装：
    ```bash
    brew install Popcornnnnnnnn/tap/wechat-mcp
-   ```
-   Homebrew 7+ 首次安装如提示信任 tap，运行一次 `brew trust --formula popcornnnnnnnn/tap/wechat-mcp` 即可。如当前网络拉取 `ghcr.io` 较慢，改用下方 ~250 KB 的 `uv tool install` wheel 安装会快得多。
-   随时检查并升级：
-   ```bash
-   wechat-mcp upgrade
-   ```
-   或使用 `uv` / `pip` 从 PyPI（`popcornnn-wechat-mcp`）、GitHub Release wheel 或源码安装：
-   ```bash
-   uv tool install popcornnn-wechat-mcp   # 或直接沙盒试用：uvx popcornnn-wechat-mcp mcp --demo
+   # 或使用轻量 wheel 快速安装：
+   uv tool install popcornnn-wechat-mcp
    pip install popcornnn-wechat-mcp
-   # 或直接从 GitHub Release wheel 安装：
-   uv tool install https://github.com/Popcornnnnnnnn/wechat-mcp/releases/download/v0.7.0/popcornnn_wechat_mcp-0.7.0-py3-none-any.whl
-   # 或源码安装：
-   git clone https://github.com/Popcornnnnnnnn/wechat-mcp.git && cd wechat-mcp
-   pip install .                # 或使用 uv: uv pip install -e ".[dev]"
+   # 或免数据 30 秒体验内置沙盒：
+   uvx popcornnn-wechat-mcp mcp --demo
    ```
-   安装包同时提供 `wechat-mcp` 与 `popcornnn-wechat-mcp` 两个命令入口。交互式 CLI 命令每 24 小时最多在后台检查一次更新（不会向 `mcp`/`serve` stdio 或非 TTY 输出任何提示）；设置 `WECHAT_MCP_NO_UPDATE_CHECK=1` 可关闭。
+   升级运行 `wechat-mcp upgrade`；设置 `WECHAT_MCP_NO_UPDATE_CHECK=1` 可关闭每日交互式更新提示。
 
-## 快速开始
+### 常用 CLI 命令
 
 ```bash
-wechat-mcp doctor                                        # 一键检查完全磁盘访问权限、SIP/LLDB、逐库 Page 1 HMAC、4.2+ 与桥接健康
-wechat-mcp setup --interactive                           # 交互式冷启动向导（密钥/沙盒/客户端 + 可选 iLink 桥接）
-wechat-mcp setup --verify                                # 只读数据可读性冒烟校验
-wechat-mcp setup --outbound --outbound-mode ilink        # 4.2+ 默认：本机官方 iLink Bot
-wechat-mcp setup --client claude-desktop --demo --write  # 可选：30 秒免 SIP / 免真实数据试用内置沙盒
-wechat-mcp setup --client claude-desktop --write         # 自动写入 Claude Desktop / Cursor / Antigravity 配置
-wechat-mcp info                                          # 识别当前微信账号与存储路径
-wechat-mcp keys --output ~/.config/wechat-mcp/keys.json  # 提取数据库与 V2 图片密钥（可选加 --save-passphrase 开启自动自愈）
-wechat-mcp keys --method vm                              # 活体 Mach VM 取钥（支持 4.1 XOR 掩码 codec_ctx，无需重启微信）
-wechat-mcp keys --shadow-bootstrap                       # 免关 SIP：通过 APFS 影子副本捕获密钥
-wechat-mcp keys --discover-external                      # 探测外部 BYOK 密钥/口令文件
-wechat-mcp keys --import ./keys.json                     # 校验并合并外部 BYOK 密钥或口令
-wechat-mcp keys --image-keys-only                        # 无需挂载微信进程，离线推导 V2 图片密钥
-wechat-mcp sync                                          # 同步 WAL 并解密全部分片
-wechat-mcp sync --watch --core-only                      # 通过 kqueue 持续增量同步核心库
-wechat-mcp daemon install                                # 安装 KeepAlive macOS LaunchAgent 后台持续增量同步
-wechat-mcp daemon status                                 # 查看后台守护进程状态与最近汇总计数
-wechat-mcp timeline --limit 50 --redact                  # 跨会话统一时间线检索与脱敏
-wechat-mcp import-zip ./wechat-export.zip --json         # 导入合并转发 ZIP 到私有 SQLite + FTS5
-wechat-mcp report daily --days 7 --redact -o digest.html # 生成零依赖交互式 HTML 日报
-wechat-mcp export obsidian --session wxid_alice -o vault # 私有导出 Obsidian Markdown (0600/0700)
-wechat-mcp send filehelper "草稿预览" --stage            # 4.2+ 默认发送：只暂存草稿，不代按发送
-wechat-mcp mcp --transport stdio                         # 启动 FastMCP stdio 服务（可加 --demo / --core-only）
-wechat-mcp api                                           # 启动 REST API (127.0.0.1:8300)
-wechat-mcp recall --interval 2.0                         # 持续防撤回监控
-wechat-mcp dossier "Alice"                               # 生成离线会前联系人简报
-wechat-mcp favorites -q "路线图"                         # 检索已解析的微信收藏
-wechat-mcp index --chats --images --files --embed     # 构建 FTS5 + 回环向量索引（含文档与苹果 Vision OCR）
-wechat-mcp find "报销" --semantic                        # 纯离线 RRF 混合语义检索
-wechat-mcp find "预算" --kind chat --index-only          # 仅筛选 FTS5 中已建索引的聊天记录
-wechat-mcp open-loops --days 14                          # 查看待回复提问、群聊 @我 与未闭环承诺
-wechat-mcp triggers check --dry-run                      # 只读空跑检查监听触发规则（不写入状态文件）
-wechat-mcp serve --mode all --port 8300 --mcp-port 8301  # 同时启动 REST (:8300) 与 SSE (:8301)
+wechat-mcp doctor                                         # 一键检查权限、SIP/LLDB、Page 1 HMAC 与桥接健康
+wechat-mcp setup --interactive                            # 交互式向导 + --verify + 可选 iLink 桥接
+wechat-mcp setup --client claude-desktop --write          # 写入 Claude Desktop / Cursor / Codex / Antigravity 配置
+wechat-mcp keys -m lldb -o ~/.config/wechat-mcp/keys.json # 4.2+ 免 sudo LLDB 活体取钥（4.1 可用 -m vm，或 --shadow-bootstrap / --import）
+wechat-mcp keys --image-keys-only                         # 离线推导 V2 .dat 图片密钥
+wechat-mcp sync --watch --core-only                       # kqueue 持续增量同步核心库
+wechat-mcp daemon install                                 # 安装 KeepAlive macOS LaunchAgent
+wechat-mcp index --chats --images --files --embed         # 构建 FTS5 + 本地回环向量索引
+wechat-mcp find "报销" --semantic                         # 纯离线 RRF 混合语义检索
+wechat-mcp dossier "Alice"                                # 生成离线会前人物简报
+wechat-mcp open-loops --days 14                           # 查看未回复私聊、群内 @我 与未闭环承诺
+wechat-mcp timeline --limit 50 --redact                   # 跨会话时间线检索与敏感信息脱敏
+wechat-mcp import-zip ./wechat-export.zip --json          # 免关 SIP 导入合并转发 ZIP
+wechat-mcp report daily --days 7 --redact -o digest.html  # 生成零依赖交互式 HTML 日报
+wechat-mcp export obsidian --session wxid_alice -o vault  # 私有导出 Obsidian Markdown (0600/0700)
+wechat-mcp send filehelper "草稿预览" --stage             # 4.2+ 默认外发：只暂存草稿，不代按发送
+wechat-mcp companion session-counts --config source.json  # inode 强绑定单账号只读会话统计
+wechat-mcp maintenance diagnose                           # 免登录启动与包完整性自检
+wechat-mcp maintenance isolation a.json b.json --strict   # 校验多账号存储配置完全隔离
+wechat-mcp mcp --transport stdio --core-only              # 启动 FastMCP stdio 服务（38 核心工具；去掉 --core-only 为 48 工具）
+wechat-mcp serve --mode all --port 8300 --mcp-port 8301   # 同时启动 REST API (:8300) 与 FastMCP SSE (:8301)
 ```
 
-REST 客户端需要 Bearer Token，见 [REST 认证配置](docs/CONFIG.md#rest-authentication-and-private-files)。
-
-MCP 客户端最简配置（完整环境变量与客户端示例见 [docs/CONFIG.md](docs/CONFIG.md)）：
+### 最简 MCP 客户端配置
 
 ```json
 {
   "mcpServers": {
-    "wechat": { "command": "wechat-mcp", "args": ["mcp", "--transport", "stdio"] }
+    "wechat": { "command": "wechat-mcp", "args": ["mcp", "--transport", "stdio", "--core-only"] }
   }
 }
 ```
 
+REST Bearer Token、完整环境变量与多客户端配置示例见 [docs/CONFIG.md](docs/CONFIG.md)。
+
 </details>
 
-## 文档索引与协议
+## 文档路由
 
-- [项目维护与离线构建](docs/MAINTENANCE.md) — 无需登录微信即可运行 `wechat-mcp maintenance diagnose`。在「关于与维护」里查看版本、启动诊断和可清理的缓存。离线构建只用合成账号核验 wheel 和两个 Swift 程序。
-- [独立桌面工作台](docs/DESKTOP.md) — 在中英文界面切换账号视图、试算回复规则、核对群成员变化，查看撤回证据和默认隐藏金额的收款记录。演练只写合成数据，另有 8 个可选的只读 stdio 工具。
-- [通讯录、群聊、朋友圈和笔记](docs/SOCIAL.md) — 支持中英文终端选择器，可区分同名联系人、查看授权快照、按时间或条数导出朋友圈 ZIP。好友关系、群设置、发帖和笔记编辑只在独立的合成环境里演练。
-- [私有媒体任务](docs/MEDIA_JOBS.md) — 在授权范围内检索聊天、附件名和收藏，按时间顺序导出 TXT、JSONL 或 Markdown，可附带本地媒体、断点继续、取消和逐项核验。原图补取、表情库与共享笔记仅用合成数据演练。
-- [精确消息查询与离线预演](docs/MESSAGE_ACTIONS.md) — 按授权会话查看摘要、统计消息和定位引用。在合成账号上预演回复、群成员提及、附件、已读、撤回和收藏。[多账号支持](docs/ROADMAP.md#multiple-accounts-and-client-launches)覆盖已登记实例的隔离与选择，不会启动第二个微信客户端。
-- [只读连接配置与演示](docs/COMPANION.md) — 可选 Swift Companion 按账号隔离权限、实例和事件游标，支持带身份校验的 Streamable HTTP。实例信息由本地提供方显式登记。演示使用合成账号，无需访问微信客户端。
-- [操作回执](docs/REPLY.md#operation-receipts)与[独立实现路线图](docs/ROADMAP.md) — 遇到 `submitted` 或 `unknown`，请用原请求键核查，避免重复发送。适配器确认无法证明对方已收到。
-- [旧队列迁移](docs/REPLY.md#migrating-an-existing-ledger) — 升级前停止旧写入进程并备份账本。用 `send-queue list --unbound` 查找缺少账号归属的项目。确认账号和目标后，可逐项绑定并重新审批。
-- [FastMCP 与 REST 接口全览](docs/TOOLS.md) — 48 个 MCP 工具参数、Resources 与 Prompts、SSE 推送与 REST 接口
-- [配置、客户端接入与排查](docs/CONFIG.md) — `config.example.json`、环境变量（含 `WECHAT_MCP_AUTO_SYNC`、`WECHAT_MCP_AUTO_SYNC_INTERVAL`、`WECHAT_EXCLUDED_*`、`WECHAT_LIVE_SQLCIPHER`、Whisper/STT 与外发护栏）、客户端配置与 FAQ
-- 持续增量同步：`wechat-mcp sync --watch`（支持 `--core-only`、`--debounce-ms`、`--fallback-interval`、`--full-sync-interval`、`--status-file`）、内置 macOS LaunchAgent 守护进程（`wechat-mcp daemon install|status|uninstall`）、可选 Keychain/0600 口令盐轮换自愈（`keys --save-passphrase` / `--clear-passphrase`）、`doctor` 逐库 Page 1 HMAC 体检，以及 MCP 查询前默认增量自同步（`WECHAT_MCP_AUTO_SYNC`、`WECHAT_MCP_AUTO_SYNC_INTERVAL`）
-- Agent Skill 安装：`npx skills add Popcornnnnnnnn/wechat-mcp`（[SKILL.md](skills/wechat-mcp/SKILL.md)）
-- [自动回复与外发安全护栏](docs/REPLY.md) — 规则管线、`SendSafetyPolicy` 限流配额、熔断器与 `send-queue` 审批 CLI
-- 基于 [GPL-3.0-or-later](LICENSE) 开源协议发布
-- 社区支持：[LINUX DO](https://linux.do/)
+| 需要什么 | 对应文档 |
+| --- | --- |
+| 全部 48/38 个 FastMCP 工具参数、Resources、Prompts、SSE 与 REST 接口 | [docs/TOOLS.md](docs/TOOLS.md) |
+| 配置文件、环境变量、隐私范围、REST 认证、客户端接入与 FAQ | [docs/CONFIG.md](docs/CONFIG.md) |
+| 外发消息、iLink 桥接、安全护栏、`send-queue`、P1 操作回执与旧队列迁移 | [docs/REPLY.md](docs/REPLY.md) |
+| 多账号连接配置、Swift Companion、`session-counts` 与 Streamable HTTP | [docs/COMPANION.md](docs/COMPANION.md) |
+| 可选双语 macOS 独立桌面工作台（`wechat-desk`） | [docs/DESKTOP.md](docs/DESKTOP.md) |
+| 通讯录、群聊、朋友圈 ZIP 导出与合成社交预演 | [docs/SOCIAL.md](docs/SOCIAL.md) |
+| 私有媒体检索、断点续传导出任务与获取限制 | [docs/MEDIA_JOBS.md](docs/MEDIA_JOBS.md) |
+| 精确消息查询与离线动作预演 | [docs/MESSAGE_ACTIONS.md](docs/MESSAGE_ACTIONS.md) |
+| 维护命令、多账号存储隔离校验、缓存清理与离线构建验证 | [docs/MAINTENANCE.md](docs/MAINTENANCE.md) |
+| 独立能力路线图（P0–P7）、双号边界与实测验收记录 | [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/PROGRESS.md](docs/PROGRESS.md) |
+| Agent Skill 工作流（`npx skills add Popcornnnnnnnn/wechat-mcp`） | [skills/wechat-mcp/SKILL.md](skills/wechat-mcp/SKILL.md) |
+
+基于 [GPL-3.0-or-later](LICENSE) 开源协议发布。社区讨论：[LINUX DO](https://linux.do/)。

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="266" viewBox="0 0 920 266" role="img" aria-label="wechat-mcp 多账号隔离">
+  <defs>
+    <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="0.85" fill="#1E2128"/>
+    </pattern>
+    <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#9CA3AF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#22C55E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <rect x="0.75" y="0.75" width="918.5" height="264.5" rx="12" fill="#0F1115" stroke="#262930" stroke-width="1.2"/>
+  <rect x="12" y="12" width="896" height="242" rx="8" fill="url(#dots)"/>
+
+  <circle cx="36" cy="32" r="3.8" fill="#22C55E"/>
+  <text x="47" y="36" class="mono" font-size="10.5" font-weight="700" letter-spacing="0.06em" fill="#A1A1AA">账号 A</text>
+  <rect x="30" y="44" width="184" height="60" rx="8" fill="#161920" stroke="#2E333D" stroke-width="1.2"/>
+  <g transform="translate(44,56)" fill="none" stroke="#22C55E" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M1.5 6h13"/></g>
+  <text x="66" y="68" class="sans" font-size="12.5" font-weight="700" fill="#F3F4F6">微信实例 A</text>
+  <text x="44" y="89" class="sans" font-size="11" fill="#A1A1AA">用户独立运行</text>
+  <line x1="214" y1="74" x2="246" y2="74" stroke="#9CA3AF" stroke-width="1.35" marker-end="url(#arr)"/>
+  <rect x="248" y="44" width="184" height="60" rx="8" fill="#161920" stroke="#2E333D" stroke-width="1.2"/>
+  <text x="262" y="68" class="sans" font-size="12.5" font-weight="700" fill="#F3F4F6">隔离目录 A</text>
+  <text x="262" y="89" class="sans" font-size="11" fill="#A1A1AA">keys · 独立同步</text>
+  <line x1="432" y1="74" x2="464" y2="74" stroke="#22C55E" stroke-width="1.35" marker-end="url(#arr-green)"/>
+  <rect x="469" y="47" width="204" height="60" rx="8" fill="#090A0D"/>
+  <rect x="466" y="44" width="204" height="60" rx="8" fill="#161920" stroke="#E5E7EB" stroke-width="1.4"/>
+  <text x="480" y="68" class="sans" font-size="12.5" font-weight="700" fill="#F3F4F6">MCP: wechat</text>
+  <text x="480" y="89" class="sans" font-size="11" fill="#A1A1AA">38 工具 · 强绑定</text>
+  <line x1="670" y1="74" x2="702" y2="74" stroke="#525866" stroke-width="1.35" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+  <rect x="704" y="44" width="186" height="60" rx="8" fill="#13161B" stroke="#2E333D" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="718" y="68" class="sans" font-size="12.5" font-weight="700" fill="#F3F4F6">iLink A</text>
+  <text x="718" y="89" class="sans" font-size="11" fill="#A1A1AA">可选 · 1:1 后台</text>
+
+  <line x1="30" y1="136" x2="890" y2="136" stroke="#EF4444" stroke-width="1.25" stroke-dasharray="5 4"/>
+  <rect x="293" y="123" width="334" height="26" rx="13" fill="#2A1215" stroke="#7F1D1D" stroke-width="1.1"/>
+  <text x="460" y="140" text-anchor="middle" class="sans" font-size="11" font-weight="600" fill="#FCA5A5">故障关闭隔离墙 · 串号返回 snapshot_mismatch</text>
+
+  <circle cx="36" cy="170" r="3.8" fill="#F3F4F6"/>
+  <text x="47" y="174" class="mono" font-size="10.5" font-weight="700" letter-spacing="0.06em" fill="#A1A1AA">账号 B</text>
+  <rect x="30" y="182" width="184" height="60" rx="8" fill="#161920" stroke="#2E333D" stroke-width="1.2"/>
+  <g transform="translate(44,194)" fill="none" stroke="#F3F4F6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M1.5 6h13"/></g>
+  <text x="66" y="206" class="sans" font-size="12.5" font-weight="700" fill="#F3F4F6">微信实例 B</text>
+  <text x="44" y="227" class="sans" font-size="11" fill="#A1A1AA">用户独立运行</text>
+  <line x1="214" y1="212" x2="246" y2="212" stroke="#9CA3AF" stroke-width="1.35" marker-end="url(#arr)"/>
+  <rect x="248" y="182" width="184" height="60" rx="8" fill="#161920" stroke="#2E333D" stroke-width="1.2"/>
+  <text x="262" y="206" class="sans" font-size="12.5" font-weight="700" fill="#F3F4F6">隔离目录 B</text>
+  <text x="262" y="227" class="sans" font-size="11" fill="#A1A1AA">keys · 独立同步</text>
+  <line x1="432" y1="212" x2="464" y2="212" stroke="#22C55E" stroke-width="1.35" marker-end="url(#arr-green)"/>
+  <rect x="469" y="185" width="204" height="60" rx="8" fill="#090A0D"/>
+  <rect x="466" y="182" width="204" height="60" rx="8" fill="#161920" stroke="#E5E7EB" stroke-width="1.4"/>
+  <text x="480" y="206" class="sans" font-size="12.5" font-weight="700" fill="#F3F4F6">MCP: wechat-b</text>
+  <text x="480" y="227" class="sans" font-size="11" fill="#A1A1AA">38 工具 · 强绑定</text>
+  <line x1="670" y1="212" x2="702" y2="212" stroke="#525866" stroke-width="1.35" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+  <rect x="704" y="182" width="186" height="60" rx="8" fill="#13161B" stroke="#2E333D" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="718" y="206" class="sans" font-size="12.5" font-weight="700" fill="#F3F4F6">iLink B</text>
+  <text x="718" y="227" class="sans" font-size="11" fill="#A1A1AA">可选 · 1:1 后台</text>
+</svg>
