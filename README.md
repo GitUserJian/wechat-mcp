@@ -32,7 +32,8 @@ Install the bundled agent skills (`wechat-mcp-setup` and `wechat-mcp`) with `npx
 
 | Area | Supported today | Requirements and limits |
 | --- | --- | --- |
-| **Chats, contacts, Moments, Favorites** | Multi-shard chats, contacts, group members, Favorites (`favorite.db`), Moments (`sns.db` + ISAAC-64 cache export), cross-session `timeline`, pre-meeting `dossier`, `open-loops`, dual-signal anti-recall | Needs Full Disk Access on macOS and SQLCipher 4 keys in `keys.json` |
+| **Chats, contacts, Moments, Favorites** | Multi-shard chats, contacts, group members, Favorites (`favorite.db`), Moments (`sns.db` + ISAAC-64 cache export), cross-session `timeline`, pre-meeting `dossier`, `open-loops` | Needs Full Disk Access on macOS and SQLCipher 4 keys in `keys.json` |
+| **Anti-recall** | Dual-signal archival (`wechat-mcp recall`, `wechat_core_recalls`, `/api/recalls`) plus automatic in-place restoration at the original chronological position in message reads, context, timeline, and exports (`include_recalls=True`, `--no-include-recalls` to disable) | Requires `wechat-mcp recall` running before messages are revoked; restores inside `wechat-mcp` surfaces only, never modifies WeChat |
 | **Key extraction (`keys`)** | 4.0/4.1 Mach VM live scan (`--method vm`), 4.2+ non-sudo LLDB RW memory scan (`-m lldb`, no restart), APFS Shadow Bootstrap (`--shadow-bootstrap`), BYOK (`--import`, `--discover-external`, `--passphrase-file`), offline V2 `.dat` image key derivation (`--image-keys-only`), Page 1 HMAC checks, Keychain salt-rotation auto-heal | Stock WeChat uses Hardened Runtime; live LLDB or Mach VM attachment requires relaxed SIP debugging or a debug-signed copy. Use Shadow Bootstrap, BYOK, or `import-zip` on locked SIP Macs |
 | **Sync, search, and exports** | Continuous `kqueue` incremental sync (`sync --watch`), macOS LaunchAgent (`daemon`), MCP pre-query auto-sync, SQLite FTS5 + loopback Ollama/OpenAI vector RRF hybrid search, read-only watch triggers, zero-SIP merge-forward ZIP import (`import-zip`), HTML reports (`report`), private Obsidian/HTML/CSV/JSONL export (`export`) | Local-only loopback embeddings; `kqueue` falls back to polling on Windows |
 | **Media, OCR, and STT** | Plain/XOR/V1/V2 `.dat` images, Apple Vision OCR, native MCP `ImageContent` (`return_image=True`), SILK v3 (`pilk`) and `OPUS_RAW_V1` (`libopus`) to WAV, local Whisper/custom STT, PDFKit/OOXML document text extraction, local `.mp4` video export | Local cached media only; no remote download from Tencent servers; videos are not auto-indexed |
@@ -61,6 +62,7 @@ Install the bundled agent skills (`wechat-mcp-setup` and `wechat-mcp`) with `npx
 ### Explicitly not supported
 
 - **No client patching or forced dual-launch (`SYS07`)**: `wechat-mcp` never modifies WeChat binaries or launches a second WeChat client.
+- **No native WeChat window recall interception (`REC07`)**: `wechat-mcp` never injects dylibs or hooks WeChat's UI; recalls are restored in `wechat-mcp` MCP reads, REST API, timeline, and exports instead.
 - **No arbitrary friend or group background send**: Official iLink Bot covers 1:1 bot chat and owner commands only.
 - **No native quote-reply or remote media download**: `wechat_core_reply_quote` and `wechat_core_download_original` return `NotImplementedError`.
 - **No cloud upload or telemetry**: All keys, decrypted snapshots, indexes, and exports stay local at `0600`/`0700`.
@@ -107,6 +109,7 @@ wechat-mcp setup --client claude-desktop --write         # write MCP config for 
 wechat-mcp keys -m lldb -o ~/.config/wechat-mcp/keys.json # 4.2+ non-sudo LLDB RW scan (or -m vm on 4.1, --shadow-bootstrap, --import)
 wechat-mcp keys --image-keys-only                        # offline V2 .dat image key derivation
 wechat-mcp sync --watch --core-only                      # continuous kqueue incremental sync
+wechat-mcp recall --interval 2.0                         # dual-signal anti-recall monitor and local archive
 wechat-mcp daemon install                                # install KeepAlive macOS LaunchAgent
 wechat-mcp index --chats --images --files --embed        # build FTS5 + loopback vector index
 wechat-mcp find "reimbursement" --semantic               # hybrid RRF lexical + semantic search

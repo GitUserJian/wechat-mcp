@@ -31,7 +31,8 @@
 
 | 模块 | 当前支持 | 前提与限制 |
 | --- | --- | --- |
-| **聊天、通讯录、朋友圈、收藏** | 多分片聊天记录、通讯录、群成员、收藏（`favorite.db`）、朋友圈（`sns.db` + ISAAC-64 缓存导出）、跨会话 `timeline`、会前人物简报 `dossier`、未闭环追踪 `open-loops`、双信号防撤回 | macOS 需完全磁盘访问权限与 `keys.json` SQLCipher 4 密钥 |
+| **聊天、通讯录、朋友圈、收藏** | 多分片聊天记录、通讯录、群成员、收藏（`favorite.db`）、朋友圈（`sns.db` + ISAAC-64 缓存导出）、跨会话 `timeline`、会前人物简报 `dossier`、未闭环追踪 `open-loops` | macOS 需完全磁盘访问权限与 `keys.json` SQLCipher 4 密钥 |
+| **防撤回** | 双信号本地归档（`wechat-mcp recall`、`wechat_core_recalls`、`/api/recalls`），并在消息读取、上下文、时间线与导出中默认按原时间位置静默还原（`include_recalls=True`，可用 `--no-include-recalls` 关闭） | 需在撤回前运行 `wechat-mcp recall` 监听归档；仅在 `wechat-mcp` MCP/REST 查询、时间线与导出中还原，绝不触碰微信进程或原库 |
 | **密钥提取（`keys`）** | 4.0/4.1 活体 Mach VM 扫描（`--method vm`）、4.2+ 免 sudo LLDB 活体内存扫描（`-m lldb`，无需重启微信）、免关 SIP APFS 影子副本（`--shadow-bootstrap`）、BYOK 导入/探测（`--import`、`--discover-external`、`--passphrase-file`）、V2 `.dat` 图片密钥离线推导（`--image-keys-only`）、Page 1 HMAC 体检与 Keychain 盐轮换自愈 | 官方签名微信启用 Hardened Runtime；活体 LLDB/Mach VM 需放宽 SIP 调试或调试签名副本。锁 SIP 机器可用影子副本、BYOK 或免 SIP 的 `import-zip` |
 | **实时同步、检索与导出** | `kqueue` 持续增量同步（`sync --watch`）、macOS LaunchAgent 守护（`daemon`）、MCP 查询前自动保鲜、FTS5 + 本地回环 Ollama/OpenAI 向量 RRF 混合检索、只读监听触发器、免关 SIP 合并转发 ZIP 导入（`import-zip`）、离线 HTML 报表（`report`）、Obsidian/HTML/CSV/JSONL 私有导出（`export`） | 向量检索仅限本地回环；Windows 上 `kqueue` 自动回退为轮询 |
 | **多模态媒体、OCR 与语音转写** | 明文/XOR/V1/V2 `.dat` 图片解码、Apple Vision OCR、MCP 原生看图（`return_image=True`）、SILK v3（`pilk`）与 `OPUS_RAW_V1`（`libopus`）转 WAV、本地 Whisper/自定义 STT、PDFKit/Office 文档正文提取、本地 `.mp4` 视频导出 | 仅处理本地已缓存文件，不从腾讯服务器补拉；视频暂不自动抽帧建索引 |
@@ -60,6 +61,7 @@
 ### 明确不支持什么
 
 - **不修改、不破解、不替你强行双开微信（`SYS07`）**：`wechat-mcp` 不克隆或篡改微信客户端，只接入你自己独立运行的账号实例。
+- **不支持原生微信窗口内防撤回拦截（`REC07`）**：`wechat-mcp` 绝不注入动态库或 Hook 微信界面；已撤回消息会在 `wechat-mcp` 的 MCP/REST 查询、时间线与导出中按原位置还原。
 - **不支持普通好友/群聊的后台静默发送**：官方 iLink Bot 仅覆盖 1:1 Bot 对话与机主指令。
 - **不支持原生引用回复发送与远端原图拉取**：`wechat_core_reply_quote` 与 `wechat_core_download_original` 明确返回 `NotImplementedError`。
 - **不上传云端、无遥测**：所有密钥、解密快照、索引与导出文件均以 `0600`/`0700` 保存在本机。
@@ -106,6 +108,7 @@ wechat-mcp setup --client claude-desktop --write          # 写入 Claude Deskto
 wechat-mcp keys -m lldb -o ~/.config/wechat-mcp/keys.json # 4.2+ 免 sudo LLDB 活体取钥（4.1 可用 -m vm，或 --shadow-bootstrap / --import）
 wechat-mcp keys --image-keys-only                         # 离线推导 V2 .dat 图片密钥
 wechat-mcp sync --watch --core-only                       # kqueue 持续增量同步核心库
+wechat-mcp recall --interval 2.0                          # 双信号防撤回实时监听与本地归档
 wechat-mcp daemon install                                 # 安装 KeepAlive macOS LaunchAgent
 wechat-mcp index --chats --images --files --embed         # 构建 FTS5 + 本地回环向量索引
 wechat-mcp find "报销" --semantic                         # 纯离线 RRF 混合语义检索
