@@ -785,3 +785,55 @@ def test_mcp_server_auto_sync_disabled_env(tmp_path: Path, monkeypatch: pytest.M
 
     r_fresh = server.call_tool_sync("wechat_core_messages", {"session": session_id, "latest": True, "refresh": True})
     assert [m["content"] for m in r_fresh["messages"]] == ["v1", "v2"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file permissions")
+@pytest.mark.parametrize("force_copy", [False, True])
+def test_private_snapshot_is_independent_and_exclusive(tmp_path, monkeypatch, force_copy):
+    from wechat_mcp.crypto import sync
+
+    if force_copy:
+        monkeypatch.setattr(sync, "clone_snapshot_fd", lambda *_: False)
+    src, dst = tmp_path / "source", tmp_path / "snapshot"
+    src.write_bytes(b"original")
+    src.chmod(0o644)
+    assert sync._copy_regular_snapshot(src, dst)
+    src.write_bytes(b"changed")
+    assert dst.read_bytes() == b"original"
+    assert dst.stat().st_mode & 0o777 == 0o600
+    with pytest.raises(FileExistsError):
+        sync._copy_regular_snapshot(src, dst)
+    assert dst.read_bytes() == b"original"
+    dst.unlink()
+    dst.symlink_to(src)
+    with pytest.raises(FileExistsError):
+        sync._copy_regular_snapshot(src, dst)
+    assert src.read_bytes() == b"changed"
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS clonefile")
+def test_snapshot_clone_and_failure_cleanup(tmp_path):
+    from wechat_mcp.platform import fs
+    from wechat_mcp.crypto.sync import _copy_regular_snapshot
+
+    tmp_path.chmod(0o700)
+    src, dst = tmp_path / "source", tmp_path / "snapshot"
+    src.write_bytes(b"example")
+    with patch.object(fs, "_fd_cloner", return_value=lambda *_: -1):
+        assert _copy_regular_snapshot(src, dst)
+        assert dst.read_bytes() == b"example"
+        dst.unlink()
+    with src.open("rb") as stream:
+        tmp_path.chmod(0o755)
+        assert not fs.clone_snapshot_fd(stream.fileno(), dst)
+        assert not dst.exists()
+        tmp_path.chmod(0o700)
+        if not fs._clonefile_apfs(src, dst):
+            pytest.skip("volume does not support cloning")
+        dst.unlink()
+        assert fs.clone_snapshot_fd(stream.fileno(), dst)
+        assert dst.stat().st_mode & 0o777 == 0o600
+        dst.unlink()
+        with patch.object(fs.os, "chmod", side_effect=PermissionError):
+            assert not fs.clone_snapshot_fd(stream.fileno(), dst)
+            assert not dst.exists()

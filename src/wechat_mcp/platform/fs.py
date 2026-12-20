@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from contextlib import AbstractContextManager, ExitStack
 import ctypes
+from functools import lru_cache
 import os
 from pathlib import Path
 import shutil
@@ -94,6 +95,49 @@ def private_tempdir(
     if sys.platform != "win32":
         os.chmod(tmp_dir, 0o700)
     return tmp_dir
+
+
+@lru_cache(maxsize=1)
+def _fd_cloner() -> Any:
+    try:
+        clone = ctypes.CDLL("/usr/lib/libSystem.B.dylib").fclonefileat
+    except (AttributeError, OSError):
+        return None
+    clone.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32]
+    clone.restype = ctypes.c_int
+    return clone
+
+
+def clone_snapshot_fd(source_fd: int, dst: Path) -> bool:
+    """Clone an open regular file only inside an owner-only staging directory."""
+    if sys.platform != "darwin":
+        return False
+    clone = _fd_cloner()
+    source = os.fstat(source_fd)
+    if clone is None or not stat.S_ISREG(source.st_mode):
+        return False
+    if source.st_flags & (stat.UF_IMMUTABLE | stat.SF_IMMUTABLE | stat.UF_APPEND | stat.SF_APPEND):
+        return False
+    try:
+        parent = os.open(dst.parent, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        return False
+    try:
+        directory = os.fstat(parent)
+        if directory.st_uid != os.geteuid() or directory.st_mode & 0o077:
+            return False
+        # Keep the original no-follow source descriptor across the copy.
+        clone_noownercopy = 0x0002
+        if clone(source_fd, parent, os.fsencode(dst.name), clone_noownercopy) != 0:
+            return False
+        try:
+            os.chmod(dst.name, 0o600, dir_fd=parent, follow_symlinks=False)
+        except (OSError, NotImplementedError):
+            os.unlink(dst.name, dir_fd=parent)
+            return False
+        return True
+    finally:
+        os.close(parent)
 
 
 def _clonefile_apfs(src: Path, dst: Path) -> bool:

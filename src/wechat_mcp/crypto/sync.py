@@ -57,6 +57,7 @@ from wechat_mcp.crypto.kdf import derive_db_key_from_passphrase
 from wechat_mcp.platform.fs import (
     _clonefile_apfs as _clonefile_apfs,
     clone_or_copy,
+    clone_snapshot_fd,
     private_tempdir,
     safe_replace,
 )
@@ -157,7 +158,9 @@ def _copy_regular_snapshot(src: Path, dst: Path) -> bool:
         st = os.fstat(fin.fileno())
         if not stat.S_ISREG(st.st_mode):
             raise OSError(f"Refusing non-regular file: {src.name}")
-        out_fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        if clone_snapshot_fd(fin.fileno(), dst):
+            return True
+        out_fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(out_fd, "wb") as fout:
             shutil.copyfileobj(fin, fout, length=1024 * 1024)
     return True
