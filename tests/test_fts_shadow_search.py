@@ -1,0 +1,399 @@
+# Copyright (C) 2026 wechat-mcp contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+"""
+Synthetic coverage for the message_fts.db shadow-table fast path in HistoryReader.search_messages.
+
+Every identifier, message body and database file in this module is generated from
+scratch inside pytest tmp_path. No live WeChat database, chat name or message
+content is referenced.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import os
+from pathlib import Path
+import sqlite3
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+
+import pytest
+
+from tests.fixtures.wechat_generator import TYPE_TEXT, SyntheticWeChatFixture
+from wechat_mcp.config import Config
+from wechat_mcp.db.reader import HistoryReader
+from wechat_mcp.mcp.server import create_mcp_server
+from wechat_mcp.privacy_scope import SessionMetaIndex
+
+ALICE = "wxid_alice111111"
+BOB = "wxid_bob2222222"
+SELF = "wxid_me123456789"
+GROUP = "robot_test@chatroom"
+
+KEYWORD = "needle"
+ALICE_MARK = "alphanote"
+GROUP_MARK = "groupnote"
+TAIL_MARK = "tailnote"
+
+ALICE_COUNT = 5
+GROUP_COUNT = 5
+TAIL_LOCAL_ID = 99
+TOTAL_MESSAGES = ALICE_COUNT + GROUP_COUNT + 1
+
+
+def _build_messages(base_time: int) -> List[Dict[str, Any]]:
+    """Return a deterministic message list: direct chat, group chat and one newest tail row."""
+    messages: List[Dict[str, Any]] = []
+    for i in range(1, ALICE_COUNT + 1):
+        messages.append(
+            {
+                "local_id": i,
+                "server_id": 1000 + i,
+                "chat": ALICE,
+                "sender": ALICE,
+                "type": TYPE_TEXT,
+                "content": f"{KEYWORD} {ALICE_MARK} {i}",
+                "create_time": base_time - 1000 + i * 10,
+                "sort_seq": base_time - 1000 + i * 10,
+            }
+        )
+    for i in range(1, GROUP_COUNT + 1):
+        messages.append(
+            {
+                "local_id": 10 + i,
+                "server_id": 2000 + i,
+                "chat": GROUP,
+                "sender": BOB,
+                "type": TYPE_TEXT,
+                "content": f"{KEYWORD} {GROUP_MARK} {i}",
+                "create_time": base_time - 900 + i * 10,
+                "sort_seq": base_time - 900 + i * 10,
+            }
+        )
+    messages.append(
+        {
+            "local_id": TAIL_LOCAL_ID,
+            "server_id": 3001,
+            "chat": BOB,
+            "sender": BOB,
+            "type": TYPE_TEXT,
+            "content": f"{KEYWORD} {TAIL_MARK}",
+            "create_time": base_time,
+            "sort_seq": base_time,
+        }
+    )
+    return messages
+
+
+def _write_fts_shadow_db(
+    root: Path,
+    messages: Sequence[Dict[str, Any]],
+    *,
+    unindexed_local_ids: Iterable[int] = (),
+    sort_seq_overrides: Optional[Dict[int, int]] = None,
+) -> Path:
+    """Create a synthetic message_fts.db with name2id and two plain shadow content tables."""
+    skipped = set(int(x) for x in unindexed_local_ids)
+    overrides = {int(k): int(v) for k, v in (sort_seq_overrides or {}).items()}
+    fts_path = root / "message" / "message_fts.db"
+    with contextlib.closing(sqlite3.connect(fts_path)) as con:
+        con.executescript(
+            """
+            CREATE TABLE name2id(username TEXT);
+            CREATE TABLE message_fts_v4_0_content(
+                id INTEGER PRIMARY KEY, c0 TEXT, c1 INTEGER, c2 INTEGER,
+                c3 INTEGER, c4 INTEGER, c5 TEXT, c6 INTEGER
+            );
+            CREATE TABLE message_fts_v4_1_content(
+                id INTEGER PRIMARY KEY, c0 TEXT, c1 INTEGER, c2 INTEGER,
+                c3 INTEGER, c4 INTEGER, c5 TEXT, c6 INTEGER
+            );
+            """
+        )
+        name_ids: Dict[str, int] = {}
+        for idx, uname in enumerate((ALICE, BOB, GROUP), start=1):
+            con.execute("INSERT INTO name2id(rowid, username) VALUES (?, ?)", (idx, uname))
+            name_ids[uname] = idx
+
+        shadow_rowid = 1
+        for msg in messages:
+            local_id = int(msg["local_id"])
+            if local_id in skipped:
+                continue
+            table = "message_fts_v4_0_content" if local_id % 2 else "message_fts_v4_1_content"
+            con.execute(
+                f"INSERT INTO {table}(id, c0, c1, c2, c3, c4, c5, c6) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    shadow_rowid,
+                    msg["content"],
+                    local_id,
+                    overrides.get(local_id, int(msg["sort_seq"])),
+                    int(msg["type"]),
+                    name_ids[msg["chat"]],
+                    "",
+                    int(msg["create_time"]),
+                ),
+            )
+            shadow_rowid += 1
+        con.commit()
+    return fts_path
+
+
+def _build_environment(
+    root: Path,
+    *,
+    with_fts: bool = True,
+    unindexed_local_ids: Iterable[int] = (),
+    sort_seq_overrides: Optional[Dict[int, int]] = None,
+) -> List[Dict[str, Any]]:
+    """Materialize a synthetic decrypted WeChat tree plus an optional shadow FTS database."""
+    fixture = SyntheticWeChatFixture(root)
+    base_time = fixture.base_time
+    messages = _build_messages(base_time)
+
+    contacts = [
+        {"username": ALICE, "remark": "Alice Remark", "nick_name": "Alice Wonder"},
+        {"username": BOB, "remark": "Bob Colleague", "nick_name": "Bob Builder"},
+        {"username": SELF, "remark": "Self", "nick_name": "Me"},
+    ]
+    chatrooms = [
+        {
+            "username": GROUP,
+            "owner": ALICE,
+            "members": [ALICE, BOB, SELF],
+        }
+    ]
+    sessions = [
+        {"username": ALICE, "last_timestamp": base_time - 100},
+        {"username": BOB, "last_timestamp": base_time - 200},
+        {"username": GROUP, "last_timestamp": base_time - 50},
+    ]
+
+    fixture.build_contact_db(contacts, chatrooms)
+    fixture.build_session_db(sessions)
+    fixture.build_shards({0: messages}, num_shards=1)
+    if with_fts:
+        _write_fts_shadow_db(
+            root,
+            messages,
+            unindexed_local_ids=unindexed_local_ids,
+            sort_seq_overrides=sort_seq_overrides,
+        )
+    return messages
+
+
+def _search(root: Path, **kwargs: Any) -> List[Dict[str, Any]]:
+    reader = HistoryReader(root)
+    try:
+        return list(reader.search_messages(KEYWORD, **kwargs))
+    finally:
+        reader.close()
+
+
+def _keys(hits: Sequence[Dict[str, Any]]) -> List[Tuple[str, int]]:
+    return [(str(h["session"]), int(h["local_id"])) for h in hits]
+
+
+def _privacy_config(root: Path, **overrides: Any) -> Config:
+    params: Dict[str, Any] = {
+        "db_dir": root,
+        "wechat_base_dir": root,
+        "keys_file": root / "keys.json",
+        "decrypted_dir": root,
+        "decoded_image_dir": root / "decoded_images",
+        "runtime_dir": root / "runtime",
+        "wxid": SELF,
+    }
+    params.update(overrides)
+    return Config(**params)
+
+
+def test_shadow_tables_return_hits_newest_first(tmp_path: Path) -> None:
+    _build_environment(tmp_path)
+    hits = _search(tmp_path, limit=50)
+
+    assert len(hits) == TOTAL_MESSAGES
+    assert {str(h["session"]) for h in hits} == {ALICE, BOB, GROUP}
+    times = [int(h["create_time"]) for h in hits]
+    assert times == sorted(times, reverse=True)
+    assert all(KEYWORD in str(h["content"]) for h in hits)
+
+
+def test_shadow_path_honours_limit_and_offset(tmp_path: Path) -> None:
+    _build_environment(tmp_path)
+    first_page = _search(tmp_path, limit=2)
+    second_page = _search(tmp_path, limit=2, offset=2)
+
+    assert len(first_page) == 2
+    assert len(second_page) == 2
+    assert not set(_keys(first_page)) & set(_keys(second_page))
+    assert int(first_page[0]["create_time"]) >= int(second_page[0]["create_time"])
+
+
+def test_excluded_sessions_never_leak_and_page_is_not_shrunk(tmp_path: Path) -> None:
+    _build_environment(tmp_path)
+    hits = _search(tmp_path, limit=50, excluded_sessions=[GROUP])
+
+    assert len(hits) == ALICE_COUNT + 1
+    assert all(str(h["session"]) != GROUP for h in hits)
+    assert all(GROUP_MARK not in str(h["content"]) for h in hits)
+
+    # A page must still be full: exclusion is applied in SQL, not after LIMIT.
+    page = _search(tmp_path, limit=3, excluded_sessions=[GROUP])
+    assert len(page) == 3
+    assert all(str(h["session"]) != GROUP for h in page)
+
+
+def test_excluded_sessions_filter_on_fallback_path(tmp_path: Path) -> None:
+    _build_environment(tmp_path, with_fts=False)
+    hits = _search(tmp_path, limit=50, excluded_sessions=[GROUP])
+
+    assert len(hits) == ALICE_COUNT + 1
+    assert all(str(h["session"]) != GROUP for h in hits)
+
+
+def test_tail_scan_recovers_messages_newer_than_fts_watermark(tmp_path: Path) -> None:
+    _build_environment(tmp_path, unindexed_local_ids=[TAIL_LOCAL_ID])
+    hits = _search(tmp_path, limit=50)
+
+    assert (BOB, TAIL_LOCAL_ID) in _keys(hits)
+    assert len(hits) == TOTAL_MESSAGES
+    assert int(hits[0]["local_id"]) == TAIL_LOCAL_ID
+
+
+def test_rows_present_in_shadow_and_tail_are_deduplicated(tmp_path: Path) -> None:
+    # The shadow row for the newest message carries a stale sort_seq, so the tail scan
+    # sees the same row again; the merged page must contain it exactly once.
+    _build_environment(tmp_path, sort_seq_overrides={TAIL_LOCAL_ID: 1})
+    hits = _search(tmp_path, limit=50)
+
+    assert len(hits) == TOTAL_MESSAGES
+    assert _keys(hits).count((BOB, TAIL_LOCAL_ID)) == 1
+
+
+def test_missing_fts_database_falls_back_to_shard_scan(tmp_path: Path) -> None:
+    _build_environment(tmp_path, with_fts=False)
+    hits = _search(tmp_path, limit=50)
+
+    assert len(hits) == TOTAL_MESSAGES
+    assert {str(h["session"]) for h in hits} == {ALICE, BOB, GROUP}
+
+
+def test_markup_query_falls_back_to_shard_scan(tmp_path: Path) -> None:
+    _build_environment(tmp_path)
+    reader = HistoryReader(tmp_path)
+    try:
+        # '<' is never indexed verbatim in the shadow content column.
+        assert reader.search_messages("<msg>", limit=10) == []
+        assert len(reader.search_messages(KEYWORD, limit=50)) == TOTAL_MESSAGES
+    finally:
+        reader.close()
+
+
+def test_sender_and_time_filters_apply_on_shadow_path(tmp_path: Path) -> None:
+    messages = _build_environment(tmp_path)
+    base_time = int(messages[0]["create_time"]) + 1000
+
+    sender_hits = _search(tmp_path, limit=50, sender=ALICE)
+    assert len(sender_hits) == ALICE_COUNT
+    assert {str(h["session"]) for h in sender_hits} == {ALICE}
+
+    window_hits = _search(tmp_path, limit=50, since_time=base_time - 950, until_time=base_time - 850)
+    assert window_hits
+    assert all(base_time - 950 <= int(h["create_time"]) <= base_time - 850 for h in window_hits)
+
+
+def test_fts_metadata_cache_reloads_after_file_change(tmp_path: Path) -> None:
+    _build_environment(tmp_path)
+    reader = HistoryReader(tmp_path)
+    try:
+        assert reader._load_fts_metadata() is True
+        first_tables = reader._fts_content_tables
+        assert len(first_tables) == 2
+        assert reader._fts_max_seq > 0
+
+        fts_path = reader.fts_db
+        assert fts_path.is_file()
+        first_watermark = reader._fts_max_seq
+
+        # Append a newer shadow row: the file fingerprint changes, so the cached
+        # name2id map and watermark must be reloaded instead of reused.
+        with contextlib.closing(sqlite3.connect(fts_path)) as con:
+            con.execute(
+                "INSERT INTO message_fts_v4_0_content(id, c0, c1, c2, c3, c4, c5, c6) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (9000, f"{KEYWORD} watermark bump", 9000, first_watermark + 5000, 1, 2, "", 1),
+            )
+            con.commit()
+
+        assert reader._load_fts_metadata() is True
+        assert reader._fts_content_tables == first_tables
+        assert reader._fts_max_seq == first_watermark + 5000
+    finally:
+        reader.close()
+
+
+def test_mcp_search_all_hides_excluded_group(tmp_path: Path) -> None:
+    _build_environment(tmp_path)
+    reader = HistoryReader(tmp_path)
+    try:
+        server = create_mcp_server(
+            config=_privacy_config(tmp_path, excluded_groups=[GROUP]),
+            reader=reader,
+            core_only=True,
+        )
+        payload = server.call_tool_sync(
+            "wechat_core_search_all", {"query": KEYWORD, "limit": 50}
+        )
+        results = payload["results"]
+        assert results
+        assert all(GROUP_MARK not in str(item.get("content", "")) for item in results)
+        assert len(results) == ALICE_COUNT + 1
+    finally:
+        reader.close()
+
+
+def test_session_meta_index_is_reused_until_sources_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_environment(tmp_path)
+    reader = HistoryReader(tmp_path)
+    try:
+        server = create_mcp_server(
+            config=_privacy_config(tmp_path, excluded_groups=[GROUP]),
+            reader=reader,
+            core_only=True,
+        )
+        counter = {"builds": 0}
+        original_build = SessionMetaIndex.build
+
+        def counting_build(cls, reader_arg, *, include_chats=True, policy=None):
+            counter["builds"] += 1
+            return original_build(reader_arg, include_chats=include_chats, policy=policy)
+
+        monkeypatch.setattr(SessionMetaIndex, "build", classmethod(counting_build))
+
+        server.call_tool_sync("wechat_core_search_all", {"query": KEYWORD, "limit": 20})
+        server.call_tool_sync("wechat_core_search_all", {"query": KEYWORD, "limit": 20})
+        assert counter["builds"] == 1
+
+        contact_db = reader.contact_db
+        stat = os.stat(contact_db)
+        os.utime(contact_db, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+
+        server.call_tool_sync("wechat_core_search_all", {"query": KEYWORD, "limit": 20})
+        assert counter["builds"] == 2
+    finally:
+        reader.close()

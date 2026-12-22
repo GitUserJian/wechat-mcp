@@ -25,7 +25,7 @@ import os
 from pathlib import Path
 import sys
 import time
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple, Union
 from urllib.parse import unquote
 
 import mcp.types as mcp_types
@@ -396,9 +396,46 @@ def create_mcp_server(
             offset += len(batch)
         return chats
 
+    meta_index_cache: Dict[str, Any] = {"key": None, "value": None}
+
+    def _meta_source_fp() -> Optional[Tuple[Tuple[int, int, int, int], ...]]:
+        contact_p = getattr(reader, "contact_db", None)
+        session_p = getattr(reader, "session_db", None)
+        if not isinstance(contact_p, (str, Path)) and not isinstance(session_p, (str, Path)):
+            return None
+        fps: List[Tuple[int, int, int, int]] = []
+        for p in (contact_p, session_p):
+            if p is None:
+                fps.append((0, 0, -1, -1))
+                continue
+            try:
+                st = os.stat(p)
+                fps.append((int(st.st_dev), int(st.st_ino), int(st.st_mtime_ns), int(st.st_size)))
+            except OSError:
+                fps.append((0, 0, -1, -1))
+        return tuple(fps)
+
     def _build_session_meta_index(
         policy: Optional[PrivacyPolicy] = None, *, include_chats: bool = True
     ) -> SessionMetaIndex:
+        if policy is not None and policy.is_empty:
+            return SessionMetaIndex.empty()
+        src_fp = _meta_source_fp()
+        if src_fp is not None:
+            pol_key = (
+                (policy.excluded_contacts, policy.excluded_groups, policy.excluded_tags)
+                if policy is not None
+                else None
+            )
+            cache_key = (src_fp, include_chats, pol_key)
+            if meta_index_cache["key"] == cache_key and meta_index_cache["value"] is not None:
+                return meta_index_cache["value"]
+            built = SessionMetaIndex.build(
+                reader, include_chats=include_chats, policy=policy
+            )
+            meta_index_cache["key"] = cache_key
+            meta_index_cache["value"] = built
+            return built
         return SessionMetaIndex.build(
             reader, include_chats=include_chats, policy=policy
         )
@@ -493,6 +530,7 @@ def create_mcp_server(
         type_: Optional[int] = None,
         sender: Optional[str] = None,
         compact: bool = False,
+        excluded_sessions: Optional[Iterable[str]] = None,
     ) -> tuple[List[Dict[str, Any]], bool]:
         """Call reader.search_messages with supported Phase-A kwargs while preserving filters."""
         full_kw: Dict[str, Any] = {"limit": limit, "offset": offset}
@@ -508,6 +546,8 @@ def create_mcp_server(
             full_kw["sender"] = sender
         if compact:
             full_kw["compact"] = True
+        if excluded_sessions:
+            full_kw["excluded_sessions"] = excluded_sessions
 
         supports_offset = False
         call_kw: Dict[str, Any] = full_kw
@@ -551,11 +591,37 @@ def create_mcp_server(
         compact: bool = False,
     ) -> tuple[List[Dict[str, Any]], bool]:
         """Run privacy-aware paginated search, handling readers without offset support."""
-        probe_limit = (
-            min(1000, max((parsed_offset + eff_limit) * 4, 250))
-            if parsed_offset == 0
-            else min(1000, max((parsed_offset + eff_limit) * 2, 200))
+        excluded_sessions: Optional[List[str]] = None
+        if session is None and not policy.is_empty:
+            ex_list = [
+                sid
+                for sid, meta in meta_map.items()
+                if sid and not sid.startswith("Msg_") and policy.is_excluded(
+                    sid,
+                    display_name=str(meta.get("display_name") or ""),
+                    remark=str(meta.get("remark") or ""),
+                    tags=meta.get("tags"),
+                    nick_name=str(meta.get("nick_name") or ""),
+                    alias=str(meta.get("alias") or ""),
+                    is_group=meta.get("is_group"),
+                )
+            ]
+            if ex_list:
+                excluded_sessions = ex_list
+
+        can_tight_probe = bool(
+            excluded_sessions
+            and not policy.excluded_contacts
+            and not policy.excluded_tags
         )
+        if can_tight_probe:
+            probe_limit = min(1000, max((parsed_offset + eff_limit) * 2, 40))
+        else:
+            probe_limit = (
+                min(1000, max((parsed_offset + eff_limit) * 4, 250))
+                if parsed_offset == 0
+                else min(1000, max((parsed_offset + eff_limit) * 2, 200))
+            )
         first_raw, supports_offset = _search_reader(
             q_str,
             limit=probe_limit,
@@ -566,6 +632,7 @@ def create_mcp_server(
             type_=type_,
             sender=sender,
             compact=compact,
+            excluded_sessions=excluded_sessions,
         )
         if not supports_offset:
             raw_res = first_raw
@@ -598,6 +665,7 @@ def create_mcp_server(
                     type_=type_,
                     sender=sender,
                     compact=compact,
+                    excluded_sessions=excluded_sessions,
                 )
                 filtered_all = [
                     fm
@@ -646,6 +714,7 @@ def create_mcp_server(
                 type_=type_,
                 sender=sender,
                 compact=compact,
+                excluded_sessions=excluded_sessions,
             )[0],
             lambda msg: policy.filter_message(
                 msg,
