@@ -654,8 +654,13 @@ class MultimodalIndex:
                     );
                     CREATE INDEX IF NOT EXISTS idx_index_embeddings_model
                         ON index_embeddings(model, dim);
+                    CREATE TABLE IF NOT EXISTS index_fts_rowids (
+                        doc_key TEXT PRIMARY KEY,
+                        fts_rowid INTEGER NOT NULL
+                    );
                     """
                 )
+                self._backfill_fts_rowid_map(conn)
                 conn.commit()
 
     def _connect_ro(self) -> sqlite3.Connection:
@@ -693,6 +698,28 @@ class MultimodalIndex:
             (scope, int(high_ct), int(high_lid), int(time.time())),
         )
 
+    @staticmethod
+    def _backfill_fts_rowid_map(conn: sqlite3.Connection) -> None:
+        """One-time migration: record the FTS5 rowid owning each existing doc_key.
+
+        Databases written before the rowid map existed keep their rows; only the
+        mapping is derived here. Duplicate shadow rows for the same doc_key are
+        collapsed to the newest rowid so the map stays one-to-one.
+        """
+        if conn.execute("SELECT 1 FROM index_fts_rowids LIMIT 1;").fetchone():
+            return
+        if not conn.execute("SELECT 1 FROM index_fts LIMIT 1;").fetchone():
+            return
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO index_fts_rowids(doc_key, fts_rowid)
+            SELECT doc_key, MAX(rowid) FROM index_fts GROUP BY doc_key;
+            """
+        )
+        conn.execute(
+            "DELETE FROM index_fts WHERE rowid NOT IN (SELECT fts_rowid FROM index_fts_rowids);"
+        )
+
     def _upsert_entry(
         self,
         conn: sqlite3.Connection,
@@ -728,10 +755,32 @@ class MultimodalIndex:
             """,
             (doc_key, source_kind, session, source_id, title, text, int(created_at), now, backend, meta_json),
         )
-        conn.execute("DELETE FROM index_fts WHERE doc_key = ?;", (doc_key,))
+        # doc_key is UNINDEXED in the FTS5 table, so a DELETE ... WHERE doc_key = ?
+        # forces SQLite to scan every shadow row and degrades a bulk build to O(N^2).
+        # Deleting by rowid is a point lookup, so each upsert stays O(log N).
+        mapped = conn.execute(
+            "SELECT fts_rowid FROM index_fts_rowids WHERE doc_key = ?;", (doc_key,)
+        ).fetchone()
+        if mapped is None:
+            cur = conn.execute(
+                "INSERT INTO index_fts(doc_key, source_kind, session, title, text) VALUES (?, ?, ?, ?, ?);",
+                (doc_key, source_kind, session, title, text),
+            )
+            fts_rowid = int(cur.lastrowid)
+        else:
+            fts_rowid = int(mapped[0])
+            conn.execute("DELETE FROM index_fts WHERE rowid = ?;", (fts_rowid,))
+            conn.execute(
+                "INSERT INTO index_fts(rowid, doc_key, source_kind, session, title, text) "
+                "VALUES (?, ?, ?, ?, ?, ?);",
+                (fts_rowid, doc_key, source_kind, session, title, text),
+            )
         conn.execute(
-            "INSERT INTO index_fts(doc_key, source_kind, session, title, text) VALUES (?, ?, ?, ?, ?);",
-            (doc_key, source_kind, session, title, text),
+            """
+            INSERT INTO index_fts_rowids(doc_key, fts_rowid) VALUES (?, ?)
+            ON CONFLICT(doc_key) DO UPDATE SET fts_rowid = excluded.fts_rowid;
+            """,
+            (doc_key, fts_rowid),
         )
         conn.execute(
             """
