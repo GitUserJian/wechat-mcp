@@ -660,6 +660,7 @@ class MultimodalIndex:
                     );
                     """
                 )
+                conn.execute("BEGIN IMMEDIATE")
                 self._backfill_fts_rowid_map(conn)
                 conn.commit()
 
@@ -736,6 +737,18 @@ class MultimodalIndex:
     ) -> None:
         now = int(time.time())
         meta_json = json.dumps(metadata or {}, ensure_ascii=False)
+        # Serialize the existence check with writers that predate the rowid map.
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute(
+            """
+            SELECT f.rowid FROM index_entries e
+            LEFT JOIN index_fts_rowids m ON m.doc_key=e.doc_key
+            LEFT JOIN index_fts f ON f.rowid=m.fts_rowid AND f.doc_key=e.doc_key
+            WHERE e.doc_key=?
+            """,
+            (doc_key,),
+        ).fetchone()
         conn.execute(
             """
             INSERT INTO index_entries(
@@ -755,26 +768,16 @@ class MultimodalIndex:
             """,
             (doc_key, source_kind, session, source_id, title, text, int(created_at), now, backend, meta_json),
         )
-        # doc_key is UNINDEXED in the FTS5 table, so a DELETE ... WHERE doc_key = ?
-        # forces SQLite to scan every shadow row and degrades a bulk build to O(N^2).
-        # Deleting by rowid is a point lookup, so each upsert stays O(log N).
-        mapped = conn.execute(
-            "SELECT fts_rowid FROM index_fts_rowids WHERE doc_key = ?;", (doc_key,)
-        ).fetchone()
-        if mapped is None:
-            cur = conn.execute(
-                "INSERT INTO index_fts(doc_key, source_kind, session, title, text) VALUES (?, ?, ?, ?, ?);",
-                (doc_key, source_kind, session, title, text),
-            )
-            fts_rowid = int(cur.lastrowid)
-        else:
-            fts_rowid = int(mapped[0])
-            conn.execute("DELETE FROM index_fts WHERE rowid = ?;", (fts_rowid,))
-            conn.execute(
-                "INSERT INTO index_fts(rowid, doc_key, source_kind, session, title, text) "
-                "VALUES (?, ?, ?, ?, ?, ?);",
-                (fts_rowid, doc_key, source_kind, session, title, text),
-            )
+        rowid = existing[0] if existing else None
+        if existing and rowid is None:
+            # Only a stale or missing mapping warrants a scan of UNINDEXED doc_key.
+            conn.execute("DELETE FROM index_fts WHERE doc_key=?", (doc_key,))
+        cur = conn.execute(
+            "INSERT OR REPLACE INTO index_fts(rowid, doc_key, source_kind, session, title, text) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (rowid, doc_key, source_kind, session, title, text),
+        )
+        fts_rowid = cur.lastrowid
         conn.execute(
             """
             INSERT INTO index_fts_rowids(doc_key, fts_rowid) VALUES (?, ?)

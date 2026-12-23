@@ -275,3 +275,39 @@ def test_search_results_are_unaffected_by_rowid_mapping(tmp_path: Path) -> None:
     filtered = idx.search("synthetic body payload", kind="favorite", session="wxid_alice")
     assert filtered["total"] == 30
     assert all(item["source_kind"] == "favorite" for item in filtered["results"])
+
+
+@pytest.mark.parametrize("case", ["legacy_update", "legacy_insert", "wrong_owner", "missing_map"])
+def test_mixed_writers_preserve_exactly_one_current_hit(tmp_path: Path, case: str) -> None:
+    idx = MultimodalIndex(tmp_path)
+    idx._ensure_schema()
+    _seed_documents(idx, 2)
+    key = "legacy:0" if case == "legacy_insert" else "doc:0"
+    with contextlib.closing(idx._connect_rw()) as conn, conn:
+        if case.startswith("legacy"):
+            # The pre-migration writer replaced the FTS row without touching the map.
+            conn.execute(
+                "INSERT INTO index_entries(doc_key, source_kind, text) VALUES (?, 'favorite', 'obsolete') "
+                "ON CONFLICT(doc_key) DO UPDATE SET text=excluded.text", (key,)
+            )
+            conn.execute("DELETE FROM index_fts WHERE doc_key=?", (key,))
+            conn.execute("INSERT INTO index_fts(doc_key, text) VALUES (?, 'obsolete')", (key,))
+        elif case == "wrong_owner":
+            conn.execute("UPDATE index_fts_rowids SET fts_rowid=2 WHERE doc_key=?", (key,))
+        else:
+            conn.execute("DELETE FROM index_fts_rowids WHERE doc_key=?", (key,))
+
+    idx._ensure_schema()
+    with contextlib.closing(idx._connect_rw()) as conn, conn:
+        idx._upsert_entry(conn, doc_key=key, source_kind="favorite", session="", source_id="0",
+                          title="", text="current", created_at=1, backend="test")
+
+    assert idx.search("obsolete")["total"] == 0
+    assert idx.search("current")["total"] == 1
+    assert idx.search("synthetic")["total"] == (2 if case == "legacy_insert" else 1)
+    with contextlib.closing(idx._connect_ro()) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM index_fts WHERE doc_key=?", (key,)).fetchone()[0] == 1
+        assert conn.execute(
+            "SELECT COUNT(*) FROM index_fts_rowids m LEFT JOIN index_fts f ON f.rowid=m.fts_rowid "
+            "WHERE f.doc_key IS NOT m.doc_key"
+        ).fetchone()[0] == 0
