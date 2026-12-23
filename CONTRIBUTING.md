@@ -2,6 +2,14 @@
 
 Thank you for helping improve `wechat-mcp`. All contributions are licensed under **GNU GPL-3.0-or-later**.
 
+## What to Expect
+
+This is a one-person project. New issues and pull requests usually get a first reply within 48 hours; a full review can take longer.
+
+- The first CI run from a new contributor waits for manual approval, so pending checks are normal.
+- A pull request is merged once all CI checks pass and the review is done.
+- If a week goes by without an answer, leave a comment. A reminder is welcome.
+
 ## Development Setup
 
 Requirements: macOS (CI targets `macos-15`), Python `>=3.10` (pull requests test `3.10` and `3.13`; `3.11` and `3.12` run daily), and `uv` or `pip`.
