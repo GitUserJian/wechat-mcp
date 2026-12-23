@@ -609,13 +609,9 @@ def keys(
             res = bootstrap.run_shadow_passphrase_capture(account_dir, **capture_kwargs)
             if res.get("verified_dbs"):
                 _merge_v2_image_keys()
-        except Exception as exc:
-            click.secho(
-                f"Shadow bootstrap failed: {_redact_key_cli_error(exc)}",
-                fg="red",
-                err=True,
-            )
-            sys.exit(1)
+        except Exception:
+            # Exceptions may contain process output, paths or private identifiers.
+            res = {"verified_dbs": [], "diagnostic_code": "operation_failed"}
         payload = {
             "schema": "wechat.core.keys-shadow.v1",
             "output": str(target_output),
@@ -3420,7 +3416,7 @@ def setup_cmd(
         keys_status = by_id.get("keys_file", {}).get("status")
         snaps_status = by_id.get("decrypted_snapshots", {}).get("status")
 
-        if fda_status in ("fail", "warn"):
+        if fda_status in ("fail", "warn") and rec["key_strategy"] != "forward_zip":
             click.echo(
                 "\n[1] Full Disk Access required:\n"
                 "    System Settings -> Privacy & Security -> Full Disk Access -> enable your terminal/IDE."

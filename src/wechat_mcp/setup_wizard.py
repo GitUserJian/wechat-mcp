@@ -613,7 +613,7 @@ def build_onboarding_steps(doctor_report: Dict[str, Any]) -> List[str]:
     raw_steps: List[str] = []
 
     fda = by_id.get("full_disk_access", {})
-    if fda.get("status") in ("fail", "warn"):
+    if fda.get("status") in ("fail", "warn") and rec["key_strategy"] != "forward_zip":
         raw_steps.append(
             "Grant Full Disk Access to your terminal/IDE in System Settings -> Privacy & Security -> Full Disk Access (and sign into WeChat 4.x once)."
         )
@@ -625,6 +625,8 @@ def build_onboarding_steps(doctor_report: Dict[str, Any]) -> List[str]:
             raw_steps.append(
                 "Import detected external BYOK keys without disabling SIP: `wechat-mcp keys --discover-external` (or `wechat-mcp keys --import <keys.json>`)."
             )
+        elif strategy == "forward_zip":
+            raw_steps.append("Import exported conversations with `wechat-mcp import-zip <export.zip>` and search with `wechat_core_imported_search`.")
         elif strategy == "lldb_direct":
             raw_steps.append(
                 "Extract database & V2 image keys while WeChat is open: `wechat-mcp keys`."
@@ -635,7 +637,7 @@ def build_onboarding_steps(doctor_report: Dict[str, Any]) -> List[str]:
             )
 
     snaps = by_id.get("decrypted_snapshots", {})
-    if snaps.get("status") in ("fail", "warn"):
+    if snaps.get("status") in ("fail", "warn") and rec["key_strategy"] != "forward_zip":
         raw_steps.append("For full history only, run `wechat-mcp sync` after keys have been verified. ZIP imports need no sync.")
 
     if raw_steps:

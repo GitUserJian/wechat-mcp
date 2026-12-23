@@ -525,9 +525,14 @@ def test_cli_keys_shadow_bootstrap_mocked_subprocess(
             main,
             ["keys", "--shadow-bootstrap", "--db-dir", str(db_dir), "--pid", "1234"],
         )
-    assert res_err.exit_code == 1
-    assert passphrase.hex() not in res_err.output
-    assert k_msg.hex() not in res_err.output
+        res_json = runner.invoke(
+            main,
+            ["keys", "--shadow-bootstrap", "--db-dir", str(db_dir), "--pid", "1234", "--json"],
+        )
+    assert res_err.exit_code == res_json.exit_code == 1
+    assert json.loads(res_json.stdout)["diagnostic_code"] == "operation_failed"
+    assert passphrase.hex() not in res_err.output + res_json.output
+    assert k_msg.hex() not in res_err.output + res_json.output
 
 
 def test_cli_timeline_json_redact_pagination_and_privacy(
