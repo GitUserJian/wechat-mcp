@@ -1499,22 +1499,17 @@ class HistoryReader:
             resolve_sender = self.sender.resolve
             use_fast_decomp = decompress_content is _ORIG_DECOMPRESS_CONTENT
             decomp_fn = _fast_decompress if use_fast_decomp else decompress_content
-            batch_size = 500
-            append_result = results.append
-            matched_seen = 0
-
             global_order = session is None and max_scan_per_chat is None and order_by_recency
-            top: list[tuple[tuple, int, Dict[str, Any]]] = []
             candidates = {}
             verify = False
             if global_order and use_fast_decomp:
                 candidates = self._shadow.candidates(self.shards.discover_shards(), query_lower)
                 verify = not where_sql and not sender_low and self._shadow.needs_coverage()
 
-            for tname in target_tables:
+            def table_hits(tname: str):
                 ids = candidates.get(tname)
                 if ids is not None and not ids:
-                    continue
+                    return
                 sql_where = where_sql
                 params = where_params
                 if ids:
@@ -1539,9 +1534,8 @@ class HistoryReader:
                 def stream(cur: sqlite3.Cursor, forced_shard: Optional[str]):
                     nonlocal coverage
                     try:
-                        while batch := cur.fetchmany(batch_size):
-                            for row in batch:
-                                yield row, forced_shard or row[7] or "main"
+                        for row in cur:
+                            yield row, forced_shard or row[7] or "main"
                     except sqlite3.OperationalError:
                         coverage = None
                         return
@@ -1574,9 +1568,6 @@ class HistoryReader:
 
                     merged = heapq.merge(*streams, key=key, reverse=True)
                     for r, shard_tag in itertools.islice(merged, max_scan_per_chat):
-                        if global_order and len(top) == offset + limit and coverage is None:
-                            if key((r, shard_tag)) <= top[0][0]:
-                                break
                         sender_wxid: Optional[str] = None
                         sender_name: Optional[str] = None
                         if sender_low:
@@ -1660,26 +1651,24 @@ class HistoryReader:
                                 content if base_type == 1 else fmt["text"], query
                             )
 
-                        matched_seen += 1
-                        if global_order:
-                            item = (key((r, shard_tag)), -matched_seen, hit)
-                            if len(top) < offset + limit:
-                                heapq.heappush(top, item)
-                            elif item > top[0]:
-                                heapq.heapreplace(top, item)
-                            continue
-                        if matched_seen <= offset:
-                            continue
-
-                        append_result(hit)
-                        if len(results) >= limit:
-                            return results
+                        yield key((r, shard_tag)), hit
 
                     if coverage is not None:
                         self._shadow.shards[tname] = coverage.digest()
 
-            if global_order:
-                return [hit for _, _, hit in sorted(top, reverse=True)[offset:]]
+            # Merge sorted streams with one pending hit per chat. A deep offset
+            # must not keep every earlier message body alive.
+            with contextlib.ExitStack() as stack:
+                sources = (stack.enter_context(contextlib.closing(table_hits(t))) for t in target_tables)
+                ordered = (
+                    heapq.merge(*sources, key=lambda item: item[0], reverse=True)
+                    if global_order else itertools.chain.from_iterable(sources)
+                )
+                for pos, (_, hit) in enumerate(ordered):
+                    if pos >= offset:
+                        results.append(hit)
+                        if len(results) == limit:
+                            break
             return results
 
     # Aliases for legacy core protocol

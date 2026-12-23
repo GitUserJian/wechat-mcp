@@ -58,10 +58,17 @@ class ShadowSearch:
     def _snapshot(self, paths: list[Path]) -> tuple:
         state = []
         for path in [self.path, *paths]:
-            if path.is_symlink() or Path(f"{path}-wal").exists() or Path(f"{path}-journal").exists():
+            wal = Path(f"{path}-wal")
+            if path.is_symlink() or wal.is_symlink() or Path(f"{path}-journal").exists():
                 return ()
-            st = path.stat()
-            state.append((path, st.st_dev, st.st_ino, st.st_mtime_ns, st.st_ctime_ns, st.st_size))
+            for source in (path, wal):
+                try:
+                    st = source.stat()
+                except FileNotFoundError:
+                    if source == path:
+                        return ()
+                    continue
+                state.append((source, st.st_dev, st.st_ino, st.st_mtime_ns, st.st_ctime_ns, st.st_size))
         return tuple(state)
 
     def _verify(self, db: sqlite3.Connection) -> dict[int, str]:
@@ -78,7 +85,7 @@ class ShadowSearch:
         # Sort only IDs and timestamps. Keep message bodies out of SQLite's sorter.
         streams = [
             db.execute(
-                f'SELECT k.c6, k.c2, k.c1, k.c4, lower(t.c0) FROM '
+                f'SELECT k.c6, k.c2, k.c1, k.c4, normalized(t.c0) FROM '
                 f'(SELECT c6, c2, c1, c4, rowid AS rid FROM "{table}" '
                 f'ORDER BY c6 DESC, c2 DESC, c1 DESC LIMIT -1) k '
                 f'CROSS JOIN "{table}" t ON t.rowid=k.rid'
@@ -107,6 +114,8 @@ class ShadowSearch:
             if not state or not self.shards:
                 return {}
             with contextlib.closing(sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.2)) as db:
+                # Match Python's Unicode case conversion for validation and lookups.
+                db.create_function("normalized", 1, str.lower, deterministic=True)
                 db.execute("BEGIN")
                 if self._verified is None:
                     self._verified = self._verify(db)
@@ -116,7 +125,7 @@ class ShadowSearch:
                 count = 0
                 for table in self._tables:
                     for sid, lid in db.execute(
-                        f'SELECT c4, c1 FROM "{table}" WHERE instr(lower(c0), ?)>0', (query,)
+                        f'SELECT c4, c1 FROM "{table}" WHERE instr(normalized(c0), ?)>0', (query,)
                     ):
                         name = self._verified.get(sid)
                         if name not in hits:

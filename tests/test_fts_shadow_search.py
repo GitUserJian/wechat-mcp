@@ -250,7 +250,7 @@ def test_excluded_sessions_never_leak_and_page_is_not_shrunk(tmp_path: Path) -> 
     assert all(str(h["session"]) != GROUP for h in hits)
     assert all(GROUP_MARK not in str(h["content"]) for h in hits)
 
-    # A page must still be full: exclusion is applied in SQL, not after LIMIT.
+    # Skip excluded conversations before pagination.
     page = _search(tmp_path, limit=3, excluded_sessions=[GROUP])
     assert len(page) == 3
     assert all(str(h["session"]) != GROUP for h in page)
@@ -264,7 +264,7 @@ def test_excluded_sessions_filter_on_fallback_path(tmp_path: Path) -> None:
     assert all(str(h["session"]) != GROUP for h in hits)
 
 
-def test_tail_scan_recovers_messages_newer_than_fts_watermark(tmp_path: Path) -> None:
+def test_missing_newest_message_is_found_in_shards(tmp_path: Path) -> None:
     _build_environment(tmp_path, unindexed_local_ids=[TAIL_LOCAL_ID])
     hits = _search(tmp_path, limit=50)
 
@@ -273,9 +273,7 @@ def test_tail_scan_recovers_messages_newer_than_fts_watermark(tmp_path: Path) ->
     assert int(hits[0]["local_id"]) == TAIL_LOCAL_ID
 
 
-def test_rows_present_in_shadow_and_tail_are_deduplicated(tmp_path: Path) -> None:
-    # The shadow row for the newest message carries a stale sort_seq, so the tail scan
-    # sees the same row again; the merged page must contain it exactly once.
+def test_stale_shadow_sequence_does_not_duplicate_messages(tmp_path: Path) -> None:
     _build_environment(tmp_path, sort_seq_overrides={TAIL_LOCAL_ID: 1})
     hits = _search(tmp_path, limit=50)
 
@@ -431,3 +429,29 @@ def test_deep_page_with_all_matches_in_one_shadow_table(tmp_path: Path) -> None:
         for _ in range(2):
             page = reader.search_messages(KEYWORD, offset=1000, limit=10)
             assert [h["local_id"] for h in page] == list(range(20, 0, -2))
+
+
+def test_warm_unicode_paging_and_wal_updates(tmp_path: Path) -> None:
+    from wechat_mcp.db.shards import md5_table
+
+    _build_environment(tmp_path)
+    shard_path = tmp_path / "message/message_0.db"
+    table = md5_table(ALICE)
+    with contextlib.closing(sqlite3.connect(shard_path)) as writer, HistoryReader(tmp_path) as reader:
+        writer.execute("PRAGMA journal_mode=WAL")
+        writer.execute(f'UPDATE "{table}" SET message_content=?', ("ÉCOLE_%",))
+        writer.commit()
+        with contextlib.closing(sqlite3.connect(reader.fts_db)) as shadow, shadow:
+            for i in (0, 1):
+                shadow.execute(f"UPDATE message_fts_v4_{i}_content SET c0='ÉCOLE_%' WHERE c4=1")
+
+        assert len(reader.search_messages("école_%")) == ALICE_COUNT
+        sql = []
+        reader.shards.get_connection().set_trace_callback(sql.append)
+        page = reader.search_messages("école_%", offset=2, limit=2)
+        assert [h["local_id"] for h in page] == [3, 2]
+        assert any(f'FROM "v_{table}"' in stmt and "local_id IN (" in stmt for stmt in sql)
+        writer.execute(f'UPDATE "{table}" SET message_content=? WHERE local_id=1', ("corrected",))
+        writer.commit()
+        assert [h["local_id"] for h in reader.search_messages("corrected")] == [1]
+        assert reader.search_messages(KEYWORD, offset=2**63-1) == []
