@@ -42,6 +42,7 @@ from wechat_mcp.db.open_loops import OpenLoopsTracker
 from wechat_mcp.db.reader import HistoryReader
 from wechat_mcp.privacy import PrivacyPolicy, redact_sensitive
 from wechat_mcp.privacy_scope import (
+    excluded_search_sessions,
     PolicyProvider,
     PrivacyMetadataError,
     SessionMetaIndex,
@@ -589,6 +590,9 @@ def create_api_app(
             if offset > 0:
                 call_kw["offset"] = offset
             return reader.search_messages(**call_kw)
+
+        if session is None and isinstance(reader, HistoryReader):
+            base_kw["excluded_sessions"] = excluded_search_sessions(policy, meta_index)
 
         def _fetch_search(lim: int, off: int) -> List[Dict[str, Any]]:
             try:

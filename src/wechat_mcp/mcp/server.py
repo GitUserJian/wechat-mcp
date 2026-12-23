@@ -54,6 +54,7 @@ from wechat_mcp.mcp.errors import safe_error
 from wechat_mcp.mcp.push import install_event_push
 from wechat_mcp.privacy import PrivacyPolicy, redact_message, redact_sensitive, redact_text
 from wechat_mcp.privacy_scope import (
+    excluded_search_sessions,
     PolicyProvider,
     PrivacyMetadataError,
     SessionMetaIndex,
@@ -396,49 +397,35 @@ def create_mcp_server(
             offset += len(batch)
         return chats
 
-    meta_index_cache: Dict[str, Any] = {"key": None, "value": None}
+    meta_index_cache: Optional[tuple[tuple, SessionMetaIndex]] = None
 
-    def _meta_source_fp() -> Optional[Tuple[Tuple[int, int, int, int], ...]]:
-        contact_p = getattr(reader, "contact_db", None)
-        session_p = getattr(reader, "session_db", None)
-        if not isinstance(contact_p, (str, Path)) and not isinstance(session_p, (str, Path)):
+    def _meta_source_fp() -> Optional[tuple]:
+        if not isinstance(reader, HistoryReader):
             return None
-        fps: List[Tuple[int, int, int, int]] = []
-        for p in (contact_p, session_p):
-            if p is None:
-                fps.append((0, 0, -1, -1))
-                continue
-            try:
-                st = os.stat(p)
-                fps.append((int(st.st_dev), int(st.st_ino), int(st.st_mtime_ns), int(st.st_size)))
-            except OSError:
-                fps.append((0, 0, -1, -1))
-        return tuple(fps)
+        try:
+            paths = [reader.contact_db, reader.session_db, *reader.shards.discover_shards()]
+            if any(p.is_symlink() or Path(f"{p}-wal").exists() for p in paths):
+                return None
+            return tuple((p, st.st_dev, st.st_ino, st.st_mtime_ns, st.st_ctime_ns, st.st_size)
+                         for p in paths for st in (p.stat(),))
+        except OSError:
+            return None
 
     def _build_session_meta_index(
         policy: Optional[PrivacyPolicy] = None, *, include_chats: bool = True
     ) -> SessionMetaIndex:
+        nonlocal meta_index_cache
         if policy is not None and policy.is_empty:
             return SessionMetaIndex.empty()
-        src_fp = _meta_source_fp()
-        if src_fp is not None:
-            pol_key = (
-                (policy.excluded_contacts, policy.excluded_groups, policy.excluded_tags)
-                if policy is not None
-                else None
-            )
-            cache_key = (src_fp, include_chats, pol_key)
-            if meta_index_cache["key"] == cache_key and meta_index_cache["value"] is not None:
-                return meta_index_cache["value"]
-            built = SessionMetaIndex.build(
-                reader, include_chats=include_chats, policy=policy
-            )
-            meta_index_cache["key"] = cache_key
-            meta_index_cache["value"] = built
-            return built
-        return SessionMetaIndex.build(
-            reader, include_chats=include_chats, policy=policy
-        )
+        source = _meta_source_fp()
+        key = (source, include_chats, policy)
+        cached = meta_index_cache
+        if source is not None and cached is not None and cached[0] == key:
+            return cached[1]
+        built = SessionMetaIndex.build(reader, include_chats=include_chats, policy=policy)
+        if source is not None and source == _meta_source_fp():
+            meta_index_cache = (key, built)
+        return built
 
     def _filter_favorites_response(res: Dict[str, Any]) -> Dict[str, Any]:
         policy = _get_privacy_policy()
@@ -593,21 +580,7 @@ def create_mcp_server(
         """Run privacy-aware paginated search, handling readers without offset support."""
         excluded_sessions: Optional[List[str]] = None
         if session is None and not policy.is_empty:
-            ex_list = [
-                sid
-                for sid, meta in meta_map.items()
-                if sid and not sid.startswith("Msg_") and policy.is_excluded(
-                    sid,
-                    display_name=str(meta.get("display_name") or ""),
-                    remark=str(meta.get("remark") or ""),
-                    tags=meta.get("tags"),
-                    nick_name=str(meta.get("nick_name") or ""),
-                    alias=str(meta.get("alias") or ""),
-                    is_group=meta.get("is_group"),
-                )
-            ]
-            if ex_list:
-                excluded_sessions = ex_list
+            excluded_sessions = excluded_search_sessions(policy, meta_map)
 
         can_tight_probe = bool(
             excluded_sessions

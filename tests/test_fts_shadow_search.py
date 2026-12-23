@@ -315,34 +315,26 @@ def test_sender_and_time_filters_apply_on_shadow_path(tmp_path: Path) -> None:
     assert all(base_time - 950 <= int(h["create_time"]) <= base_time - 850 for h in window_hits)
 
 
-def test_fts_metadata_cache_reloads_after_file_change(tmp_path: Path) -> None:
+def test_verified_search_skips_unrelated_shards_and_invalidates_both_sources(tmp_path: Path) -> None:
+    from wechat_mcp.db.shards import md5_table
+
     _build_environment(tmp_path)
-    reader = HistoryReader(tmp_path)
-    try:
-        assert reader._load_fts_metadata() is True
-        first_tables = reader._fts_content_tables
-        assert len(first_tables) == 2
-        assert reader._fts_max_seq > 0
-
-        fts_path = reader.fts_db
-        assert fts_path.is_file()
-        first_watermark = reader._fts_max_seq
-
-        # Append a newer shadow row: the file fingerprint changes, so the cached
-        # name2id map and watermark must be reloaded instead of reused.
-        with contextlib.closing(sqlite3.connect(fts_path)) as con:
-            con.execute(
-                "INSERT INTO message_fts_v4_0_content(id, c0, c1, c2, c3, c4, c5, c6) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (9000, f"{KEYWORD} watermark bump", 9000, first_watermark + 5000, 1, 2, "", 1),
-            )
-            con.commit()
-
-        assert reader._load_fts_metadata() is True
-        assert reader._fts_content_tables == first_tables
-        assert reader._fts_max_seq == first_watermark + 5000
-    finally:
-        reader.close()
+    with HistoryReader(tmp_path) as reader:
+        reader.search_messages(KEYWORD)
+        assert len(reader.search_messages(ALICE_MARK)) == ALICE_COUNT
+        # Count candidate tables via the actual query plan, including uncompressed text.
+        statements = []
+        reader.shards.get_connection().set_trace_callback(statements.append)
+        assert len(reader.search_messages(TAIL_MARK)) == 1
+        assert any("local_id IN (" in sql for sql in statements)
+        assert not any(f'FROM "v_{md5_table(ALICE)}"' in sql for sql in statements)
+        with contextlib.closing(sqlite3.connect(reader.fts_db)) as db, db:
+            db.execute("DELETE FROM message_fts_v4_0_content WHERE c1=99")
+        assert len(reader.search_messages(TAIL_MARK)) == 1
+        assert len(reader.search_messages(TAIL_MARK)) == 1
+        with contextlib.closing(sqlite3.connect(tmp_path / "message/message_0.db")) as db, db:
+            db.execute(f'UPDATE "{md5_table(ALICE)}" SET message_content=? WHERE local_id=1', ("changed",))
+        assert len(reader.search_messages("changed")) == 1
 
 
 def test_mcp_search_all_hides_excluded_group(tmp_path: Path) -> None:
@@ -397,3 +389,45 @@ def test_session_meta_index_is_reused_until_sources_change(
         assert counter["builds"] == 2
     finally:
         reader.close()
+
+
+@pytest.mark.parametrize("case", ["gap", "stale", "session_missing", "bad_column", "unicode"])
+def test_shadow_never_overrides_authoritative_content(tmp_path: Path, case: str) -> None:
+    missing = {"gap": [1], "session_missing": [TAIL_LOCAL_ID]}.get(case, [])
+    _build_environment(tmp_path, unindexed_local_ids=missing)
+    query = KEYWORD
+    if case == "session_missing":
+        (tmp_path / "session/session.db").unlink()
+    with contextlib.closing(sqlite3.connect(tmp_path / "message/message_fts.db")) as conn, conn:
+        if case == "stale":
+            conn.execute("UPDATE message_fts_v4_0_content SET c0='staleonly' WHERE c1=1")
+            query = "staleonly"
+        if case == "bad_column":
+            conn.execute("UPDATE message_fts_v4_0_content SET c6='unknown'")
+        if case == "unicode":
+            from wechat_mcp.db.shards import md5_table
+
+            query = "école_%"
+            with contextlib.closing(sqlite3.connect(tmp_path / "message/message_0.db")) as shard, shard:
+                shard.execute(f'UPDATE "{md5_table(ALICE)}" SET message_content=? WHERE local_id=1', ("ÉCOLE_%",))
+            conn.execute("UPDATE message_fts_v4_0_content SET c0='ÉCOLE_%' WHERE c1=1")
+    with HistoryReader(tmp_path) as reader:
+        for _ in range(2):
+            hits = reader.search_messages(query, limit=50)
+            assert len(hits) == {"stale": 0, "unicode": 1}.get(case, TOTAL_MESSAGES)
+            assert all(query in h["content"].lower() for h in hits)
+
+
+def test_deep_page_with_all_matches_in_one_shadow_table(tmp_path: Path) -> None:
+    fixture = SyntheticWeChatFixture(tmp_path)
+    messages = [
+        dict(_build_messages(fixture.base_time)[0], local_id=i*2, server_id=i,
+             create_time=fixture.base_time+i, sort_seq=fixture.base_time+i)
+        for i in range(1, 1011)
+    ]
+    fixture.build_shards({0: messages}, num_shards=1)
+    _write_fts_shadow_db(tmp_path, messages)
+    with HistoryReader(tmp_path) as reader:
+        for _ in range(2):
+            page = reader.search_messages(KEYWORD, offset=1000, limit=10)
+            assert [h["local_id"] for h in page] == list(range(20, 0, -2))
