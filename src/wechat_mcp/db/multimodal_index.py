@@ -701,25 +701,36 @@ class MultimodalIndex:
 
     @staticmethod
     def _backfill_fts_rowid_map(conn: sqlite3.Connection) -> None:
-        """One-time migration: record the FTS5 rowid owning each existing doc_key.
-
-        Databases written before the rowid map existed keep their rows; only the
-        mapping is derived here. Duplicate shadow rows for the same doc_key are
-        collapsed to the newest rowid so the map stays one-to-one.
-        """
-        if conn.execute("SELECT 1 FROM index_fts_rowids LIMIT 1;").fetchone():
+        """Keep matching legacy rows and rebuild only missing or inconsistent documents."""
+        if conn.execute("SELECT 1 FROM index_fts_rowids LIMIT 1").fetchone():
             return
-        if not conn.execute("SELECT 1 FROM index_fts LIMIT 1;").fetchone():
-            return
+        # A larger rowid does not imply newer content after a downgrade.
         conn.execute(
             """
-            INSERT OR REPLACE INTO index_fts_rowids(doc_key, fts_rowid)
-            SELECT doc_key, MAX(rowid) FROM index_fts GROUP BY doc_key;
+            INSERT INTO index_fts_rowids(doc_key, fts_rowid)
+            SELECT f.doc_key, MAX(f.rowid)
+            FROM index_fts f CROSS JOIN index_entries e ON e.doc_key=f.doc_key
+            WHERE f.title=e.title AND f.text=e.text AND f.source_kind=e.source_kind AND f.session=e.session
+            GROUP BY f.doc_key
             """
         )
+        conn.execute("DELETE FROM index_fts WHERE rowid NOT IN (SELECT fts_rowid FROM index_fts_rowids)")
+        # Materialize only missing IDs before modifying the map used for the join.
         conn.execute(
-            "DELETE FROM index_fts WHERE rowid NOT IN (SELECT fts_rowid FROM index_fts_rowids);"
+            """
+            CREATE TEMP TABLE missing_fts AS
+            SELECT e.doc_key FROM index_entries e
+            LEFT JOIN index_fts_rowids m ON e.doc_key=m.doc_key WHERE m.doc_key IS NULL
+            """
         )
+        for (doc_key,) in conn.execute("SELECT doc_key FROM missing_fts"):
+            cur = conn.execute(
+                "INSERT INTO index_fts(doc_key, source_kind, session, title, text) "
+                "SELECT doc_key, source_kind, session, title, text FROM index_entries WHERE doc_key=?",
+                (doc_key,),
+            )
+            conn.execute("INSERT INTO index_fts_rowids VALUES (?, ?)", (doc_key, cur.lastrowid))
+        conn.execute("DROP TABLE temp.missing_fts")
 
     def _upsert_entry(
         self,
@@ -749,6 +760,15 @@ class MultimodalIndex:
             """,
             (doc_key,),
         ).fetchone()
+        rowid = existing[0] if existing else None
+        if existing and rowid is None:
+            # A legacy writer may have changed a whole batch. Repair once, never
+            # scan UNINDEXED doc_key for every stale document in that batch.
+            conn.execute("DELETE FROM index_fts_rowids")
+            self._backfill_fts_rowid_map(conn)
+            rowid = conn.execute(
+                "SELECT fts_rowid FROM index_fts_rowids WHERE doc_key=?", (doc_key,)
+            ).fetchone()[0]
         conn.execute(
             """
             INSERT INTO index_entries(
@@ -768,10 +788,6 @@ class MultimodalIndex:
             """,
             (doc_key, source_kind, session, source_id, title, text, int(created_at), now, backend, meta_json),
         )
-        rowid = existing[0] if existing else None
-        if existing and rowid is None:
-            # Only a stale or missing mapping warrants a scan of UNINDEXED doc_key.
-            conn.execute("DELETE FROM index_fts WHERE doc_key=?", (doc_key,))
         cur = conn.execute(
             "INSERT OR REPLACE INTO index_fts(rowid, doc_key, source_kind, session, title, text) "
             "VALUES (?, ?, ?, ?, ?, ?)",

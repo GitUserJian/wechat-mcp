@@ -311,3 +311,19 @@ def test_mixed_writers_preserve_exactly_one_current_hit(tmp_path: Path, case: st
             "SELECT COUNT(*) FROM index_fts_rowids m LEFT JOIN index_fts f ON f.rowid=m.fts_rowid "
             "WHERE f.doc_key IS NOT m.doc_key"
         ).fetchone()[0] == 0
+
+
+def test_migration_uses_canonical_text_even_if_stale_row_is_newer(tmp_path: Path) -> None:
+    idx = MultimodalIndex(tmp_path)
+    idx._ensure_schema()
+    _seed_documents(idx, 3)
+    with contextlib.closing(idx._connect_rw()) as conn, conn:
+        conn.execute("DROP TABLE index_fts_rowids")
+        conn.execute("INSERT INTO index_fts(doc_key, text) VALUES('doc:0', 'obsolete')")
+        conn.execute("DELETE FROM index_fts WHERE doc_key='doc:1'")
+        conn.execute("INSERT INTO index_fts(doc_key, text) VALUES('orphan', 'obsolete')")
+    idx._ensure_schema()
+    idx._ensure_schema()
+    assert _table_counts(idx) == {"entries": 3, "fts": 3, "map": 3}
+    assert idx.search("synthetic")["total"] == 3
+    assert idx.search("obsolete")["total"] == 0
