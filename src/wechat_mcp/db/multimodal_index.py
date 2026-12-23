@@ -966,15 +966,18 @@ class MultimodalIndex:
 
         try:
             with contextlib.closing(self._connect_ro()) as conn:
+                conn.execute("BEGIN")
                 if use_fts:
                     fts_expr = " AND ".join('"' + t.replace('"', '""') + '"' for t in tokens)
-                    where_sql = ("AND " + " AND ".join(where)) if where else ""
+                    # Older writers can leave duplicate and stale shadow rows.
+                    # Keep reads read-only and filter before both count and pagination.
+                    where_sql = " AND ".join(["f.title=e.title", "f.text=e.text", *where])
                     total = conn.execute(
                         f"""
-                        SELECT COUNT(*)
+                        SELECT COUNT(DISTINCT e.doc_key)
                         FROM index_fts f
                         JOIN index_entries e ON e.doc_key = f.doc_key
-                        WHERE index_fts MATCH ? {where_sql};
+                        WHERE index_fts MATCH ? AND {where_sql};
                         """,
                         (fts_expr, *params),
                     ).fetchone()[0]
@@ -984,8 +987,9 @@ class MultimodalIndex:
                                e.text, e.created_at, e.indexed_at, e.backend, e.metadata_json
                         FROM index_fts f
                         JOIN index_entries e ON e.doc_key = f.doc_key
-                        WHERE index_fts MATCH ? {where_sql}
-                        ORDER BY e.created_at DESC, e.indexed_at DESC
+                        WHERE index_fts MATCH ? AND {where_sql}
+                        GROUP BY e.doc_key
+                        ORDER BY e.created_at DESC, e.indexed_at DESC, e.doc_key
                         LIMIT ? OFFSET ?;
                         """,
                         (fts_expr, *params, limit, offset),
@@ -1012,7 +1016,7 @@ class MultimodalIndex:
                                e.text, e.created_at, e.indexed_at, e.backend, e.metadata_json
                         FROM index_entries e
                         {where_sql}
-                        ORDER BY e.created_at DESC, e.indexed_at DESC
+                        ORDER BY e.created_at DESC, e.indexed_at DESC, e.doc_key
                         LIMIT ? OFFSET ?;
                         """,
                         (*all_params, limit, offset),

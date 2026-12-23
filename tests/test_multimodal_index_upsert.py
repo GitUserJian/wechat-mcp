@@ -327,3 +327,18 @@ def test_migration_uses_canonical_text_even_if_stale_row_is_newer(tmp_path: Path
     assert _table_counts(idx) == {"entries": 3, "fts": 3, "map": 3}
     assert idx.search("synthetic")["total"] == 3
     assert idx.search("obsolete")["total"] == 0
+
+
+def test_read_only_search_filters_legacy_duplicates_before_paging(tmp_path: Path) -> None:
+    idx = MultimodalIndex(tmp_path)
+    idx._ensure_schema()
+    _seed_documents(idx, 3)
+    with contextlib.closing(idx._connect_rw()) as conn, conn:
+        conn.execute("DELETE FROM index_fts_rowids WHERE doc_key='doc:2'")
+        conn.execute("INSERT INTO index_fts SELECT * FROM index_fts WHERE doc_key='doc:2'")
+        conn.execute("INSERT INTO index_fts(doc_key,text) VALUES ('doc:2', 'obsolete')")
+    assert idx.search("obsolete")["total"] == 0
+    page = idx.search("synthetic", limit=1, offset=1)
+    assert page["total"] == 3
+    assert [item["doc_key"] for item in page["results"]] == ["doc:1"]
+    assert _table_counts(idx) == {"entries": 3, "fts": 5, "map": 2}
