@@ -610,6 +610,17 @@ def is_session_excluded(
     )
 
 
+def excluded_search_sessions(policy: PrivacyPolicy, meta: MetaSource) -> List[str]:
+    """Skip known hidden tables before paging. Sender filtering still runs on each hit."""
+    if policy.is_empty:
+        return []
+    mapping, _, _ = _unwrap_meta(meta)
+    return [
+        sid for sid in mapping
+        if sid and not sid.startswith("Msg_") and is_session_excluded(policy, sid, mapping)
+    ]
+
+
 def is_target_excluded(
     policy: PrivacyPolicy,
     target: str,

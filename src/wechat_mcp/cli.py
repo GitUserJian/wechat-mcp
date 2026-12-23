@@ -2865,6 +2865,7 @@ def find_cmd(
     from wechat_mcp.db.multimodal_index import MultimodalIndex
     from wechat_mcp.privacy import PrivacyPolicy
     from wechat_mcp.privacy_scope import (
+        excluded_search_sessions,
         PrivacyMetadataError,
         SessionMetaIndex,
         filter_favorite,
@@ -2935,6 +2936,10 @@ def find_cmd(
                 search_kw["sender"] = sender
             if compact:
                 search_kw["compact"] = True
+            if not policy.is_empty and target_session is None:
+                excluded_sessions = excluded_search_sessions(policy, meta_index)
+                if excluded_sessions:
+                    search_kw["excluded_sessions"] = excluded_sessions
             raw_chats = reader.search_messages(query, **search_kw)
             if not policy.is_empty:
                 chat_hits = policy.filter_messages(
