@@ -633,7 +633,11 @@ def keys(
                 f"Shadow bootstrap verified {len(res.get('verified_dbs') or [])} database key(s) "
                 f"(captured={res.get('captured_count', 0)}, derived={res.get('derived_count', 0)}) -> {target_output}"
             ),
-            empty_msg="Shadow bootstrap completed but no matching database keys were verified.",
+            empty_msg=(
+                f"Shadow bootstrap failed [{res.get('diagnostic_code', 'unverified')}]. "
+                "No database keys were verified. Keep macOS protections enabled. "
+                "For exported conversations, use wechat-mcp import-zip <archive.zip>."
+            ),
         )
         if not as_json:
             if saved_passphrase_store is not None:

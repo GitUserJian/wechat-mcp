@@ -442,3 +442,18 @@ def test_write_outbound_config_cli_and_interactive_wizard(
     assert json.loads(cfg_file.read_text(encoding="utf-8"))["send_outbound_mode"] == "ilink"
     assert "--core-only" in json.loads(client_cfg.read_text(encoding="utf-8"))["mcpServers"]["wechat"]["args"]
 
+
+
+def test_archive_ready_needs_no_debugger_or_sync():
+    from wechat_mcp.setup_wizard import build_onboarding_steps, recommend_onboarding_path
+
+    report = {"checks": [
+        {"id": "full_disk_access", "status": "ok"},
+        {"id": "keys_file", "status": "warn"},
+        {"id": "decrypted_snapshots", "status": "warn"},
+        {"id": "imported_archive", "status": "ok"},
+    ]}
+    assert recommend_onboarding_path(report)["key_strategy"] == "forward_zip"
+    steps = " ".join(build_onboarding_steps(report))
+    assert "wechat_core_imported_search" in steps
+    assert "shadow-bootstrap" not in steps and "sync" not in steps

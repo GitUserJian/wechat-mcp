@@ -1612,3 +1612,27 @@ def test_p1_dossier_recall_sender_wxid_chatroom_id_moments_and_strict_cli_config
     reader.shards.close()
 
 
+
+
+@pytest.mark.parametrize(("message", "code"), [
+    ("not allowed to attach", "permission_denied"),
+    ("process exited with status = -1", "debugger_failed"),
+    ("unexpected termination", "debugger_failed"),
+])
+def test_shadow_failure_reports_only_a_safe_category(tmp_path, monkeypatch, caplog, message, code):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("SUDO_USER", raising=False)
+    db_dir = tmp_path / "account" / "db_storage"
+    _write_passphrase_shard(db_dir / "message/message_0.db", b"x" * 32, b"s" * 16, "CREATE TABLE t(x);")
+    target = tmp_path / "unused.json"
+    args = ["keys", "--shadow-bootstrap", "--pid", "1234", "--db-dir", str(db_dir), "--output", str(target)]
+    failure = SimpleNamespace(returncode=1, stdout="", stderr=message + " private-marker-123")
+    with patch("wechat_mcp.crypto.passphrase_keys.subprocess.run", return_value=failure):
+        plain = CliRunner().invoke(main, args)
+        structured = CliRunner().invoke(main, [*args, "--json"])
+    assert plain.exit_code == structured.exit_code == 1
+    assert code in plain.output and "completed" not in plain.output
+    assert "import-zip" in plain.output
+    assert json.loads(structured.stdout)["diagnostic_code"] == code
+    assert "private-marker-123" not in caplog.text + plain.output + structured.output
+    assert not target.exists()
