@@ -305,7 +305,8 @@ def _check_sip_and_lldb() -> Dict[str, Any]:
             "sip_and_lldb",
             "SIP & LLDB",
             "ok",
-            f"SIP={sip_str} and DevToolsSecurity=enabled for key extraction",
+            f"SIP={sip_str}, DevToolsSecurity=enabled",
+            hint="These settings do not verify permission to debug an app.",
             details=details,
         )
 
@@ -315,7 +316,7 @@ def _check_sip_and_lldb() -> Dict[str, Any]:
             "SIP & LLDB",
             "info",
             f"SIP={sip_str}, DevToolsSecurity={dev_str}",
-            hint="Normal reading/syncing works with SIP enabled. To run `wechat-mcp keys` against stock Hardened Runtime WeChat, enable DevToolsSecurity (`sudo DevToolsSecurity -enable`) and relax SIP debugging or attach to a debug-signed copy.",
+            hint="These settings do not verify app debugging permission. Keep macOS protections enabled. For exported conversations, use wechat-mcp import-zip <archive.zip>.",
             details=details,
         )
 

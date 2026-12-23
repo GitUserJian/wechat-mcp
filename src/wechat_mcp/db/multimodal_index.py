@@ -654,8 +654,14 @@ class MultimodalIndex:
                     );
                     CREATE INDEX IF NOT EXISTS idx_index_embeddings_model
                         ON index_embeddings(model, dim);
+                    CREATE TABLE IF NOT EXISTS index_fts_rowids (
+                        doc_key TEXT PRIMARY KEY,
+                        fts_rowid INTEGER NOT NULL
+                    );
                     """
                 )
+                conn.execute("BEGIN IMMEDIATE")
+                self._backfill_fts_rowid_map(conn)
                 conn.commit()
 
     def _connect_ro(self) -> sqlite3.Connection:
@@ -693,6 +699,39 @@ class MultimodalIndex:
             (scope, int(high_ct), int(high_lid), int(time.time())),
         )
 
+    @staticmethod
+    def _backfill_fts_rowid_map(conn: sqlite3.Connection) -> None:
+        """Keep matching legacy rows and rebuild only missing or inconsistent documents."""
+        if conn.execute("SELECT 1 FROM index_fts_rowids LIMIT 1").fetchone():
+            return
+        # A larger rowid does not imply newer content after a downgrade.
+        conn.execute(
+            """
+            INSERT INTO index_fts_rowids(doc_key, fts_rowid)
+            SELECT f.doc_key, MAX(f.rowid)
+            FROM index_fts f CROSS JOIN index_entries e ON e.doc_key=f.doc_key
+            WHERE f.title=e.title AND f.text=e.text AND f.source_kind=e.source_kind AND f.session=e.session
+            GROUP BY f.doc_key
+            """
+        )
+        conn.execute("DELETE FROM index_fts WHERE rowid NOT IN (SELECT fts_rowid FROM index_fts_rowids)")
+        # Materialize only missing IDs before modifying the map used for the join.
+        conn.execute(
+            """
+            CREATE TEMP TABLE missing_fts AS
+            SELECT e.doc_key FROM index_entries e
+            LEFT JOIN index_fts_rowids m ON e.doc_key=m.doc_key WHERE m.doc_key IS NULL
+            """
+        )
+        for (doc_key,) in conn.execute("SELECT doc_key FROM missing_fts"):
+            cur = conn.execute(
+                "INSERT INTO index_fts(doc_key, source_kind, session, title, text) "
+                "SELECT doc_key, source_kind, session, title, text FROM index_entries WHERE doc_key=?",
+                (doc_key,),
+            )
+            conn.execute("INSERT INTO index_fts_rowids VALUES (?, ?)", (doc_key, cur.lastrowid))
+        conn.execute("DROP TABLE temp.missing_fts")
+
     def _upsert_entry(
         self,
         conn: sqlite3.Connection,
@@ -709,6 +748,27 @@ class MultimodalIndex:
     ) -> None:
         now = int(time.time())
         meta_json = json.dumps(metadata or {}, ensure_ascii=False)
+        # Serialize the existence check with writers that predate the rowid map.
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute(
+            """
+            SELECT f.rowid FROM index_entries e
+            LEFT JOIN index_fts_rowids m ON m.doc_key=e.doc_key
+            LEFT JOIN index_fts f ON f.rowid=m.fts_rowid AND f.doc_key=e.doc_key
+            WHERE e.doc_key=?
+            """,
+            (doc_key,),
+        ).fetchone()
+        rowid = existing[0] if existing else None
+        if existing and rowid is None:
+            # A legacy writer may have changed a whole batch. Repair once, never
+            # scan UNINDEXED doc_key for every stale document in that batch.
+            conn.execute("DELETE FROM index_fts_rowids")
+            self._backfill_fts_rowid_map(conn)
+            rowid = conn.execute(
+                "SELECT fts_rowid FROM index_fts_rowids WHERE doc_key=?", (doc_key,)
+            ).fetchone()[0]
         conn.execute(
             """
             INSERT INTO index_entries(
@@ -728,10 +788,18 @@ class MultimodalIndex:
             """,
             (doc_key, source_kind, session, source_id, title, text, int(created_at), now, backend, meta_json),
         )
-        conn.execute("DELETE FROM index_fts WHERE doc_key = ?;", (doc_key,))
+        cur = conn.execute(
+            "INSERT OR REPLACE INTO index_fts(rowid, doc_key, source_kind, session, title, text) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (rowid, doc_key, source_kind, session, title, text),
+        )
+        fts_rowid = cur.lastrowid
         conn.execute(
-            "INSERT INTO index_fts(doc_key, source_kind, session, title, text) VALUES (?, ?, ?, ?, ?);",
-            (doc_key, source_kind, session, title, text),
+            """
+            INSERT INTO index_fts_rowids(doc_key, fts_rowid) VALUES (?, ?)
+            ON CONFLICT(doc_key) DO UPDATE SET fts_rowid = excluded.fts_rowid;
+            """,
+            (doc_key, fts_rowid),
         )
         conn.execute(
             """
@@ -898,15 +966,18 @@ class MultimodalIndex:
 
         try:
             with contextlib.closing(self._connect_ro()) as conn:
+                conn.execute("BEGIN")
                 if use_fts:
                     fts_expr = " AND ".join('"' + t.replace('"', '""') + '"' for t in tokens)
-                    where_sql = ("AND " + " AND ".join(where)) if where else ""
+                    # Older writers can leave duplicate and stale shadow rows.
+                    # Keep reads read-only and filter before both count and pagination.
+                    where_sql = " AND ".join(["f.title=e.title", "f.text=e.text", *where])
                     total = conn.execute(
                         f"""
-                        SELECT COUNT(*)
+                        SELECT COUNT(DISTINCT e.doc_key)
                         FROM index_fts f
                         JOIN index_entries e ON e.doc_key = f.doc_key
-                        WHERE index_fts MATCH ? {where_sql};
+                        WHERE index_fts MATCH ? AND {where_sql};
                         """,
                         (fts_expr, *params),
                     ).fetchone()[0]
@@ -916,8 +987,9 @@ class MultimodalIndex:
                                e.text, e.created_at, e.indexed_at, e.backend, e.metadata_json
                         FROM index_fts f
                         JOIN index_entries e ON e.doc_key = f.doc_key
-                        WHERE index_fts MATCH ? {where_sql}
-                        ORDER BY e.created_at DESC, e.indexed_at DESC
+                        WHERE index_fts MATCH ? AND {where_sql}
+                        GROUP BY e.doc_key
+                        ORDER BY e.created_at DESC, e.indexed_at DESC, e.doc_key
                         LIMIT ? OFFSET ?;
                         """,
                         (fts_expr, *params, limit, offset),
@@ -944,7 +1016,7 @@ class MultimodalIndex:
                                e.text, e.created_at, e.indexed_at, e.backend, e.metadata_json
                         FROM index_entries e
                         {where_sql}
-                        ORDER BY e.created_at DESC, e.indexed_at DESC
+                        ORDER BY e.created_at DESC, e.indexed_at DESC, e.doc_key
                         LIMIT ? OFFSET ?;
                         """,
                         (*all_params, limit, offset),

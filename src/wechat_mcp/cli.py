@@ -609,13 +609,9 @@ def keys(
             res = bootstrap.run_shadow_passphrase_capture(account_dir, **capture_kwargs)
             if res.get("verified_dbs"):
                 _merge_v2_image_keys()
-        except Exception as exc:
-            click.secho(
-                f"Shadow bootstrap failed: {_redact_key_cli_error(exc)}",
-                fg="red",
-                err=True,
-            )
-            sys.exit(1)
+        except Exception:
+            # Exceptions may contain process output, paths or private identifiers.
+            res = {"verified_dbs": [], "diagnostic_code": "operation_failed"}
         payload = {
             "schema": "wechat.core.keys-shadow.v1",
             "output": str(target_output),
@@ -633,7 +629,11 @@ def keys(
                 f"Shadow bootstrap verified {len(res.get('verified_dbs') or [])} database key(s) "
                 f"(captured={res.get('captured_count', 0)}, derived={res.get('derived_count', 0)}) -> {target_output}"
             ),
-            empty_msg="Shadow bootstrap completed but no matching database keys were verified.",
+            empty_msg=(
+                f"Shadow bootstrap failed [{res.get('diagnostic_code', 'unverified')}]. "
+                "No database keys were verified. Keep macOS protections enabled. "
+                "For exported conversations, use wechat-mcp import-zip <archive.zip>."
+            ),
         )
         if not as_json:
             if saved_passphrase_store is not None:
@@ -2865,6 +2865,7 @@ def find_cmd(
     from wechat_mcp.db.multimodal_index import MultimodalIndex
     from wechat_mcp.privacy import PrivacyPolicy
     from wechat_mcp.privacy_scope import (
+        excluded_search_sessions,
         PrivacyMetadataError,
         SessionMetaIndex,
         filter_favorite,
@@ -2935,6 +2936,10 @@ def find_cmd(
                 search_kw["sender"] = sender
             if compact:
                 search_kw["compact"] = True
+            if not policy.is_empty and target_session is None:
+                excluded_sessions = excluded_search_sessions(policy, meta_index)
+                if excluded_sessions:
+                    search_kw["excluded_sessions"] = excluded_sessions
             raw_chats = reader.search_messages(query, **search_kw)
             if not policy.is_empty:
                 chat_hits = policy.filter_messages(
@@ -3416,7 +3421,7 @@ def setup_cmd(
         keys_status = by_id.get("keys_file", {}).get("status")
         snaps_status = by_id.get("decrypted_snapshots", {}).get("status")
 
-        if fda_status in ("fail", "warn"):
+        if fda_status in ("fail", "warn") and rec["key_strategy"] != "forward_zip":
             click.echo(
                 "\n[1] Full Disk Access required:\n"
                 "    System Settings -> Privacy & Security -> Full Disk Access -> enable your terminal/IDE."

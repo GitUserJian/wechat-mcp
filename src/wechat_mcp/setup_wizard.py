@@ -289,6 +289,10 @@ def recommend_onboarding_path(doctor_report: Dict[str, Any]) -> Dict[str, Any]:
         key_strategy = "sync_existing_keys"
         key_reason = "Encryption keys already exist; run sync to create/refresh decrypted snapshots."
         key_commands = ["wechat-mcp sync", "wechat-mcp setup --verify"]
+    elif archive_ok:
+        key_strategy = "forward_zip"
+        key_reason = "Your imported conversations are ready for read-only search."
+        key_commands = ["wechat-mcp setup --verify"]
     elif has_byok:
         key_strategy = "byok_import"
         key_reason = "External BYOK key sources were detected on disk; import them without LLDB or disabling SIP."
@@ -300,8 +304,8 @@ def recommend_onboarding_path(doctor_report: Dict[str, Any]) -> Dict[str, Any]:
     elif fda_ok:
         key_strategy = "shadow_bootstrap"
         key_reason = (
-            "SIP debugging protection is enabled, so direct attach is blocked; use zero-SIP "
-            "shadow bootstrap (`--shadow-bootstrap`) or import a forwarded chat ZIP (`import-zip`)."
+            "File access does not guarantee debugger access. If shadow bootstrap is blocked, "
+            "keep macOS protections enabled and import exported conversations with import-zip."
         )
         key_commands = [
             "wechat-mcp keys --shadow-bootstrap",
@@ -310,21 +314,8 @@ def recommend_onboarding_path(doctor_report: Dict[str, Any]) -> Dict[str, Any]:
         ]
     else:
         key_strategy = "forward_zip"
-        if archive_ok:
-            key_reason = (
-                "An imported forward-ZIP archive is already ready for read-only queries without FDA or SIP changes."
-            )
-            key_commands = ["wechat-mcp setup --verify"]
-        else:
-            key_reason = (
-                "Grant Full Disk Access first to unlock zero-SIP `--shadow-bootstrap` + `sync`, "
-                "or use `wechat-mcp import-zip <export.zip>` immediately without FDA or disabling SIP."
-            )
-            key_commands = [
-                "wechat-mcp import-zip <export.zip>",
-                "wechat-mcp keys --shadow-bootstrap",
-                "wechat-mcp sync",
-            ]
+        key_reason = "Import a forwarded chat ZIP to search the exported conversations without changing system settings."
+        key_commands = ["wechat-mcp import-zip <export.zip>"]
 
     if wechat_series in ("4.2+", "unknown"):
         outbound_strategy = "ilink_bot"
@@ -617,10 +608,12 @@ def build_onboarding_steps(doctor_report: Dict[str, Any]) -> List[str]:
     """Build an ordered, plain-English onboarding checklist from a `run_doctor()` report."""
     by_id = _index_doctor_checks(doctor_report)
     rec = recommend_onboarding_path(doctor_report)
+    if rec["key_strategy"] == "forward_zip" and by_id.get("imported_archive", {}).get("status") == "ok":
+        return ["Search the imported conversations with wechat_core_imported_search or run wechat-mcp setup --verify."]
     raw_steps: List[str] = []
 
     fda = by_id.get("full_disk_access", {})
-    if fda.get("status") in ("fail", "warn"):
+    if fda.get("status") in ("fail", "warn") and rec["key_strategy"] != "forward_zip":
         raw_steps.append(
             "Grant Full Disk Access to your terminal/IDE in System Settings -> Privacy & Security -> Full Disk Access (and sign into WeChat 4.x once)."
         )
@@ -632,18 +625,20 @@ def build_onboarding_steps(doctor_report: Dict[str, Any]) -> List[str]:
             raw_steps.append(
                 "Import detected external BYOK keys without disabling SIP: `wechat-mcp keys --discover-external` (or `wechat-mcp keys --import <keys.json>`)."
             )
+        elif strategy == "forward_zip":
+            raw_steps.append("Import exported conversations with `wechat-mcp import-zip <export.zip>` and search with `wechat_core_imported_search`.")
         elif strategy == "lldb_direct":
             raw_steps.append(
                 "Extract database & V2 image keys while WeChat is open: `wechat-mcp keys`."
             )
         else:
             raw_steps.append(
-                "Obtain keys without disabling SIP: run zero-SIP shadow bootstrap (`wechat-mcp keys --shadow-bootstrap`) or import existing BYOK keys (`wechat-mcp keys --discover-external`), or skip decryption altogether via forwarded ZIP import (`wechat-mcp import-zip <export.zip>`)."
+                "If `--shadow-bootstrap` is blocked, keep macOS protections enabled. Use `wechat-mcp import-zip <export.zip>` and `wechat_core_imported_search` for the exported conversations only."
             )
 
     snaps = by_id.get("decrypted_snapshots", {})
-    if snaps.get("status") in ("fail", "warn"):
-        raw_steps.append("Decrypt and snapshot local WeChat history: `wechat-mcp sync`.")
+    if snaps.get("status") in ("fail", "warn") and rec["key_strategy"] != "forward_zip":
+        raw_steps.append("For full history only, run `wechat-mcp sync` after keys have been verified. ZIP imports need no sync.")
 
     if raw_steps:
         numbered = [f"{idx}. {text}" for idx, text in enumerate(raw_steps, start=1)]

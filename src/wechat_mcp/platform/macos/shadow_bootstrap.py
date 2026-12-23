@@ -728,27 +728,29 @@ class ShadowWeChatBootstrap:
                     text=True,
                     start_new_session=True,
                 )
-                _log_lldb_diagnostics(
+                diagnostic = _log_lldb_diagnostics(
                     logger,
                     proc,
                     has_output=staged_capture.is_file(),
-                    restricted_msg="Shadow LLDB capture blocked by macOS attach/debug restrictions",
+                    restricted_msg="Shadow debugger reported a permission error",
                     exit_prefix="Shadow LLDB capture exited with code %s",
                 )
             except subprocess.TimeoutExpired:
+                diagnostic = "timeout"
                 logger.warning("Shadow LLDB capture timed out after %ds", timeout_seconds)
                 if shadow_binary is not None:
                     self._terminate_shadow_children(shadow_binary)
             except Exception as exc:
+                diagnostic = "debugger_failed"
                 logger.warning("Shadow LLDB capture ended with condition: %s", type(exc).__name__)
 
             if not staged_capture.is_file():
-                return {"passphrase": None, "keys": {}}
+                return {"passphrase": None, "keys": {}, "diagnostic_code": diagnostic or "no_output"}
 
             try:
                 raw_data = json.loads(staged_capture.read_text(encoding="utf-8"))
             except (OSError, ValueError):
-                return {"passphrase": None, "keys": {}}
+                return {"passphrase": None, "keys": {}, "diagnostic_code": "invalid_output"}
 
             passphrase: Optional[bytes] = None
             raw_pp = raw_data.get("passphrase_hex") if isinstance(raw_data, dict) else None
@@ -794,6 +796,7 @@ class ShadowWeChatBootstrap:
         target_dbs = _collect_real_db_pages(target_db_dir)
         if not target_dbs:
             return {
+                "diagnostic_code": "no_databases",
                 "passphrase_captured": False,
                 "captured_count": 0,
                 "derived_count": 0,
@@ -878,6 +881,7 @@ class ShadowWeChatBootstrap:
                 logger.warning("Passphrase callback failed after shadow capture (%s)", type(exc).__name__)
 
         return {
+            **({} if verified_keys else {"diagnostic_code": capture_result.get("diagnostic_code", "unverified")}),
             "passphrase_captured": passphrase_captured,
             "captured_count": captured_count,
             "derived_count": derived_count,

@@ -32,7 +32,6 @@ from wechat_mcp.crypto.kdf import (
     _resolve_contained_db as _resolve_contained_db,
 )
 from wechat_mcp.platform.process import find_wechat_pid as find_wechat_pid
-from wechat_mcp.privacy import redact_sensitive
 from wechat_mcp.private_files import (
     cross_process_file_lock,
     invoking_user_owner,
@@ -54,14 +53,11 @@ _IGNORED_DB_SUFFIXES = (
     "-shm.db",
     ".kvdb.db",
 )
-_SIP_ATTACH_INDICATORS = (
-    "attach failed",
-    "cannot attach",
+_PERMISSION_INDICATORS = (
+    "permission denied",
     "not allowed to attach",
     "operation not permitted",
-    "system integrity protection",
-    "hardened runtime",
-    "process exited with status = -1",
+    "not permitted to attach",
 )
 
 
@@ -1066,7 +1062,7 @@ def run_until(timeout_s):
             proc,
             has_output=staged_keys.is_file(),
             restricted_msg=(
-                "LLDB could not attach to WeChat (SIP/Hardened Runtime restriction). "
+                "LLDB reported a permission error. "
                 "Try 'wechat-mcp keys --shadow-bootstrap' or 'wechat-mcp keys --discover-external'."
             ),
             exit_prefix="LLDB exited with code %s without extracting keys",
@@ -1112,18 +1108,19 @@ def _log_lldb_diagnostics(
     has_output: bool,
     restricted_msg: str,
     exit_prefix: str,
-) -> None:
-    """Log redacted attach-restriction or non-zero LLDB exit diagnostics safely."""
-    stdout_txt = proc.stdout if isinstance(getattr(proc, "stdout", None), str) else ""
-    stderr_txt = proc.stderr if isinstance(getattr(proc, "stderr", None), str) else ""
-    combined_low = (stdout_txt + "\n" + stderr_txt).lower()
-    if any(ind in combined_low for ind in _SIP_ATTACH_INDICATORS):
+) -> Optional[str]:
+    """Report a fixed category. Debugger output may contain arbitrary private data."""
+    if has_output:
+        return None
+    output = (getattr(proc, "stdout", None), getattr(proc, "stderr", None))
+    combined = "\n".join(part for part in output if isinstance(part, str)).lower()
+    if any(ind in combined for ind in _PERMISSION_INDICATORS):
         log.warning("%s", restricted_msg)
-        return
+        return "permission_denied"
     returncode = getattr(proc, "returncode", None)
-    if isinstance(returncode, int) and returncode != 0 and not has_output:
-        diag = redact_sensitive((stderr_txt or stdout_txt).strip()[:200])
-        if diag:
-            log.warning(f"{exit_prefix}: %s", returncode, diag)
-        else:
-            log.warning(exit_prefix, returncode)
+    if isinstance(returncode, int) and returncode != 0:
+        log.warning(exit_prefix, returncode)
+        return "debugger_failed"
+    if any(ind in combined for ind in ("attach failed", "cannot attach", "process exited with status = -1")):
+        return "debugger_failed"
+    return None

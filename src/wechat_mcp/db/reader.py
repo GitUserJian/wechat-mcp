@@ -26,7 +26,7 @@ from pathlib import Path
 import sqlite3
 import threading
 import time
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple, Union
 
 from wechat_mcp.db.decompress import (
     MAX_CONTENT_BYTES,
@@ -40,6 +40,7 @@ from wechat_mcp.db.message_format import (
     format_message_for_agent,
 )
 from wechat_mcp.db.sender import SenderResolver
+from wechat_mcp.db.shadow_search import Coverage, ShadowSearch
 from wechat_mcp.db.shards import ShardManager, md5_table
 
 logger = logging.getLogger("wechat_mcp.db.reader")
@@ -221,6 +222,7 @@ class HistoryReader:
         self.db_dir = Path(db_dir)
         self.syncer = syncer
         self.msg_dir = self.db_dir / "message"
+        self.fts_db = self.msg_dir / "message_fts.db"
         self.contact_db = self.db_dir / "contact" / "contact.db"
         self.session_db = self.db_dir / "session" / "session.db"
         self.shards = ShardManager(self.msg_dir)
@@ -230,6 +232,7 @@ class HistoryReader:
         self._active_table_order: List[str] = []
         self._table_map_loaded = False
         self._table_map_source_state: Tuple[Tuple[Path, int, int, int, int], ...] = ()
+        self._shadow = ShadowSearch(self.fts_db)
 
     @staticmethod
     def _serialize_sync_result(sync_res: Any) -> Optional[Dict[str, Any]]:
@@ -273,6 +276,7 @@ class HistoryReader:
                 self._active_table_order.clear()
                 self._table_map_loaded = False
                 self._table_map_source_state = ()
+                self._shadow = ShadowSearch(self.fts_db)
 
     def refresh(self) -> Dict[str, Any]:
         """Trigger sync callback (outside shard read lock) and invalidate cached connections."""
@@ -1432,8 +1436,9 @@ class HistoryReader:
         sender: Optional[str] = None,
         compact: bool = False,
         order_by_recency: bool = True,
+        excluded_sessions: Optional[Iterable[str]] = None,
     ) -> List[Dict[str, Any]]:
-        """Search chat history (scans chats by session recency, newest-first within each chat)."""
+        """Search chat history (verified shadow prefilter for global queries, newest first)."""
         limit = max(1, min(limit, 1000))
         offset = max(0, int(offset))
         if not query or not query.strip():
@@ -1443,7 +1448,12 @@ class HistoryReader:
 
         sender_raw = (sender or "").strip()
         sender_low = sender_raw.lower()
+        excluded_set = {str(s).strip() for s in (excluded_sessions or ()) if s}
         self.sender.reload_if_changed()
+
+        if session and session in excluded_set:
+            return []
+        excluded_tables = {md5_table(s) for s in excluded_set}
 
         with self.shards._lock:
             try:
@@ -1468,6 +1478,8 @@ class HistoryReader:
                     target_tables = ordered_head + [t for t in all_tables if t not in seen_head]
                 else:
                     target_tables = all_tables
+                if excluded_tables:
+                    target_tables = [t for t in target_tables if t not in excluded_tables]
 
             where_clauses: List[str] = []
             where_params: List[Any] = []
@@ -1487,11 +1499,23 @@ class HistoryReader:
             resolve_sender = self.sender.resolve
             use_fast_decomp = decompress_content is _ORIG_DECOMPRESS_CONTENT
             decomp_fn = _fast_decompress if use_fast_decomp else decompress_content
-            batch_size = 500
-            append_result = results.append
-            matched_seen = 0
+            global_order = session is None and max_scan_per_chat is None and order_by_recency
+            candidates = {}
+            verify = False
+            if global_order and use_fast_decomp:
+                candidates = self._shadow.candidates(self.shards.discover_shards(), query_lower)
+                verify = not where_sql and not sender_low and self._shadow.needs_coverage()
 
-            for tname in target_tables:
+            def table_hits(tname: str):
+                ids = candidates.get(tname)
+                if ids is not None and not ids:
+                    return
+                sql_where = where_sql
+                params = where_params
+                if ids:
+                    sql_where += (" AND " if sql_where else "WHERE ") + "local_id IN (" + ",".join("?" for _ in ids) + ")"
+                    params = [*where_params, *ids]
+                coverage = Coverage() if verify else None
                 table_info = self.resolve_table_info(tname)
                 resolved_session = table_info["session"] or session
                 resolved_chat_name = table_info["chat_name"]
@@ -1508,11 +1532,12 @@ class HistoryReader:
                     sources.append((conn, f'"v_{tname}"', None))
 
                 def stream(cur: sqlite3.Cursor, forced_shard: Optional[str]):
+                    nonlocal coverage
                     try:
-                        while batch := cur.fetchmany(batch_size):
-                            for row in batch:
-                                yield row, forced_shard or row[7] or "main"
+                        for row in cur:
+                            yield row, forced_shard or row[7] or "main"
                     except sqlite3.OperationalError:
+                        coverage = None
                         return
 
                 with contextlib.ExitStack() as stack:
@@ -1523,16 +1548,17 @@ class HistoryReader:
                         sql = f"""
                             SELECT local_id, server_id, local_type, create_time, message_content,
                                    compress_content, WCDB_CT_message_content, {shard_column}, real_sender_id, sort_seq
-                            FROM {table} {where_sql} {order}
+                            FROM {table} {sql_where} {order}
                         """
                         cur = stack.enter_context(contextlib.closing(src_conn.cursor()))
                         cur.row_factory = None
                         try:
                             if max_scan_per_chat is None:
-                                cur.execute(sql, where_params)
+                                cur.execute(sql, params)
                             else:
-                                cur.execute(sql + " LIMIT ?", (*where_params, max_scan_per_chat))
+                                cur.execute(sql + " LIMIT ?", (*params, max_scan_per_chat))
                         except sqlite3.OperationalError:
+                            coverage = None
                             continue
                         streams.append(stream(cur, forced_shard))
 
@@ -1564,7 +1590,13 @@ class HistoryReader:
                             content = mc
                         else:
                             content = decomp_fn(mc, r[6], cc)
-                        if query_lower not in content.lower():
+                        normalized = content.lower()
+                        if coverage is not None:
+                            if type(r[0]) is int:
+                                coverage.add(r[0], normalized)
+                            else:
+                                coverage = None
+                        if query_lower not in normalized:
                             continue
 
                         if sender_wxid is None or sender_name is None:
@@ -1619,14 +1651,24 @@ class HistoryReader:
                                 content if base_type == 1 else fmt["text"], query
                             )
 
-                        matched_seen += 1
-                        if matched_seen <= offset:
-                            continue
+                        yield key((r, shard_tag)), hit
 
-                        append_result(hit)
-                        if len(results) >= limit:
-                            return results
+                    if coverage is not None:
+                        self._shadow.shards[tname] = coverage.digest()
 
+            # Merge sorted streams with one pending hit per chat. A deep offset
+            # must not keep every earlier message body alive.
+            with contextlib.ExitStack() as stack:
+                sources = (stack.enter_context(contextlib.closing(table_hits(t))) for t in target_tables)
+                ordered = (
+                    heapq.merge(*sources, key=lambda item: item[0], reverse=True)
+                    if global_order else itertools.chain.from_iterable(sources)
+                )
+                for pos, (_, hit) in enumerate(ordered):
+                    if pos >= offset:
+                        results.append(hit)
+                        if len(results) == limit:
+                            break
             return results
 
     # Aliases for legacy core protocol
