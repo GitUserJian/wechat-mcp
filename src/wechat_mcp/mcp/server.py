@@ -48,14 +48,12 @@ from wechat_mcp.db.moments import MomentsReader
 from wechat_mcp.db.multimodal_index import MultimodalIndex
 from wechat_mcp.db.open_loops import OpenLoopsTracker, format_open_loops_markdown
 from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.shards import md5_table
 from wechat_mcp.db.timeline import TimelineReader
 from wechat_mcp.importers.forward_zip import ImportedArchiveReader, import_forward_zip
 from wechat_mcp.mcp.errors import safe_error
 from wechat_mcp.mcp.metadata import CORE_SERVER_INSTRUCTIONS, tool_annotation_for
 from wechat_mcp.mcp.progress import (
     check_cancelled,
-    current_monitor,
     report_progress,
     run_sync_with_progress,
 )
@@ -2132,15 +2130,6 @@ def create_mcp_server(
             return out_payload
         return safe(_impl)
 
-    def _reader_supports_session_search() -> bool:
-        try:
-            params = inspect.signature(reader.search_messages).parameters
-            return "session" in params or any(
-                p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
-            )
-        except (TypeError, ValueError):
-            return False
-
     def _sync_wechat_core_search_all(
         query: str,
         since: int = 0,
@@ -2181,105 +2170,15 @@ def create_mcp_server(
             )
             check_cancelled()
 
-            monitor = current_monitor()
             extra_steps = 2 if (include_index or semantic) else 0
             completed_steps = 0
             total_steps = 1 + extra_steps
-
-            per_session_candidates: Optional[List[str]] = None
-            if (
-                monitor is not None
-                and parsed_offset + eff_limit < 500
-                and _reader_supports_session_search()
-            ):
-                chats = _list_all_chats()
-                raw_names = list(
-                    dict.fromkeys(
-                        str(c.get("username") or "").strip()
-                        for c in chats
-                        if str(c.get("username") or "").strip()
-                    )
-                )
-                if (
-                    raw_names
-                    and len(raw_names) <= 200
-                    and not any(u.startswith("Msg_") for u in raw_names)
-                ):
-                    shards_obj = getattr(reader, "shards", None)
-                    all_tables = (
-                        set(shards_obj.list_all_chat_tables())
-                        if shards_obj is not None and hasattr(shards_obj, "list_all_chat_tables")
-                        else set()
-                    )
-                    if all_tables.issubset({md5_table(u) for u in raw_names}):
-                        per_session_candidates = raw_names
 
             if not policy.is_empty and sender and is_target_excluded(
                 policy, sender, meta_index, is_group=False
             ):
                 res, has_more = [], False
                 scanned = 0
-            elif per_session_candidates is not None:
-                visible_sessions = (
-                    per_session_candidates
-                    if policy.is_empty
-                    else [
-                        u
-                        for u in per_session_candidates
-                        if not is_session_excluded(policy, u, meta_index)
-                    ]
-                )
-                total_steps = max(1, len(visible_sessions) + extra_steps)
-                need_plus_one = min(1000, parsed_offset + eff_limit + 1)
-                collected: List[Dict[str, Any]] = []
-                for idx, sess_name in enumerate(visible_sessions):
-                    check_cancelled()
-                    if policy.is_empty:
-                        sess_hits, _ = _search_reader(
-                            query,
-                            limit=need_plus_one,
-                            offset=0,
-                            session=sess_name,
-                            since_time=since_val,
-                            until_time=until,
-                            type_=type_,
-                            sender=sender,
-                            compact=compact,
-                        )
-                    else:
-                        sess_hits, _ = _run_privacy_filtered_search(
-                            query,
-                            eff_limit=need_plus_one,
-                            parsed_offset=0,
-                            policy=policy,
-                            meta_map=meta_index.meta_map,
-                            name_index=meta_index.name_index,
-                            session=sess_name,
-                            since_time=since_val,
-                            until_time=until,
-                            type_=type_,
-                            sender=sender,
-                            compact=compact,
-                        )
-                    collected.extend(sess_hits)
-                    completed_steps = idx + 1
-                    if completed_steps < total_steps:
-                        report_progress(
-                            completed_steps,
-                            total=total_steps,
-                            message=f"Scanned {completed_steps}/{len(visible_sessions)} sessions.",
-                        )
-                collected.sort(
-                    key=lambda m: (
-                        int(m.get("create_time") or 0),
-                        int(m.get("local_id") or 0),
-                        int(m.get("server_id") or 0),
-                    ),
-                    reverse=True,
-                )
-                res = collected[parsed_offset : parsed_offset + eff_limit]
-                has_more = len(collected) > parsed_offset + eff_limit
-                scanned = len(res)
             elif policy.is_empty:
                 fetch_lim = min(1000, eff_limit + 1)
                 raw, supported = _search_reader(

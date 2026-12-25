@@ -506,7 +506,9 @@ async def test_progress_emission_with_fake_context_and_real_mcp_session(tmp_path
 
 
 @pytest.mark.asyncio
-async def test_cooperative_cancellation_stops_worker_and_search_all(tmp_path: Path) -> None:
+async def test_cooperative_cancellation_stops_worker_and_search_all(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Cancelling an in-flight async tool call signals OperationCancelledError cleanly."""
     # 1. Direct cooperative cancellation on run_sync_with_progress
     entered_step_1 = threading.Event()
@@ -538,35 +540,38 @@ async def test_cooperative_cancellation_stops_worker_and_search_all(tmp_path: Pa
     assert await asyncio.to_thread(worker_cancelled.wait, 5.0)
     assert completed_steps == [1]
 
-    # 2. Cooperative cancellation between sessions inside wechat_core_search_all
+    # 2. Cooperative cancellation between phases inside wechat_core_search_all
+    from wechat_mcp.db.multimodal_index import MultimodalIndex
+
     cfg, reader = _build_multi_session_reader(tmp_path)
     try:
-        scanned_sessions: list[str] = []
-        first_session_entered = threading.Event()
+        search_entered = threading.Event()
         allow_continue = threading.Event()
+        index_called = threading.Event()
         orig_search = reader.search_messages
 
         def slow_search(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
-            sess = kwargs.get("session")
-            if sess:
-                scanned_sessions.append(str(sess))
-                if len(scanned_sessions) == 1:
-                    first_session_entered.set()
-                    allow_continue.wait(timeout=5.0)
+            search_entered.set()
+            allow_continue.wait(timeout=5.0)
             return orig_search(*args, **kwargs)
 
+        def tracked_index_search(self: Any, *args: Any, **kwargs: Any) -> dict[str, Any]:
+            index_called.set()
+            return {"results": []}
+
         reader.search_messages = slow_search  # type: ignore[method-assign]
+        monkeypatch.setattr(MultimodalIndex, "search", tracked_index_search)
         server = create_mcp_server(config=cfg, reader=reader)
 
         search_task = asyncio.create_task(
-            server.call_tool("wechat_core_search_all", {"query": "Deploy"})
+            server.call_tool("wechat_core_search_all", {"query": "Deploy", "include_index": True})
         )
-        assert await asyncio.to_thread(first_session_entered.wait, 5.0)
+        assert await asyncio.to_thread(search_entered.wait, 5.0)
         search_task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await search_task
         allow_continue.set()
         await asyncio.sleep(0.05)
-        assert len(scanned_sessions) == 1
+        assert not index_called.is_set()
     finally:
         reader.close()
