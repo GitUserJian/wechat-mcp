@@ -51,6 +51,7 @@ from wechat_mcp.crypto.kdf import _read_page1_safe, _resolve_contained_db
 from wechat_mcp.crypto.byok_import import discover_external_key_sources
 from wechat_mcp.platform.process import find_wechat_pid
 from wechat_mcp.platform.secrets import has_saved_passphrase
+from wechat_mcp.platform.window_sharing import probe_window_sharing
 from wechat_mcp.db.multimodal_index import MultimodalIndex, select_ocr_backend, select_transcriber
 from wechat_mcp.db.opus_audio import find_libopus
 from wechat_mcp.importers.forward_zip import ImportedArchiveReader
@@ -61,6 +62,7 @@ from wechat_mcp.setup_wizard import classify_wechat_series
 
 _DEFAULT_WECHAT_APP = Path("/Applications/WeChat.app")
 _HEX64_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+_UNSET: Any = object()
 
 
 def _make_check(
@@ -85,8 +87,8 @@ def _make_check(
     return item
 
 
-def _check_wechat_app(wechat_app: Path) -> Dict[str, Any]:
-    pid = find_wechat_pid()
+def _check_wechat_app(wechat_app: Path, *, pid: Any = _UNSET) -> Dict[str, Any]:
+    resolved_pid: Optional[int] = find_wechat_pid() if pid is _UNSET else pid
     if not wechat_app.is_dir():
         return _make_check(
             "wechat_app",
@@ -94,7 +96,7 @@ def _check_wechat_app(wechat_app: Path) -> Dict[str, Any]:
             "warn",
             "WeChat.app not found in /Applications",
             hint="Install macOS WeChat 4.x under /Applications/WeChat.app.",
-            details={"installed": False, "running": pid is not None},
+            details={"installed": False, "running": resolved_pid is not None},
         )
     short_ver = None
     build_ver = None
@@ -108,7 +110,7 @@ def _check_wechat_app(wechat_app: Path) -> Dict[str, Any]:
         except Exception:
             pass
     ver_label = f"{short_ver or 'unknown'}" + (f" ({build_ver})" if build_ver else "")
-    run_label = "running" if pid is not None else "not running"
+    run_label = "running" if resolved_pid is not None else "not running"
     return _make_check(
         "wechat_app",
         "WeChat Client",
@@ -118,7 +120,78 @@ def _check_wechat_app(wechat_app: Path) -> Dict[str, Any]:
             "installed": True,
             "version": short_ver,
             "build": build_ver,
-            "running": pid is not None,
+            "running": resolved_pid is not None,
+        },
+    )
+
+
+def _check_window_sharing(pid: Optional[int]) -> Dict[str, Any]:
+    if sys.platform != "darwin":
+        return _make_check(
+            "window_sharing",
+            "WeChat Window Sharing",
+            "info",
+            "macOS-only check skipped",
+        )
+    if pid is None:
+        return _make_check(
+            "window_sharing",
+            "WeChat Window Sharing",
+            "info",
+            "WeChat is not running; window sharing check skipped",
+            details={"running": False},
+        )
+    obs = probe_window_sharing(pid)
+    if not obs.available:
+        summary = (
+            redact_sensitive(f"Window sharing check unavailable: {obs.error}")
+            if obs.error
+            else "Window sharing check unavailable"
+        )
+        return _make_check(
+            "window_sharing",
+            "WeChat Window Sharing",
+            "info",
+            summary,
+            details={"available": False},
+        )
+    if obs.checked_windows == 0:
+        return _make_check(
+            "window_sharing",
+            "WeChat Window Sharing",
+            "info",
+            "No visible on-screen WeChat standard window found (minimized, hidden, or on another Space)",
+            details={"checked_windows": 0, "unsharable_windows": 0},
+        )
+    if obs.unsharable_windows > 0:
+        return _make_check(
+            "window_sharing",
+            "WeChat Window Sharing",
+            "warn",
+            (
+                f"{obs.unsharable_windows}/{obs.checked_windows} visible WeChat window(s) "
+                "report kCGWindowSharingState=0 (NSWindowSharingNone)"
+            ),
+            hint=(
+                "Disable 'Hide current window when taking screenshot' in WeChat "
+                "(Settings -> General/Shortcuts / 微信 -> 设置 -> 快捷键 -> 截图时隐藏当前窗口) "
+                "if desktop window capture or screenshot-based tooling is blocked."
+            ),
+            details={
+                "checked_windows": obs.checked_windows,
+                "unsharable_windows": obs.unsharable_windows,
+                "sharing_disabled": True,
+            },
+        )
+    return _make_check(
+        "window_sharing",
+        "WeChat Window Sharing",
+        "ok",
+        f"All {obs.checked_windows} visible WeChat window(s) allow normal WindowServer sharing",
+        details={
+            "checked_windows": obs.checked_windows,
+            "unsharable_windows": 0,
+            "sharing_disabled": False,
         },
     )
 
@@ -1312,12 +1385,14 @@ def run_doctor(
             if accounts:
                 wechat_base_dir = accounts[0].account_dir
 
-    wechat_app_chk = _check_wechat_app(wechat_app_path)
+    wechat_pid = find_wechat_pid()
+    wechat_app_chk = _check_wechat_app(wechat_app_path, pid=wechat_pid)
     wechat_version = (wechat_app_chk.get("details") or {}).get("version")
     raw_mode = json_cfg.get("send_outbound_mode")
     outbound_mode = raw_mode.strip().lower() if isinstance(raw_mode, str) and raw_mode.strip() else None
     checks = pre_checks + [
         wechat_app_chk,
+        _check_window_sharing(wechat_pid),
         _check_full_disk_access(home, cfg),
         _check_sip_and_lldb(),
         _check_keys_file(keys_path, cfg, wechat_base_dir),

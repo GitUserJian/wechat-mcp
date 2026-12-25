@@ -24,7 +24,9 @@ Paste this prompt into Claude Code, Codex, Cursor, or Antigravity to inspect you
 Follow https://raw.githubusercontent.com/Popcornnnnnnnn/wechat-mcp/main/skills/wechat-mcp-setup/SKILL.md to inspect my Mac read-only and guide me step by step through setting up wechat-mcp with clear plain-language choices before making any changes.
 ```
 
-Install the bundled agent skills (`wechat-mcp-setup` and `wechat-mcp`) with `npx skills add Popcornnnnnnnn/wechat-mcp`.
+Install the bundled agent skills (`wechat-mcp-setup` and `wechat-mcp`) with `npx skills add Popcornnnnnnnn/wechat-mcp`, or install the full plugin (MCP server + skills):
+- Claude Code: `claude plugin install wechat-mcp --marketplace Popcornnnnnnnn/wechat-mcp`
+- Antigravity (local clone): `agy plugin install ./plugins/wechat-mcp`
 
 ## What is supported
 

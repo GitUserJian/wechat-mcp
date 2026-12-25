@@ -15,6 +15,7 @@ from mcp.server.fastmcp import FastMCP
 from wechat_mcp.companion.profile import ConnectionProblem
 from wechat_mcp.desk.api import READ, reads
 from wechat_mcp.desk.service import Desk, envelope
+from wechat_mcp.mcp.metadata import tool_annotation_for
 from wechat_mcp.privacy_scope import PrivacyMetadataError
 
 
@@ -44,4 +45,10 @@ def readonly(desk, method):
 
 def install_desktop(server: FastMCP, desk: Desk) -> None:
     for name, method in reads(desk).items():
-        server.add_tool(readonly(desk, method), name="wechat_desktop_" + name, description=READ[name])
+        tool_name = "wechat_desktop_" + name
+        server.add_tool(
+            readonly(desk, method),
+            name=tool_name,
+            description=READ[name],
+            annotations=tool_annotation_for(tool_name),
+        )

@@ -23,7 +23,9 @@
 请按 https://raw.githubusercontent.com/Popcornnnnnnnn/wechat-mcp/main/skills/wechat-mcp-setup/SKILL.md 的流程，先只读检查我的 Mac 环境，再用通俗清晰的选项一步步引导我完成 wechat-mcp 安装与配置，任何修改前先向我确认。
 ```
 
-仓库内置的 Agent Skill（`wechat-mcp-setup` 安装向导与 `wechat-mcp` 日常工作流）可通过 `npx skills add Popcornnnnnnnn/wechat-mcp` 安装。
+仓库内置的 Agent Skill（`wechat-mcp-setup` 安装向导与 `wechat-mcp` 日常工作流）可通过 `npx skills add Popcornnnnnnnn/wechat-mcp` 安装，也可以直接安装完整插件（同时包含 MCP 服务与内置 Skills）：
+- Claude Code：`claude plugin install wechat-mcp --marketplace Popcornnnnnnnn/wechat-mcp`
+- Antigravity（本地克隆目录）：`agy plugin install ./plugins/wechat-mcp`
 
 ## 明确支持什么
 

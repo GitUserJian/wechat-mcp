@@ -14,6 +14,7 @@ from functools import wraps
 from mcp.server.fastmcp import FastMCP
 
 from wechat_mcp.companion.profile import ConnectionProblem
+from wechat_mcp.mcp.metadata import tool_annotation_for
 from wechat_mcp.privacy_scope import PrivacyMetadataError
 from wechat_mcp.social.api import ACTIONS, ARCHIVE, DEMO, READ, envelope, methods
 from wechat_mcp.social.scope import Access
@@ -45,4 +46,10 @@ def _tool(access: Access, method: Callable):
 def install_social(server: FastMCP, access: Access) -> None:
     descriptions = {**READ, **ARCHIVE, **DEMO, **ACTIONS}
     for name, method in methods(access).items():
-        server.add_tool(_tool(access, method), name=f"wechat_social_{name}", description=descriptions[name])
+        tool_name = f"wechat_social_{name}"
+        server.add_tool(
+            _tool(access, method),
+            name=tool_name,
+            description=descriptions[name],
+            annotations=tool_annotation_for(tool_name),
+        )
