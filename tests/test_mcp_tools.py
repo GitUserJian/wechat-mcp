@@ -129,10 +129,10 @@ def test_all_48_tools_registered(test_reader: HistoryReader):
     """Test FastMCP server advertises exactly 48 tools (38 Core + 10 legacy aliases)."""
     server = create_mcp_server(reader=test_reader)
     tools = asyncio.run(server.list_tools())
-    assert len(tools) == 48
+    assert len(tools) == 49
 
     tool_names = set(t.name for t in tools)
-    assert len(tool_names) == 48
+    assert len(tool_names) == 49
     assert tool_names == set(TOOL_REQUIRED.keys())
 
     # Check key core tools
@@ -399,7 +399,7 @@ def test_core_only_registers_38_tools(test_reader: HistoryReader):
     """create_mcp_server(core_only=True) exposes only the 38 wechat_core_* tools."""
     server = create_mcp_server(reader=test_reader, core_only=True)
     tools = asyncio.run(server.list_tools())
-    assert len(tools) == 38
+    assert len(tools) == 39
     assert all(t.name.startswith("wechat_core_") for t in tools)
 
 
@@ -782,7 +782,7 @@ def test_mcp_resources_prompts_and_include_index_preserve_48_tools(tmp_path: Pat
         }
 
     out = asyncio.run(_inspect())
-    assert out["tools"] == 48
+    assert out["tools"] == 49
     assert "wechat-core://health" in out["resources"]
     assert "wechat-core://favorites" in out["resources"]
     assert "wechat-core://index/stats" in out["resources"]
@@ -833,12 +833,12 @@ def test_core_only_env_var_and_serve_flag_forwarding(
     monkeypatch.setenv("WECHAT_MCP_CORE_ONLY", "1")
     env_core = create_mcp_server(reader=test_reader)
     env_tools = asyncio.run(env_core.list_tools())
-    assert len(env_tools) == 38
+    assert len(env_tools) == 39
     assert env_core.call_tool_sync("wechat_chats")["error_type"] == "ToolNotFound"
 
     explicit_full = create_mcp_server(reader=test_reader, core_only=False)
     full_tools = asyncio.run(explicit_full.list_tools())
-    assert len(full_tools) == 48
+    assert len(full_tools) == 49
 
     # serve --mode mcp --core-only and --mode all --core-only forward core_only=True
     monkeypatch.delenv("WECHAT_MCP_CORE_ONLY", raising=False)
@@ -956,7 +956,7 @@ def test_mcp_media_export_extract_text_and_image_return_image(
 
     async def _exercise() -> None:
         tools = await server.list_tools()
-        assert len(tools) == 38
+        assert len(tools) == 39
 
         exp_plain = server.call_tool_sync(
             "wechat_core_media_export",
@@ -1021,8 +1021,8 @@ def test_toolsets_and_read_only_env_var_precedence(
     ):
         monkeypatch.delenv(key, raising=False)
 
-    # Default backwards compatibility: 48 tools
-    assert len(asyncio.run(create_mcp_server(reader=test_reader).list_tools())) == 48
+    # Default backwards compatibility: 49 tools
+    assert len(asyncio.run(create_mcp_server(reader=test_reader).list_tools())) == 49
 
     # Legacy WECHAT_MCP_TOOLSETS fallback
     monkeypatch.setenv("WECHAT_MCP_TOOLSETS", "minimal")
@@ -1032,7 +1032,7 @@ def test_toolsets_and_read_only_env_var_precedence(
     # CHATVAULT_MCP_TOOLSETS overrides WECHAT_MCP_TOOLSETS
     monkeypatch.setenv("CHATVAULT_MCP_TOOLSETS", "read,search")
     srv_primary_ts = create_mcp_server(reader=test_reader)
-    assert len(asyncio.run(srv_primary_ts.list_tools())) == 14
+    assert len(asyncio.run(srv_primary_ts.list_tools())) == 15
 
     # Legacy WECHAT_MCP_READ_ONLY=1 overrides --toolsets outbound fail-closed
     monkeypatch.setenv("WECHAT_MCP_READ_ONLY", "1")
@@ -1053,7 +1053,7 @@ def test_toolsets_and_read_only_env_var_precedence(
     monkeypatch.setenv("WECHAT_MCP_READ_ONLY", "0")
     monkeypatch.setenv("CHATVAULT_MCP_READ_ONLY", "1")
     srv_ro_primary = create_mcp_server(reader=test_reader, toolsets="all")
-    assert len(asyncio.run(srv_ro_primary.list_tools())) == 32
+    assert len(asyncio.run(srv_ro_primary.list_tools())) == 33
 
 
 @pytest.mark.asyncio
