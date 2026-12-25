@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Local-first Weixin 4.x chat archive, decryption, and retrieval MCP server and agent skills for macOS and Windows.",
-    "version": "0.8.0"
+    "version": "0.8.1"
   },
   "plugins": [
     {
       "name": "chatvault-mcp",
       "source": "./plugins/chatvault-mcp",
       "description": "Local-first Weixin 4.x chat archive & retrieval MCP server (via uvx) and bundled setup/workflow skills.",
-      "version": "0.8.0",
+      "version": "0.8.1",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/Popcornnnnnnnn/chatvault-mcp",
       "repository": "https://github.com/Popcornnnnnnnn/chatvault-mcp",

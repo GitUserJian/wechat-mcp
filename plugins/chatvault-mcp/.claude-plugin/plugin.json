@@ -1,6 +1,6 @@
 {
   "name": "chatvault-mcp",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Local-first Weixin 4.x chat archive & retrieval MCP server (via uvx) and bundled setup/workflow skills.",
   "author": {
     "name": "ChatVault MCP Contributors",

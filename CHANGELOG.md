@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-25
+
+### Changed
+- **Neutral public wording and refreshed diagrams:** Public README/intro text, 8 architecture/multi-account SVGs, package metadata, and docs now use `Desktop Chat 4.x` / `桌面聊天客户端 4.x`, `On-device` / `本地运行`, and a technical-fingerprint line without platform brand wording.
+- **Legacy PyPI deprecation package:** Added `legacy/popcornnn-wechat-mcp` (version `0.8.1`) depending on `popcornnn-chatvault-mcp==0.8.1`; old `wechat-mcp` / `popcornnn-wechat-mcp` commands map to the new CLI, and pip upgrades preserve the `wechat_mcp` import alias.
+- **Compatibility unchanged:** Legacy MCP tool names, resource URIs, response schemas, CLI aliases, and environment fallbacks remain available.
+
 ## [0.8.0] - 2026-12-25
 
 ### Changed
@@ -170,7 +177,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - FastMCP server (40 tools: 30 `wechat_core_*` + 10 legacy aliases) with `wechat.core.v1` envelopes, PII redaction, and `wechat-core://events/{group}` push subscriptions.
 - FastAPI REST service (`:8300`), `kqueue` vnode file watcher with `EventJournal`, dual-signal anti-recall archive, 4-stage group link summary pipeline, and automated sanitization test suite.
 
-[Unreleased]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Popcornnnnnnnn/wechat-mcp/compare/v0.5.1...v0.6.0

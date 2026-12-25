@@ -13,6 +13,6 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""ChatVault MCP (chatvault-mcp): Local-first Weixin 4.x MCP server, database decryptor, and history service."""
+"""ChatVault MCP (chatvault-mcp): on-device Desktop Chat 4.x MCP server, database decryptor, and history service."""
 
-__version__ = "0.8.0"
+__version__ = "0.8.1"
