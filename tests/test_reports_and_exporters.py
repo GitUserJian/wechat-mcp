@@ -887,4 +887,220 @@ def test_authoritative_wxid_multi_ts_empty_is_sender_msg_id_zero_and_nel_jsonl(t
     assert json.loads(nel_lines[0])["content"] == "A\u0085B\u2028C"
 
 
+def test_portrait_excerpt_selection_stable_tie_breaking_and_dedup():
+    base = 1710000000
+    # >12 excerpts with equal-length quotes >280 chars (truncated to 280) and equal-length <280 ties.
+    # Earlier messages must win ties among top-4 longest excerpts.
+    msgs = []
+    for i in range(18):
+        if i in (5, 7, 9, 11, 13):
+            content = f"LONG_{i:02d}_" + ("a" * 320)
+        else:
+            content = f"SHORT_{i:02d}"
+        msgs.append(
+            {
+                "msg_id": f"m-{i:02d}",
+                "local_id": i + 1,
+                "create_time": base + i * 30,
+                "is_sender": (i % 2 == 0),
+                "type": 1,
+                "content": content,
+            }
+        )
+
+    metrics = compute_portrait_metrics("Alice", msgs, self_label="Me")
+    ids = [e["msg_id"] for e in metrics["excerpts"]]
+    # First 4 (m-00..m-03), earliest 4 tied at 280 chars (m-05, m-07, m-09, m-11), last 4 (m-14..m-17)
+    assert ids == [
+        "m-00", "m-01", "m-02", "m-03",
+        "m-05", "m-07", "m-09", "m-11",
+        "m-14", "m-15", "m-16", "m-17",
+    ]
+    assert all(len(e["quote"]) == 280 for e in metrics["excerpts"][4:8])
+
+    # <=12 excerpts preserves all entries without msg_id deduplication
+    dup_12 = [
+        {"msg_id": "dup", "create_time": base + i * 10, "is_sender": True, "type": 1, "content": f"line {i}"}
+        for i in range(12)
+    ]
+    assert len(compute_portrait_metrics("Alice", dup_12)["excerpts"]) == 12
+
+    # >12 excerpts deduplicates repeated msg_ids keeping first occurrence
+    dup_13 = [
+        {
+            "msg_id": "dup" if i < 5 else f"u-{i}",
+            "create_time": base + i * 10,
+            "is_sender": True,
+            "type": 1,
+            "content": f"line {i}",
+        }
+        for i in range(13)
+    ]
+    dedup_ids = [e["msg_id"] for e in compute_portrait_metrics("Alice", dup_13)["excerpts"]]
+    assert dedup_ids.count("dup") == 1
+
+
+def test_portrait_ordered_vs_shuffled_mixed_timestamps_and_senders():
+    base = 1710000000
+    ordered = [
+        {"local_id": 0, "sort_seq": 1, "create_time": 0, "sender_wxid": "wxid_self", "type": 1, "content": "zero ts"},
+        {"local_id": 1, "sort_seq": 1, "create_time": 1, "is_sender": True, "type": 1, "content": "epoch day zero"},
+        {"local_id": 2, "sort_seq": 1, "create_time": 86399, "sender_wxid": "wxid_alice", "type": 1, "content": "end of day zero"},
+        {"local_id": 3, "sort_seq": 1, "create_time": base, "is_sender": "false", "type": 1, "content": "first at base"},
+        {"local_id": 4, "sort_seq": 2, "create_time": base * 1000, "sender": "Owner", "type": 1, "content": "second at base"},
+        {"local_id": 5, "sort_seq": 2, "create_time": base, "sender": "Alice", "type": 1, "content": "third at base by local_id"},
+        {"local_id": 6, "sort_seq": 2, "ts": str(base + 120), "status": 2, "type": 1, "content": "status self reply"},
+        {"local_id": 7, "sort_seq": 1, "time": "2024-03-09T16:05:00Z", "author": "Alice", "type": 1, "content": "iso reply"},
+        {"local_id": 8, "sort_seq": 1, "create_time": 9_999_999_999, "is_sender": 1, "type": 1, "content": "far future date"},
+        {"local_id": 9, "sort_seq": 1, "create_time": 10**18, "is_sender": 0, "type": 1, "content": "overflow date"},
+    ]
+    shuffled = [ordered[i] for i in (6, 2, 0, 5, 1, 9, 3, 8, 4, 7)]
+
+    m_ord = compute_portrait_metrics("Alice", ordered, self_label="Owner")
+    m_shuf = compute_portrait_metrics("Alice", shuffled, self_label="Owner")
+    assert m_ord == m_shuf
+    assert render_portrait_html("Alice", ordered, self_label="Owner") == render_portrait_html(
+        "Alice", shuffled, self_label="Owner"
+    )
+    assert [e["msg_id"] for e in m_ord["excerpts"]] == [str(i) for i in range(10)]
+    months = {row["month"]: row for row in m_ord["monthly_trend"]}
+    assert months["1970-01"] == {"month": "1970-01", "total": 2, "self": 1, "contact": 1}
+    assert months["2286-11"] == {"month": "2286-11", "total": 1, "self": 1, "contact": 0}
+    assert sum(row["total"] for row in m_ord["monthly_trend"]) == 8
+    assert m_ord["self_count"] == 5
+    assert m_ord["contact_count"] == 5
+
+    # Equal (ts, sort_seq, local_id) preserves input order even after a full sort
+    tied = [
+        {"msg_id": "late", "local_id": 1, "sort_seq": 1, "create_time": base + 60, "is_sender": True, "type": 1, "content": "late"},
+        {"msg_id": "tie-a", "local_id": 1, "sort_seq": 1, "create_time": base, "is_sender": False, "type": 1, "content": "first tie"},
+        {"msg_id": "tie-b", "local_id": 1, "sort_seq": 1, "create_time": base, "is_sender": True, "type": 1, "content": "second tie"},
+    ]
+    m_tied = compute_portrait_metrics("Alice", tied, self_label="Me")
+    assert [e["msg_id"] for e in m_tied["excerpts"]] == ["tie-a", "tie-b", "late"]
+
+
+def test_portrait_cjk_stopchar_and_en_term_extraction():
+    base = 1710000000
+    msgs = [
+        {
+            "local_id": 1,
+            "create_time": base,
+            "is_sender": True,
+            "type": 1,
+            "content": "性能优化 高性能 测试 的测 性的优化 性能优化方案测试 the and SQLite",
+        },
+        {
+            "local_id": 2,
+            "create_time": base + 60,
+            "is_sender": False,
+            "type": 3,  # non-text type ignored by term extraction
+            "content": "ignored_non_text_token 忽略图片",
+        },
+        {
+            "local_id": 3,
+            "create_time": base + 120,
+            "is_sender": False,
+            "type": 1,
+            "content": "<msg><title>ignored_xml_token</title></msg>",
+        },
+    ]
+
+    metrics = compute_portrait_metrics("Alice", msgs, self_label="Me")
+    terms = {row["term"]: row["count"] for row in metrics["top_terms"]}
+    # 2-4 char clean CJK runs kept whole
+    assert terms["性能优化"] == 1
+    assert terms["高性能"] == 1
+    assert terms["测试"] == 2  # once as 2-char run, once as tail bigram of 8-char run
+    # 2-char run containing stopchar dropped; 4-char run with stopchar falls back to clean bigrams
+    assert "的测" not in terms
+    assert "性的优化" not in terms
+    assert terms["优化"] == 2  # once from "性的优化", once from 8-char run
+    # 5+ char run splits into bigrams
+    assert terms["性能"] == 1
+    assert terms["能优"] == 1
+    assert terms["化方"] == 1
+    assert terms["方案"] == 1
+    assert terms["案测"] == 1
+    # English stopword filtered, non-stopword kept, non-text/XML excluded
+    assert terms["sqlite"] == 1
+    assert "the" not in terms
+    assert "ignored_non_text_token" not in terms
+    assert "ignored_xml_token" not in terms
+
+
+def test_cli_report_portrait_computes_metrics_once_and_honors_json_and_html(
+    tmp_path: Path, monkeypatch
+):
+    from click.testing import CliRunner
+    from wechat_mcp import cli
+    from wechat_mcp.reports import html_reports
+
+    base = 1710000000
+    sample_msgs = [
+        {"local_id": 1, "create_time": base, "is_sender": False, "type": 1, "content": "Hello benchmark"},
+        {"local_id": 2, "create_time": base + 60, "is_sender": True, "type": 1, "content": "Portrait ready"},
+    ]
+    expected_html = render_portrait_html("Alice", sample_msgs, self_label="Me")
+
+    def fake_fetch(_ctx, **_kwargs):
+        return (
+            None,
+            None,
+            sample_msgs,
+            {"session": "wxid_alice", "session_display_name": "Alice"},
+            None,
+            None,
+        )
+
+    compute_calls = 0
+    orig_compute = html_reports.compute_portrait_metrics
+
+    def spy_compute(*args, **kwargs):
+        nonlocal compute_calls
+        compute_calls += 1
+        return orig_compute(*args, **kwargs)
+
+    monkeypatch.setattr(cli, "_fetch_cli_messages", fake_fetch)
+    monkeypatch.setattr(html_reports, "compute_portrait_metrics", spy_compute)
+
+    runner = CliRunner()
+
+    res_json = runner.invoke(cli.main, ["report", "portrait", "--session", "wxid_alice", "--json"])
+    assert res_json.exit_code == 0, res_json.output
+    assert json.loads(res_json.output)["total_messages"] == 2
+    assert compute_calls == 1
+
+    res_html = runner.invoke(cli.main, ["report", "portrait", "--session", "wxid_alice"])
+    assert res_html.exit_code == 0, res_html.output
+    assert compute_calls == 2
+    assert res_html.output == expected_html + "\n"
+
+    html_out = tmp_path / "portrait.html"
+    res_both = runner.invoke(
+        cli.main,
+        ["report", "portrait", "--session", "wxid_alice", "--json", "--output", str(html_out)],
+    )
+    assert res_both.exit_code == 0, res_both.output
+    assert compute_calls == 3
+    assert html_out.read_text(encoding="utf-8") == expected_html
+    assert json.loads(res_both.output)["output_path"] == str(html_out)
+
+    json_upper_out = tmp_path / "report.JSON"
+    res_json_file = runner.invoke(
+        cli.main,
+        ["report", "portrait", "--session", "wxid_alice", "--json", "--output", str(json_upper_out)],
+    )
+    assert res_json_file.exit_code == 0, res_json_file.output
+    assert compute_calls == 4
+    assert json.loads(json_upper_out.read_text(encoding="utf-8"))["total_messages"] == 2
+
+    html_in_json_path = tmp_path / "plain.json"
+    res_no_json_flag = runner.invoke(
+        cli.main,
+        ["report", "portrait", "--session", "wxid_alice", "--output", str(html_in_json_path)],
+    )
+    assert res_no_json_flag.exit_code == 0, res_no_json_flag.output
+    assert compute_calls == 5
+    assert html_in_json_path.read_text(encoding="utf-8") == expected_html
 

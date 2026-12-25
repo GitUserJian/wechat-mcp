@@ -16,7 +16,7 @@
 """Zero-dependency interactive HTML reports and deterministic style distillation."""
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 import datetime
 import html
 import json
@@ -66,6 +66,8 @@ _CJK_STOPCHARS = frozenset(
 )
 
 _WEEKDAY_LABELS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+_BASE_SELF_TOKENS = frozenset({"me", "self", "我", "owner"})
+_SELF_WXIDS = frozenset({"wxid_self", "self"})
 
 
 def _esc(value: Any) -> str:
@@ -133,6 +135,10 @@ def _safe_json_for_script(data: Any) -> str:
 
 
 def _safe_int(val: Any, default: int = 0) -> int:
+    if type(val) is int:
+        return val
+    if val is None:
+        return default
     if isinstance(val, bool):
         return int(val)
     try:
@@ -146,6 +152,8 @@ def _safe_int(val: Any, default: int = 0) -> int:
 def _is_text_msg_type(msg_type: Any) -> bool:
     if msg_type is None or msg_type == "":
         return True
+    if type(msg_type) is int:
+        return msg_type == 1
     if isinstance(msg_type, bool):
         return False
     if isinstance(msg_type, int):
@@ -166,6 +174,8 @@ def _normalize_tags(raw_tags: Any, default: Optional[Sequence[str]] = None) -> L
 
 
 def _parse_ts(value: Any) -> int:
+    if type(value) is int:
+        return value // 1000 if value > 10_000_000_000 else value
     if value is None or value == "" or isinstance(value, bool):
         return 0
     if isinstance(value, (int, float)):
@@ -219,10 +229,15 @@ def _fmt_duration(seconds: Optional[float]) -> str:
 
 
 def _extract_msg_text(msg: Dict[str, Any]) -> str:
-    for key in ("content", "text", "body"):
-        val = msg.get(key)
-        if val is not None:
-            return str(val)
+    val = msg.get("content")
+    if val is not None:
+        return val if type(val) is str else str(val)
+    val = msg.get("text")
+    if val is not None:
+        return val if type(val) is str else str(val)
+    val = msg.get("body")
+    if val is not None:
+        return val if type(val) is str else str(val)
     return ""
 
 
@@ -242,22 +257,41 @@ def _msg_id_label(msg: Dict[str, Any], fallback_idx: int) -> str:
     return f"msg-{fallback_idx}"
 
 
-def _is_self_message(msg: Dict[str, Any], self_label: str = "Me", self_wxid: str = "") -> bool:
-    parsed_flag = _parse_optional_bool(msg.get("is_sender"))
-    if parsed_flag is not None:
-        return parsed_flag
-    wxid = str(msg.get("sender_wxid") or "").strip().casefold()
-    self_wxid_norm = self_wxid.strip().casefold()
-    if wxid and self_wxid_norm:
-        return wxid == self_wxid_norm
-    if wxid and wxid in {"wxid_self", "self"}:
-        return True
-    self_tokens = {self_label.strip().casefold(), "me", "self", "我", "owner"}
+def _is_self_message_with_tokens(
+    msg: Dict[str, Any],
+    self_tokens: frozenset[str],
+    self_wxid_norm: str = "",
+) -> bool:
+    raw_flag = msg.get("is_sender")
+    if raw_flag is not None:
+        if type(raw_flag) is bool:
+            return raw_flag
+        if type(raw_flag) is int:
+            return bool(raw_flag)
+        parsed_flag = _parse_optional_bool(raw_flag)
+        if parsed_flag is not None:
+            return parsed_flag
+    raw_wxid = msg.get("sender_wxid")
+    if raw_wxid:
+        wxid = str(raw_wxid).strip().casefold()
+        if wxid:
+            if self_wxid_norm:
+                return wxid == self_wxid_norm
+            if wxid in _SELF_WXIDS:
+                return True
     for key in ("sender", "sender_name", "author"):
-        val = str(msg.get(key) or "").strip().casefold()
-        if val:
-            return val in self_tokens
+        raw_val = msg.get(key)
+        if raw_val:
+            val = str(raw_val).strip().casefold()
+            if val:
+                return val in self_tokens
     return msg.get("status") == 2
+
+
+def _is_self_message(msg: Dict[str, Any], self_label: str = "Me", self_wxid: str = "") -> bool:
+    label_norm = self_label.strip().casefold()
+    self_tokens = _BASE_SELF_TOKENS if label_norm in _BASE_SELF_TOKENS else (_BASE_SELF_TOKENS | {label_norm})
+    return _is_self_message_with_tokens(msg, self_tokens, self_wxid.strip().casefold())
 
 
 def _render_kpi_strip(kpis: Sequence[Tuple[str, Any, str]]) -> str:
@@ -1071,27 +1105,75 @@ def render_favorites_html(items: Sequence[Dict[str, Any]], *, title: str = "WeCh
     )
 
 
-def _extract_terms(messages: Sequence[Dict[str, Any]], top_n: int = 20) -> List[Dict[str, Any]]:
-    counts: Counter[str] = Counter()
-    for msg in messages:
-        if not _is_text_msg_type(msg.get("type")):
-            continue
-        text = _extract_msg_text(msg).strip()
-        if not text or text.startswith("<"):
-            continue
-        for tok in _EN_WORD_RE.findall(text):
-            low = tok.lower()
-            if low not in _EN_STOPWORDS and len(low) >= 2:
-                counts[low] += 1
-        for run in _CJK_RUN_RE.findall(text):
-            if 2 <= len(run) <= 4 and not any(ch in _CJK_STOPCHARS for ch in run):
+def _accumulate_terms(text: str, counts: defaultdict[str, int]) -> None:
+    en_stopwords = _EN_STOPWORDS
+    is_ascii = text.isascii()
+    if is_ascii:
+        for tok in _EN_WORD_RE.findall(text.lower()):
+            if tok not in en_stopwords:
+                counts[tok] += 1
+        return
+    for tok in _EN_WORD_RE.findall(text):
+        low = tok.lower()
+        if low not in en_stopwords:
+            counts[low] += 1
+    stopchars = _CJK_STOPCHARS
+    for run in _CJK_RUN_RE.findall(text):
+        run_len = len(run)
+        if run_len == 2:
+            if run[0] not in stopchars and run[1] not in stopchars:
+                counts[run] += 1
+        elif run_len == 3:
+            c0 = run[0] not in stopchars
+            c1 = run[1] not in stopchars
+            c2 = run[2] not in stopchars
+            if c0 and c1 and c2:
                 counts[run] += 1
             else:
-                for i in range(len(run) - 1):
-                    bg = run[i : i + 2]
-                    if not any(ch in _CJK_STOPCHARS for ch in bg):
-                        counts[bg] += 1
-    return [{"term": term, "count": cnt} for term, cnt in counts.most_common(top_n)]
+                if c0 and c1:
+                    counts[run[:2]] += 1
+                if c1 and c2:
+                    counts[run[1:3]] += 1
+        elif run_len == 4:
+            c0 = run[0] not in stopchars
+            c1 = run[1] not in stopchars
+            c2 = run[2] not in stopchars
+            c3 = run[3] not in stopchars
+            if c0 and c1 and c2 and c3:
+                counts[run] += 1
+            else:
+                if c0 and c1:
+                    counts[run[:2]] += 1
+                if c1 and c2:
+                    counts[run[1:3]] += 1
+                if c2 and c3:
+                    counts[run[2:4]] += 1
+        else:
+            prev_ok = run[0] not in stopchars
+            for i in range(1, run_len):
+                cur_ok = run[i] not in stopchars
+                if prev_ok and cur_ok:
+                    counts[run[i - 1 : i + 1]] += 1
+                prev_ok = cur_ok
+
+
+def _build_portrait_excerpt(
+    msg: Dict[str, Any],
+    mid: str,
+    is_self: bool,
+    ts: int,
+    quote: str,
+    self_label: str,
+    contact_name: str,
+) -> Dict[str, Any]:
+    return {
+        "msg_id": mid,
+        "speaker": self_label if is_self else contact_name,
+        "is_self": is_self,
+        "create_time": ts,
+        "time": str(msg.get("time") or _fmt_ts_utc(ts)),
+        "quote": quote,
+    }
 
 
 def compute_portrait_metrics(
@@ -1101,18 +1183,46 @@ def compute_portrait_metrics(
     self_label: str = "Me",
 ) -> Dict[str, Any]:
     """Compute deterministic behavioral portrait metrics from a 1:1 message history."""
-    indexed: List[Tuple[Tuple[int, int, int, int], Dict[str, Any]]] = []
-    for idx, raw in enumerate(messages):
+    msgs: List[Dict[str, Any]] = []
+    timestamps: List[int] = []
+    in_order = True
+    prev_ts_k: Optional[int] = None
+    prev_raw: Optional[Dict[str, Any]] = None
+
+    for raw in messages:
         if not isinstance(raw, dict):
             continue
         ts = _parse_ts(raw.get("create_time") or raw.get("ts") or raw.get("time"))
-        sort_seq = _safe_int(raw.get("sort_seq"), 0)
-        local_id = _safe_int(raw.get("local_id"), 0)
-        indexed.append(((ts, sort_seq, local_id, idx), dict(raw)))
-    indexed.sort(key=lambda pair: pair[0])
+        if in_order and prev_ts_k is not None:
+            if ts < prev_ts_k:
+                in_order = False
+            elif ts == prev_ts_k:
+                prev_seq = _safe_int(prev_raw.get("sort_seq"), 0)  # type: ignore[union-attr]
+                cur_seq = _safe_int(raw.get("sort_seq"), 0)
+                if cur_seq < prev_seq or (
+                    cur_seq == prev_seq
+                    and _safe_int(raw.get("local_id"), 0)
+                    < _safe_int(prev_raw.get("local_id"), 0)  # type: ignore[union-attr]
+                ):
+                    in_order = False
+        prev_ts_k = ts
+        prev_raw = raw
+        msgs.append(raw)
+        timestamps.append(ts)
 
-    sorted_msgs = [pair[1] for pair in indexed]
-    total_messages = len(sorted_msgs)
+    if not in_order:
+        order = sorted(
+            range(len(msgs)),
+            key=lambda i: (
+                timestamps[i],
+                _safe_int(msgs[i].get("sort_seq"), 0),
+                _safe_int(msgs[i].get("local_id"), 0),
+            ),
+        )
+        msgs = [msgs[i] for i in order]
+        timestamps = [timestamps[i] for i in order]
+
+    total_messages = len(msgs)
     self_count = 0
     contact_count = 0
     self_chars = 0
@@ -1124,33 +1234,63 @@ def compute_portrait_metrics(
     contact_reply_latencies: List[int] = []
 
     heatmap: List[List[int]] = [[0] * 24 for _ in range(7)]
-    monthly_counts: Dict[str, Dict[str, int]] = {}
+    monthly_counts: Dict[Tuple[int, int], List[int]] = {}
+    last_day = -1
+    last_day_info: Optional[Tuple[List[int], List[int]]] = None
 
+    label_norm = self_label.strip().casefold()
+    self_tokens = _BASE_SELF_TOKENS if label_norm in _BASE_SELF_TOKENS else (_BASE_SELF_TOKENS | {label_norm})
+
+    term_counts: defaultdict[str, int] = defaultdict(int)
     prev_ts: Optional[int] = None
     prev_is_self: Optional[bool] = None
-    excerpts: List[Dict[str, Any]] = []
 
-    for idx, msg in enumerate(sorted_msgs):
-        is_self = _is_self_message(msg, self_label=self_label)
+    excerpt_count = 0
+    first_12: List[Tuple[int, Dict[str, Any], bool, int, str]] = []
+    top_longest: List[Tuple[int, int, int, Dict[str, Any], bool, int, str]] = []
+    top_min_len = -1
+
+    for idx, (msg, ts) in enumerate(zip(msgs, timestamps)):
+        raw_flag = msg.get("is_sender")
+        if type(raw_flag) is bool:
+            is_self = raw_flag
+        else:
+            is_self = _is_self_message_with_tokens(msg, self_tokens)
+
         text = _extract_msg_text(msg).strip()
-        ts = _parse_ts(msg.get("create_time") or msg.get("ts") or msg.get("time"))
+        text_len = len(text)
 
         if is_self:
             self_count += 1
-            self_chars += len(text)
+            self_chars += text_len
         else:
             contact_count += 1
-            contact_chars += len(text)
-
-        dt = _safe_dt_utc(ts)
-        if dt is not None:
-            heatmap[dt.weekday()][dt.hour] += 1
-            mkey = dt.strftime("%Y-%m")
-            bucket = monthly_counts.setdefault(mkey, {"total": 0, "self": 0, "contact": 0})
-            bucket["total"] += 1
-            bucket["self" if is_self else "contact"] += 1
+            contact_chars += text_len
 
         if ts > 0:
+            day, rem = divmod(ts, 86400)
+            if day == last_day:
+                day_info = last_day_info
+            else:
+                dt = _safe_dt_utc(ts)
+                if dt is None:
+                    day_info = None
+                else:
+                    ym = (dt.year, dt.month)
+                    bucket = monthly_counts.get(ym)
+                    if bucket is None:
+                        bucket = [0, 0, 0]
+                        monthly_counts[ym] = bucket
+                    day_info = (heatmap[dt.weekday()], bucket)
+                last_day = day
+                last_day_info = day_info
+
+            if day_info is not None:
+                heatmap_row, month_bucket = day_info
+                heatmap_row[rem // 3600] += 1
+                month_bucket[0] += 1
+                month_bucket[1 if is_self else 2] += 1
+
             if prev_ts is None or (ts - prev_ts) > SESSION_GAP_SECONDS:
                 if is_self:
                     self_initiations += 1
@@ -1167,32 +1307,73 @@ def compute_portrait_metrics(
             prev_ts = ts
             prev_is_self = is_self
 
-        if text and not text.startswith("<"):
-            excerpts.append(
-                {
-                    "msg_id": _msg_id_label(msg, idx + 1),
-                    "speaker": self_label if is_self else contact_name,
-                    "is_self": is_self,
-                    "create_time": ts,
-                    "time": str(msg.get("time") or _fmt_ts_utc(ts)),
-                    "quote": text[:280],
-                }
-            )
+        if text_len and text[0] != "<":
+            msg_type = msg.get("type")
+            if msg_type is None or (
+                msg_type == 1 if type(msg_type) is int else _is_text_msg_type(msg_type)
+            ):
+                _accumulate_terms(text, term_counts)
+
+            qlen = text_len if text_len < 280 else 280
+            if excerpt_count < 12 or qlen > top_min_len:
+                quote = text if text_len <= 280 else text[:280]
+                if excerpt_count < 12:
+                    first_12.append((idx, msg, is_self, ts, quote))
+                if len(top_longest) < 4:
+                    top_longest.append((qlen, excerpt_count, idx, msg, is_self, ts, quote))
+                    top_longest.sort(key=lambda item: (-item[0], item[1]))
+                    if len(top_longest) == 4:
+                        top_min_len = top_longest[3][0]
+                elif qlen > top_min_len:
+                    top_longest.append((qlen, excerpt_count, idx, msg, is_self, ts, quote))
+                    top_longest.sort(key=lambda item: (-item[0], item[1]))
+                    top_longest.pop()
+                    top_min_len = top_longest[3][0]
+            excerpt_count += 1
 
     total_sessions = self_initiations + contact_initiations
     self_median = float(statistics.median(self_reply_latencies)) if self_reply_latencies else None
     contact_median = float(statistics.median(contact_reply_latencies)) if contact_reply_latencies else None
 
     selected_excerpts: List[Dict[str, Any]] = []
-    if len(excerpts) <= 12:
-        selected_excerpts = excerpts
+    if excerpt_count <= 12:
+        selected_excerpts = [
+            _build_portrait_excerpt(
+                msg, _msg_id_label(msg, idx + 1), is_self, ts, quote, self_label, contact_name
+            )
+            for idx, msg, is_self, ts, quote in first_12
+        ]
     else:
-        seen_ids = set()
-        for item in excerpts[:4] + sorted(excerpts, key=lambda e: len(e["quote"]), reverse=True)[:4] + excerpts[-4:]:
-            mid = item["msg_id"]
+        last_4_rev: List[Tuple[int, Dict[str, Any], bool, int, str]] = []
+        for idx in range(total_messages - 1, -1, -1):
+            msg = msgs[idx]
+            text = _extract_msg_text(msg).strip()
+            if text and text[0] != "<":
+                raw_flag = msg.get("is_sender")
+                is_self = (
+                    raw_flag
+                    if type(raw_flag) is bool
+                    else _is_self_message_with_tokens(msg, self_tokens)
+                )
+                quote = text if len(text) <= 280 else text[:280]
+                last_4_rev.append((idx, msg, is_self, timestamps[idx], quote))
+                if len(last_4_rev) == 4:
+                    break
+        last_4_rev.reverse()
+
+        seen_ids: set[str] = set()
+        candidates = (
+            first_12[:4]
+            + [(idx, msg, is_self, ts, quote) for _, _, idx, msg, is_self, ts, quote in top_longest]
+            + last_4_rev
+        )
+        for idx, msg, is_self, ts, quote in candidates:
+            mid = _msg_id_label(msg, idx + 1)
             if mid not in seen_ids:
                 seen_ids.add(mid)
-                selected_excerpts.append(item)
+                selected_excerpts.append(
+                    _build_portrait_excerpt(msg, mid, is_self, ts, quote, self_label, contact_name)
+                )
 
     return {
         "contact_name": contact_name,
@@ -1213,21 +1394,18 @@ def compute_portrait_metrics(
         "contact_median_reply_seconds": contact_median,
         "heatmap_7x24": heatmap,
         "monthly_trend": [
-            {"month": k, **v} for k, v in sorted(monthly_counts.items())
+            {"month": f"{y:04d}-{m:02d}", "total": b[0], "self": b[1], "contact": b[2]}
+            for (y, m), b in sorted(monthly_counts.items())
         ],
-        "top_terms": _extract_terms(sorted_msgs),
+        "top_terms": [{"term": term, "count": cnt} for term, cnt in Counter(term_counts).most_common(20)],
         "excerpts": selected_excerpts,
     }
 
 
-def render_portrait_html(
-    contact_name: str,
-    messages: Sequence[Dict[str, Any]],
-    *,
-    self_label: str = "Me",
-) -> str:
-    """Render an interactive behavioral relationship portrait HTML report."""
-    metrics = compute_portrait_metrics(contact_name, messages, self_label=self_label)
+def _render_portrait_html_from_metrics(metrics: Dict[str, Any]) -> str:
+    """Render an interactive behavioral relationship portrait HTML report from precomputed metrics."""
+    contact_name = metrics["contact_name"]
+    self_label = metrics["self_label"]
 
     self_pct = int(round(metrics["self_ratio"] * 100))
     contact_pct = 100 - self_pct if metrics["total_messages"] else 0
@@ -1313,6 +1491,17 @@ def render_portrait_html(
         embedded_json_id="portrait-data",
         embedded_data=metrics,
     )
+
+
+def render_portrait_html(
+    contact_name: str,
+    messages: Sequence[Dict[str, Any]],
+    *,
+    self_label: str = "Me",
+) -> str:
+    """Render an interactive behavioral relationship portrait HTML report."""
+    metrics = compute_portrait_metrics(contact_name, messages, self_label=self_label)
+    return _render_portrait_html_from_metrics(metrics)
 
 
 def _redact_exemplar_text(text: str) -> str:
