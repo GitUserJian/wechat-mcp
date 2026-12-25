@@ -18,7 +18,10 @@ from __future__ import annotations
 import importlib
 import json
 from pathlib import Path
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10
+    import tomli as tomllib
 
 from click.testing import CliRunner
 
