@@ -18,6 +18,7 @@ from __future__ import annotations
 import importlib
 import json
 from pathlib import Path
+import re
 try:
     import tomllib
 except ModuleNotFoundError:  # Python 3.10
@@ -43,7 +44,7 @@ def test_wechat_mcp_import_shim_aliases_chatvault_mcp() -> None:
     import wechat_mcp.mcp.server
     from wechat_mcp.config import load_config as shim_load_config
 
-    assert chatvault_mcp.__version__ == "0.8.0"
+    assert chatvault_mcp.__version__ == "0.8.1"
     assert wechat_mcp.__version__ == chatvault_mcp.__version__
     assert wechat_mcp.cli is importlib.import_module("chatvault_mcp.cli")
     assert wechat_mcp.mcp.server is importlib.import_module("chatvault_mcp.mcp.server")
@@ -54,7 +55,7 @@ def test_pyproject_and_server_json_metadata_parity() -> None:
     pyproject = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     project = pyproject["project"]
     assert project["name"] == "popcornnn-chatvault-mcp"
-    assert project["version"] == __version__ == "0.8.0"
+    assert project["version"] == __version__ == "0.8.1"
     assert project["urls"]["Repository"] == "https://github.com/Popcornnnnnnnn/chatvault-mcp"
 
     scripts = project["scripts"]
@@ -152,3 +153,45 @@ def test_app_dirs_use_legacy_directories_only_when_new_missing(tmp_path: Path) -
     new_cfg.mkdir(parents=True)
     dirs_new = get_app_dirs(home=tmp_path, platform="darwin")
     assert dirs_new.config_dir == new_cfg
+
+
+def test_public_surfaces_keep_neutral_brand_wording() -> None:
+    strict_pattern = re.compile(r"(wechat|weixin|local-first|微信)", re.IGNORECASE)
+    strict_files = [
+        PROJECT_ROOT / "README.md",
+        PROJECT_ROOT / "README_CN.md",
+        PROJECT_ROOT / "server.json",
+        PROJECT_ROOT / ".claude-plugin" / "marketplace.json",
+        PROJECT_ROOT / "plugins" / "chatvault-mcp" / "plugin.json",
+        PROJECT_ROOT / "plugins" / "chatvault-mcp" / ".claude-plugin" / "plugin.json",
+        *sorted((PROJECT_ROOT / "docs" / "assets").glob("*.svg")),
+    ]
+    for path in strict_files:
+        text = path.read_text(encoding="utf-8")
+        hits = strict_pattern.findall(text)
+        assert not hits, f"Unexpected brand wording in {path.relative_to(PROJECT_ROOT)}: {hits}"
+
+    pyproject = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    project = pyproject["project"]
+    assert not strict_pattern.search(project["description"])
+    for keyword in project.get("keywords", []):
+        assert not strict_pattern.search(keyword), f"Unexpected keyword in pyproject.toml: {keyword}"
+
+    skill_prose_pattern = re.compile(r"(weixin|local-first|微信)", re.IGNORECASE)
+    for skill_path in sorted((PROJECT_ROOT / "skills").rglob("*.md")):
+        text = skill_path.read_text(encoding="utf-8")
+        hits = skill_prose_pattern.findall(text)
+        assert not hits, f"Unexpected brand wording in {skill_path.relative_to(PROJECT_ROOT)}: {hits}"
+
+    plugin_readme = (PROJECT_ROOT / "plugins" / "chatvault-mcp" / "README.md").read_text(encoding="utf-8")
+    assert not skill_prose_pattern.search(plugin_readme)
+
+
+def test_legacy_pypi_shim_tracks_version_without_exact_pin() -> None:
+    legacy = tomllib.loads(
+        (PROJECT_ROOT / "legacy" / "popcornnn-wechat-mcp" / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    project = legacy["project"]
+    assert project["name"] == "popcornnn-wechat-mcp"
+    assert project["version"] == __version__
+    assert project["dependencies"] == [f"popcornnn-chatvault-mcp>={__version__}"]

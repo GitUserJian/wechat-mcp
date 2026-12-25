@@ -1,6 +1,6 @@
 # Targeted messages and offline actions
 
-**Use the reader for permitted local history. Use the sandbox to rehearse an action on synthetic data.** Neither path starts Weixin. An actual native quote, attachment or client mutation still needs [separate acceptance](ACCEPTANCE.md#native-acceptance-still-required). Never enter real conversations, credentials or files into a rehearsal.
+**Use the reader for permitted local history. Use the sandbox to rehearse an action on synthetic data.** Neither path starts the desktop chat client. An actual native quote, attachment or client mutation still needs [separate acceptance](ACCEPTANCE.md#native-acceptance-still-required). Never enter real conversations, credentials or files into a rehearsal.
 
 ## Choose an interface
 

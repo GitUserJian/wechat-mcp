@@ -11,7 +11,7 @@ chatvault-mcp maintenance updates
 chatvault-mcp maintenance cache
 ```
 
-These commands work offline without a Weixin account. The CLI returns JSON under `wechat.maintenance.v1`. The first two commands need no profile. They do not discover the client, load chat databases or change a workspace. `diagnose` checks the running Python version, installed distribution metadata and an in-memory SQLite FTS5 trigram query.
+These commands work offline without a Desktop Chat 4.x account. The CLI returns JSON under `wechat.maintenance.v1`. The first two commands need no profile. They do not discover the client, load chat databases or change a workspace. `diagnose` checks the running Python version, installed distribution metadata and an in-memory SQLite FTS5 trigram query.
 
 To check all components of a **trusted, initialized desktop demo**, use the paths from the [demo guide](DESKTOP.md#try-the-demo).
 
@@ -92,7 +92,7 @@ A changed or expired plan needs a fresh review. An old confirmation cannot remov
 
 ## Verify a local build
 
-Use a clean Git checkout on macOS with Python 3.10+, an offline `uv` cache containing the build and locked runtime dependencies, and the Swift and macOS SDK toolchain. Run from the project root. A temporary environment receives the wheel. The system Python, the development environment and the Weixin installation remain untouched.
+Use a clean Git checkout on macOS with Python 3.10+, an offline `uv` cache containing the build and locked runtime dependencies, and the Swift and macOS SDK toolchain. Run from the project root. A temporary environment receives the wheel. The system Python, the development environment and the desktop chat client installation remain untouched.
 
 ```sh
 python -m tools.offline_kit build

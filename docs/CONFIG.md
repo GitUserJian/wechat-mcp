@@ -1,6 +1,6 @@
 # Configuration, Client Setup & Troubleshooting
 
-> **Rename & compatibility (v0.8.0):** Primary CLI is `chatvault-mcp`, Python module is `chatvault_mcp`, and environment variables use the `CHATVAULT_*` prefix. Legacy CLI aliases (`wechat-mcp`, `popcornnn-wechat-mcp`), the `wechat_mcp` Python import shim, `WECHAT_*` environment variable fallbacks, and existing MCP tool names (`wechat_core_*` / `wechat_*`) and server IDs remain supported for backward compatibility.
+> **Rename & compatibility (v0.8.0):** Primary CLI is `chatvault-mcp`, Python module is `chatvault_mcp`, and environment variables use the `CHATVAULT_*` prefix. Legacy API identifiers (`wechat_core_*` / `wechat_*` tools, `wechat-core://` URIs, `wechat.*` schemas, server IDs), CLI aliases (`wechat-mcp`, `popcornnn-wechat-mcp`), the `wechat_mcp` Python import shim, `WECHAT_*` environment variable fallbacks, and upstream Desktop Chat 4.x client paths remain unchanged for backward compatibility.
 
 ## Outbound ledger upgrade
 
@@ -86,7 +86,7 @@ Copy [config.example.json](../config.example.json) to `~/.config/chatvault-mcp/c
 | Variable | Default | Purpose |
 |---|---|---|
 | `CHATVAULT_CONFIG_FILE` | `~/.config/chatvault-mcp/config.json` | Path to JSON config file |
-| `CHATVAULT_DB_DIR` | Auto-discovered | Path to Weixin `db_storage` folder |
+| `CHATVAULT_DB_DIR` | Auto-discovered | Path to Desktop Chat 4.x `db_storage` folder |
 | `CHATVAULT_KEYS_FILE` | `~/.config/chatvault-mcp/keys.json` | Path to extracted encryption keys |
 | `CHATVAULT_DECRYPTED_DIR` | `~/.local/share/chatvault-mcp/decrypted` | Path for decrypted SQLite shards |
 | `CHATVAULT_RUNTIME_DIR` | `~/.local/share/chatvault-mcp/runtime` | Runtime directory containing the REST token file |
@@ -105,7 +105,7 @@ Copy [config.example.json](../config.example.json) to `~/.config/chatvault-mcp/c
 | `CHATVAULT_DECODED_IMAGE_DIR` | `~/.local/share/chatvault-mcp/decoded_images` | Private directory (`0700`) for decoded chat images |
 | `CHATVAULT_MEDIA_EXPORT_DIR` | `~/.local/share/chatvault-mcp/media_export` | Private directory (`0700`) for exported local media and Moments |
 | `CHATVAULT_AUDIO_EXPORT_DIR` | `~/.local/share/chatvault-mcp/decoded_audio` | Private directory (`0700`) for derived 16 kHz WAV audio |
-| `CHATVAULT_IMAGE_AES_KEY` | Auto-derived offline (`kvcomm`) | Optional 16-byte / 32-hex AES-128 key override for Weixin 4.1+ V2 `.dat` images (when unset and absent from `keys.json`, performs a bounded read-only scan of `msg/attach` `.dat` samples and `kvcomm` `uin` metadata) |
+| `CHATVAULT_IMAGE_AES_KEY` | Auto-derived offline (`kvcomm`) | Optional 16-byte / 32-hex AES-128 key override for Desktop Chat 4.1+ V2 `.dat` images (when unset and absent from `keys.json`, performs a bounded read-only scan of `msg/attach` `.dat` samples and `kvcomm` `uin` metadata) |
 | `CHATVAULT_IMAGE_XOR_KEY` | Auto-detected | Optional 1-byte XOR tail/legacy key override (e.g. `0xe5`) |
 | `CHATVAULT_SEND_API` | None | Optional HTTP send adapter URL (e.g. `http://127.0.0.1:<port>/send_private_msg`) |
 | `CHATVAULT_SEND_TOKEN` | None | Optional Bearer token for the outbound HTTP send adapter |
@@ -147,7 +147,7 @@ The first launch of `chatvault-mcp api` or `chatvault-mcp serve --mode all` crea
 clients should read that file and send its contents as a bearer token. For remote
 clients, terminate HTTPS at a reverse proxy forwarding to the loopback listener.
 Stdio MCP clients use their existing configuration.
-When Weixin source discovery fails, stdio can serve existing history from an
+When Desktop Chat 4.x source discovery fails, stdio can serve existing history from an
 explicitly configured `decrypted_dir` or `CHATVAULT_DECRYPTED_DIR`.
 
 Key extraction writes owner-only key files, including when invoked via `sudo`.
@@ -250,7 +250,7 @@ Run `chatvault-mcp companion window-status --app "$desk"` with the absolute path
 
 | Variable | Default / Alias | Purpose |
 | --- | --- | --- |
-| `CHATVAULT_WXID` | Auto-discovered | Explicit Weixin account `wxid` override when `CHATVAULT_DB_DIR` is unset |
+| `CHATVAULT_WXID` | Auto-discovered | Explicit Desktop Chat 4.x account `wxid` override when `CHATVAULT_DB_DIR` is unset |
 | `SQLCIPHER_PATH`, `CHATVAULT_SQLCIPHER_PATH` | Auto-discovered (`PATH` / Homebrew) | Explicit path to the `sqlcipher` CLI binary |
 | `CHATVAULT_SYNC_INTERVAL_SECONDS` | `20` (alias of `CHATVAULT_SYNC_INTERVAL`) | Interval in seconds between WAL sync checks |
 | `CHATVAULT_WATCHER_DEBOUNCE_MS` | `500` (alias of `CHATVAULT_DEBOUNCE_INTERVAL_MS`) | Kqueue file event debounce duration in milliseconds |
@@ -276,18 +276,18 @@ Run `chatvault-mcp companion window-status --app "$desk"` with the absolute path
 
 ## Continuous Sync Daemon & Salt-Rotation Auto-Heal
 
-- **Foreground incremental watch (`chatvault-mcp sync --watch`):** Watches `db_storage` and its Weixin 4.x subdirectories with `kqueue`, debounces WAL bursts (`--debounce-ms`), runs periodic fallback sweeps (`--fallback-interval`, `--full-sync-interval`), and writes aggregate-only counts to `--status-file`. Pass `--core-only` to watch only `session.db`, `contact.db`, and `message_*.db`.
+- **Foreground incremental watch (`chatvault-mcp sync --watch`):** Watches `db_storage` and its Desktop Chat 4.x subdirectories with `kqueue`, debounces WAL bursts (`--debounce-ms`), runs periodic fallback sweeps (`--fallback-interval`, `--full-sync-interval`), and writes aggregate-only counts to `--status-file`. Pass `--core-only` to watch only `session.db`, `contact.db`, and `message_*.db`.
 - **Background macOS LaunchAgent (`chatvault-mcp daemon`):** Install and manage a `KeepAlive` background watcher cleanly:
   ```bash
   chatvault-mcp daemon install [--core-only] [--debounce-ms 300] [--fallback-interval 15]
   chatvault-mcp daemon status [--json]
   chatvault-mcp daemon uninstall [--keep-plist]
   ```
-- **Optional account passphrase auto-heal (`keys --save-passphrase`):** When extracting or importing keys via `chatvault-mcp keys --save-passphrase` (supported across LLDB, `--shadow-bootstrap`, `--passphrase-file`, `--passphrase-hex`, and `wcdb-key-tool`/`greenbubbles` `--import`), `chatvault-mcp` can store the 32-byte account passphrase in macOS Keychain (`wechat-mcp-passphrase`, via stdin pipe) or an owner-only `0600` file (`--passphrase-store file`). If Weixin later rotates a shard's SQLCipher salt (for example during `VACUUM`), `SyncManager` automatically derives and verifies the new shard key, updates `keys.json` (`0600`), and decrypts immediately without re-attaching LLDB. *Security note:* opting in allows background Keychain reads via `/usr/bin/security` (or from `0600` `passphrase.key`) without interactive prompts; remove anytime with `chatvault-mcp keys --clear-passphrase`, and verify every shard's Page 1 HMAC health anytime with `chatvault-mcp doctor`.
+- **Optional account passphrase auto-heal (`keys --save-passphrase`):** When extracting or importing keys via `chatvault-mcp keys --save-passphrase` (supported across LLDB, `--shadow-bootstrap`, `--passphrase-file`, `--passphrase-hex`, and `wcdb-key-tool`/`greenbubbles` `--import`), `chatvault-mcp` can store the 32-byte account passphrase in macOS Keychain (`wechat-mcp-passphrase`, via stdin pipe) or an owner-only `0600` file (`--passphrase-store file`). If the desktop chat client later rotates a shard's SQLCipher salt (for example during `VACUUM`), `SyncManager` automatically derives and verifies the new shard key, updates `keys.json` (`0600`), and decrypts immediately without re-attaching LLDB. *Security note:* opting in allows background Keychain reads via `/usr/bin/security` (or from `0600` `passphrase.key`) without interactive prompts; remove anytime with `chatvault-mcp keys --clear-passphrase`, and verify every shard's Page 1 HMAC health anytime with `chatvault-mcp doctor`.
 
 ## Troubleshooting & FAQ
 
-- **`PermissionError: task_for_pid failed with kern_return_t=5` (Hardened Runtime & SIP):** Stock signed macOS Weixin 4.1/4.2 builds use **Hardened Runtime** without `get-task-allow`, so macOS System Integrity Protection (SIP) blocks LLDB / `task_for_pid` attachment even when `sudo DevToolsSecurity -enable` is enabled. Extracting new SQLCipher keys requires relaxing SIP debugging restrictions or attaching to a debug-signed binary copy; meanwhile `chatvault-mcp doctor`, `chatvault-mcp demo`, `chatvault-mcp keys --image-keys-only`, and reading existing `keys.json` / decrypted snapshots all work with stock SIP enabled.
-- **`Operation not permitted` reading Weixin directory:** Grant **Full Disk Access** to your terminal, IDE, or Python runtime in **System Settings → Privacy & Security → Full Disk Access**.
-- **`UnsafeLegacyCursor: Maximum server ID is not an incremental cursor`:** In Weixin 4.0+, `server_id` is not globally monotonic across shards. Legacy `since_id` is rejected; use cursor pagination (`wechat_core_messages`) or `wechat_core_events`.
+- **`PermissionError: task_for_pid failed with kern_return_t=5` (Hardened Runtime & SIP):** Stock signed macOS Desktop Chat 4.1/4.2 builds use **Hardened Runtime** without `get-task-allow`, so macOS System Integrity Protection (SIP) blocks LLDB / `task_for_pid` attachment even when `sudo DevToolsSecurity -enable` is enabled. Extracting new SQLCipher keys requires relaxing SIP debugging restrictions or attaching to a debug-signed binary copy; meanwhile `chatvault-mcp doctor`, `chatvault-mcp demo`, `chatvault-mcp keys --image-keys-only`, and reading existing `keys.json` / decrypted snapshots all work with stock SIP enabled.
+- **`Operation not permitted` reading client container directory:** Grant **Full Disk Access** to your terminal, IDE, or Python runtime in **System Settings → Privacy & Security → Full Disk Access**.
+- **`UnsafeLegacyCursor: Maximum server ID is not an incremental cursor`:** In Desktop Chat 4.0+, `server_id` is not globally monotonic across shards. Legacy `since_id` is rejected; use cursor pagination (`wechat_core_messages`) or `wechat_core_events`.
 - **`database is locked` during decryption:** `chatvault-mcp` reads live WAL frames into memory snapshots; if contention persists, run `chatvault-mcp sync --force`.

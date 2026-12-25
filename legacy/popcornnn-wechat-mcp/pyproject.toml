@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "popcornnn-wechat-mcp"
+version = "0.8.1"
+description = "Deprecated compatibility package for ChatVault MCP. Install popcornnn-chatvault-mcp directly for new setups."
+readme = "README.md"
+license = "GPL-3.0-or-later"
+requires-python = ">=3.10"
+dependencies = ["popcornnn-chatvault-mcp>=0.8.1"]
+
+[project.scripts]
+wechat-mcp = "chatvault_mcp.cli:main"
+popcornnn-wechat-mcp = "chatvault_mcp.cli:main"
+
+[project.urls]
+Repository = "https://github.com/Popcornnnnnnnn/chatvault-mcp"
+
+# During upgrades pip can remove ChatVault's wechat_mcp/__init__.py when
+# uninstalling 0.7.0. Reuse the same shim as a fallback at a distinct path.
+[tool.setuptools]
+package-dir = {"" = "src"}
+py-modules = ["wechat_mcp"]

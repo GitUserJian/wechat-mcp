@@ -1,7 +1,7 @@
 {
   "name": "chatvault-mcp",
-  "version": "0.8.0",
-  "description": "Local-first Weixin 4.x chat archive & retrieval MCP server (via uvx) and bundled setup/workflow skills.",
+  "version": "0.8.1",
+  "description": "On-device Desktop Chat 4.x chat archive & retrieval MCP server (via uvx) and bundled setup/workflow skills.",
   "author": {
     "name": "ChatVault MCP Contributors",
     "url": "https://github.com/Popcornnnnnnnn/chatvault-mcp"

@@ -8,7 +8,9 @@
 
 [English](README.md) | **简体中文**
 
-本地聊天记录解密、归档与检索 MCP，支持微信 4.x（macOS / Windows）——内置纯 Python SQLCipher 4 解密器、本地混合检索引擎、REST API（`:8300`）与受控外发桥接（`GPL-3.0-or-later`）。全功能主支持 **macOS（微信 4.0 / 4.1 / 4.2）**，同时提供 **Windows Phase 1** 支持（覆盖 BYOK 解密、查询、MCP、REST、`demo` 与 iLink 外发）。
+本地运行的聊天记录解密、归档与检索 MCP，支持桌面聊天客户端 4.x（macOS / Windows）——内置纯 Python SQLCipher 4 解密器、本地混合检索引擎、REST API（`:8300`）与受控外发桥接（`GPL-3.0-or-later`）。全功能主支持 **macOS（桌面聊天客户端 4.0 / 4.1 / 4.2）**，同时提供 **Windows Phase 1** 支持（覆盖 BYOK 解密、查询、MCP、REST、`demo` 与 iLink 外发）。
+
+**技术指纹：** 面向桌面聊天客户端 4.x（4.0 / 4.1 / 4.2）本地容器，覆盖 SQLCipher 4 分片库、`.dat` 媒体（V1/V2）、`sns.db`（朋友圈）、`favorite.db`（收藏）、`wxid_` / `@chatroom` 会话标识、完全磁盘访问 / LLDB / APFS 影子副本取钥，以及可选 1:1 iLink Bot 受控外发。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-zh-dark.svg">
@@ -34,12 +36,12 @@
 | 模块 | 当前支持 | 前提与限制 |
 | --- | --- | --- |
 | **聊天、通讯录、朋友圈、收藏** | 多分片聊天记录、通讯录、群成员、收藏（`favorite.db`）、朋友圈（`sns.db` + ISAAC-64 缓存导出）、跨会话 `timeline`、会前人物简报 `dossier`、未闭环追踪 `open-loops` | macOS 需完全磁盘访问权限与 `keys.json` SQLCipher 4 密钥 |
-| **防撤回** | 双信号本地归档（`chatvault-mcp recall`、防撤回 MCP 工具、`/api/recalls`），并在消息读取、上下文、时间线与导出中默认按原时间位置静默还原（`include_recalls=True`，可用 `--no-include-recalls` 关闭） | 需在撤回前运行 `chatvault-mcp recall` 监听归档；仅在 ChatVault MCP 查询、时间线与导出中还原，绝不触碰微信进程或原库 |
-| **密钥提取（`keys`）** | 4.0/4.1 活体 Mach VM 扫描（`--method vm`）、4.2+ 免 sudo LLDB 活体内存扫描（`-m lldb`，无需重启微信）、免关 SIP APFS 影子副本（`--shadow-bootstrap`）、BYOK 导入/探测（`--import`、`--discover-external`、`--passphrase-file`）、V2 `.dat` 图片密钥离线推导（`--image-keys-only`）、Page 1 HMAC 体检与 Keychain 盐轮换自愈 | 文件可读、开发者设置已启用，都不代表应用允许调试。遇到限制时请保留系统保护。用 `import-zip` 导入合并转发压缩包，并通过导入归档搜索工具检索，仅覆盖已导出的会话。 |
+| **防撤回** | 双信号本地归档（`chatvault-mcp recall`、防撤回 MCP 工具、`/api/recalls`），并在消息读取、上下文、时间线与导出中默认按原时间位置静默还原（`include_recalls=True`，可用 `--no-include-recalls` 关闭） | 需在撤回前运行 `chatvault-mcp recall` 监听归档；仅在 ChatVault MCP 查询、时间线与导出中还原，绝不触碰桌面客户端进程或原库 |
+| **密钥提取（`keys`）** | 4.0/4.1 活体 Mach VM 扫描（`--method vm`）、4.2+ 免 sudo LLDB 活体内存扫描（`-m lldb`，无需重启桌面客户端）、免关 SIP APFS 影子副本（`--shadow-bootstrap`）、BYOK 导入/探测（`--import`、`--discover-external`、`--passphrase-file`）、V2 `.dat` 图片密钥离线推导（`--image-keys-only`）、Page 1 HMAC 体检与 Keychain 盐轮换自愈 | 文件可读、开发者设置已启用，都不代表应用允许调试。遇到限制时请保留系统保护。用 `import-zip` 导入合并转发压缩包，并通过导入归档搜索工具检索，仅覆盖已导出的会话。 |
 | **实时同步、检索与导出** | `kqueue` 持续增量同步（`sync --watch`）、macOS LaunchAgent 守护（`daemon`）、MCP 查询前自动保鲜、FTS5 + 本地回环 Ollama/OpenAI 向量 RRF 混合检索、只读监听触发器、免关 SIP 合并转发 ZIP 导入（`import-zip`）、离线 HTML 报表（`report`）、Obsidian/HTML/CSV/JSONL 私有导出（`export`） | 向量检索仅限本地回环；Windows 上 `kqueue` 自动回退为轮询 |
-| **多模态媒体、OCR 与语音转写** | 明文/XOR/V1/V2 `.dat` 图片解码、Apple Vision OCR、MCP 原生看图（`return_image=True`）、SILK v3（`pilk`）与 `OPUS_RAW_V1`（`libopus`）转 WAV、本地 Whisper/自定义 STT、PDFKit/Office 文档正文提取、本地 `.mp4` 视频导出 | 仅处理本地已缓存文件，不从腾讯服务器补拉；视频暂不自动抽帧建索引 |
+| **多模态媒体、OCR 与语音转写** | 明文/XOR/V1/V2 `.dat` 图片解码、Apple Vision OCR、MCP 原生看图（`return_image=True`）、SILK v3（`pilk`）与 `OPUS_RAW_V1`（`libopus`）转 WAV、本地 Whisper/自定义 STT、PDFKit/Office 文档正文提取、本地 `.mp4` 视频导出 | 仅处理本地已缓存文件，不从远端服务器补拉；视频暂不自动抽帧建索引 |
 | **MCP 与 REST 接口** | 48 个 FastMCP 工具（`--core-only` 精简为 38 个核心工具）、原生 MCP Resources 与 Prompts、SSE 推送（`:8301`）、Bearer 认证 REST API（`:8300`） | 全链路统一执行故障关闭 `privacy_scope`（屏蔽联系人/群/标签、`--redact` 脱敏）；隐私元数据不可读时 REST 直接返回 HTTP `503` |
-| **微信双开 / 多账号隔离** | 多账号独立同步、独立 LaunchAgent、独立 38 工具 MCP 服务（如主号与副号实例）、inode 强绑定 `companion session-counts`、存储隔离检查（`maintenance isolation`）与双号零抢焦点 iLink 后台收发 | 已在 macOS 微信 4.2.1 实测通过。详见 [微信双开与多账号隔离](#微信双开与多账号隔离) |
+| **多实例 / 多账号隔离** | 多账号独立同步、独立 LaunchAgent、独立 38 工具 MCP 服务（如主号与副号实例）、inode 强绑定 `companion session-counts`、存储隔离检查（`maintenance isolation`）与双号零抢焦点 iLink 后台收发 | 已在 macOS 桌面聊天客户端 4.2.1 实测通过。详见 [多实例与多账号隔离](#多实例与多账号隔离) |
 | **受控外发（默认关闭）** | 4.2+ 默认：官方 1:1 iLink Bot（`setup --outbound --outbound-mode ilink`）+ 草稿暂存（`send --stage`），配套独立外发桥接服务（`v0.3.0+`，详见 [docs/REPLY.md](docs/REPLY.md)）。4.0/4.1 支持桌面 `wxsend`。强制白名单、频率配额、熔断、`send-queue` 审批与 P1 幂等操作回执（`operation_get`、`reconcile`） | 未配置前严格只读；禁群聊、禁 XML；4.2 窗口共享限制导致 `wxsend` 不可用；状态不确定的外发（`submitted`/`unknown`）绝不自动重放 |
 
 ### 平台与版本支持矩阵
@@ -62,20 +64,20 @@
 
 ### 明确不支持什么
 
-- **不修改、不破解、不替你强行双开微信（`SYS07`）**：ChatVault MCP 不克隆或篡改微信客户端，只接入你自己独立运行的账号实例。
-- **不支持原生微信窗口内防撤回拦截（`REC07`）**：ChatVault MCP 绝不注入动态库或 Hook 微信界面；已撤回消息会在 ChatVault MCP 的 MCP/REST 查询、时间线与导出中按原位置还原。
+- **不修改、不破解、不替你强行多开客户端（`SYS07`）**：ChatVault MCP 不克隆或篡改桌面聊天客户端，只接入你自己独立运行的账号实例。
+- **不支持原生客户端窗口内防撤回拦截（`REC07`）**：ChatVault MCP 绝不注入动态库或 Hook 桌面客户端界面；已撤回消息会在 ChatVault MCP 的 MCP/REST 查询、时间线与导出中按原位置还原。
 - **不支持普通好友/群聊的后台静默发送**：官方 iLink Bot 仅覆盖 1:1 Bot 对话与机主指令。
 - **不支持原生引用回复发送与远端原图拉取**：引用回复发送与远端原图拉取明确返回 `NotImplementedError`。
 - **不上传云端、无遥测**：所有密钥、解密快照、索引与导出文件均以 `0600`/`0700` 保存在本机。
 
-## 微信双开与多账号隔离
+## 多实例与多账号隔离
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/multi-account-zh-dark.svg">
-  <img alt="ChatVault MCP 微信双开与多账号隔离架构" src="docs/assets/multi-account-zh-light.svg">
+  <img alt="ChatVault MCP 多实例与多账号隔离架构" src="docs/assets/multi-account-zh-light.svg">
 </picture>
 
-- **全链路账号隔离**：每个运行中的微信账号使用独立配置、`keys.json`、解密快照目录、LaunchAgent 同步守护、命名 MCP 服务实例（如 `chatvault` 与 `chatvault-b`）以及可选的独立 iLink 桥接。
+- **全链路账号隔离**：每个运行中的桌面聊天客户端 4.x 账号使用独立配置、`keys.json`、解密快照目录、LaunchAgent 同步守护、命名 MCP 服务实例（如 `chatvault` 与 `chatvault-b`）以及可选的独立 iLink 桥接。
 - **故障关闭防串号**：`chatvault-mcp maintenance isolation` 校验两套存储路径无重叠；`chatvault-mcp companion session-counts` 强绑定源文件设备号与 inode，跨号读取直接返回 `snapshot_mismatch`。
 - **全程不抢桌面焦点**：实时同步走 `kqueue`，4.2+ 取钥走免 sudo LLDB 活体内存扫描，双号收发走官方 iLink 后台通道，零模拟点击。
 
@@ -84,7 +86,7 @@
 
 ### 前置权限与安装
 
-1. 在 **系统设置 → 隐私与安全性 → 完全磁盘访问权限** 中授权你的终端或 IDE 读取本地微信 4.x 容器目录（完整路径见 [docs/CONFIG.md](docs/CONFIG.md)）。
+1. 在 **系统设置 → 隐私与安全性 → 完全磁盘访问权限** 中授权你的终端或 IDE 读取本地桌面聊天客户端 4.x 容器目录（完整路径见 [docs/CONFIG.md](docs/CONFIG.md)）。
 2. 如需活体取钥，启用 LLDB 调试授权：
    ```bash
    sudo DevToolsSecurity -enable

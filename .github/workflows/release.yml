@@ -11,6 +11,11 @@ on:
         type: boolean
         required: false
         default: false
+      publish_legacy:
+        description: "Publish the deprecated popcornnn-wechat-mcp compatibility package to PyPI"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -162,3 +167,33 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist
+
+  publish-legacy-pypi:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_legacy == true
+    environment:
+      name: pypi
+      url: https://pypi.org/p/popcornnn-wechat-mcp
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build legacy wheel and sdist
+        run: |
+          python -m pip install build
+          python -m build --outdir legacy-dist legacy/popcornnn-wechat-mcp
+
+      - name: Publish legacy distributions to PyPI via Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: legacy-dist
