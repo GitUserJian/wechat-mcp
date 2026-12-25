@@ -1,11 +1,11 @@
 ---
 name: chatvault-mcp
-description: Operate macOS Weixin 4.x local history, timelines, pre-meeting dossiers, Favorites, multimodal search, ZIP archive imports, evidence reports, and MCP setup with ChatVault MCP (chatvault-mcp). Use when verifying permissions/SIP with doctor or demo, bootstrapping SQLCipher or V2 image keys, querying chats/contacts/Moments safely, or applying privacy hide-lists and PII/secret redaction.
+description: Operate macOS Desktop Chat 4.x local history, timelines, pre-meeting dossiers, Favorites, multimodal search, ZIP archive imports, evidence reports, and MCP setup with ChatVault MCP (chatvault-mcp). Use when verifying permissions/SIP with doctor or demo, bootstrapping SQLCipher or V2 image keys, querying chats/contacts/Moments safely, or applying privacy hide-lists and PII/secret redaction.
 ---
 
 # ChatVault MCP Agent Skill
 
-Local-first macOS Weixin (4.0 / 4.1 / 4.2) history intelligence, SQLCipher decryption, and MCP workflow guide.
+On-device macOS Desktop Chat (4.0 / 4.1 / 4.2) history intelligence, SQLCipher decryption, and MCP workflow guide.
 Install this skill (plus `chatvault-mcp-setup` for first-time interactive onboarding) via `npx skills add Popcornnnnnnnn/chatvault-mcp`.
 
 > **First-time setup?** Use [chatvault-mcp-setup](../chatvault-mcp-setup/SKILL.md) to probe the host read-only and walk the user through key acquisition, client wiring, privacy hide-lists, and optional `iLink` / `wxsend` outbound options.
@@ -14,7 +14,7 @@ Install this skill (plus `chatvault-mcp-setup` for first-time interactive onboar
 
 ## 1. Cold-Start Verification (Active CLI)
 
-Run read-only diagnostics before accessing any live Weixin storage:
+Run read-only diagnostics before accessing any live Desktop Chat 4.x storage:
 
 ```bash
 chatvault-mcp doctor --json
@@ -45,7 +45,7 @@ Choose the safest key acquisition path supported by the host:
   chatvault-mcp keys --import ~/.config/chatvault-mcp/imported-keys.json --import-format auto
   chatvault-mcp keys --passphrase-hex <64-hex-passphrase>
   ```
-- **No-SIP shadow Weixin bootstrap (active CLI):**
+- **No-SIP shadow client bootstrap (active CLI):**
   ```bash
   chatvault-mcp keys --shadow-bootstrap --output ~/.config/chatvault-mcp/keys.json
   ```
@@ -72,7 +72,7 @@ chatvault-mcp sync --refresh   # also triggers Moments refresh when needed
 | **Favorites** | `chatvault-mcp favorites -q "roadmap" --tag work` | Query parsed `favorite.db` entries with CDN/auth query tokens stripped |
 | **Unified Find** | `chatvault-mcp find "invoice"` | Search across chats, Favorites, Apple Vision OCR (`index --images`), and voice STT (`index --voice`) |
 | **Live SQLCipher** | `chatvault_mcp.db.live_sqlcipher.LiveSQLCipherPool` (`live_sqlcipher_enabled`) | Staged read-only snapshot queries over live shards (`SELECT`/`WITH` only) |
-| **ZIP Import** | `chatvault-mcp import-zip ./export.zip --json` / `wechat_core_import_zip` & `wechat_core_imported_search` | Safe, zero-SIP import and FTS5 search of Weixin 4.1.13+ merge-forward ZIP transcripts & attachments |
+| **ZIP Import** | `chatvault-mcp import-zip ./export.zip --json` / `wechat_core_import_zip` & `wechat_core_imported_search` | Safe, zero-SIP import and FTS5 search of Desktop Chat 4.1.13+ merge-forward ZIP transcripts & attachments |
 | **Interactive Reports** | `chatvault-mcp report daily\|favorites\|portrait\|style --redact -o report.html` | Zero-dependency interactive HTML / JSON reports with `PrivacyPolicy`, `--redact`, and `EvidenceValidator` |
 | **Private Exporters** | `chatvault-mcp export obsidian\|html\|csv\|jsonl --redact -o out` | Private (`0600`/`0700`) Obsidian Markdown, offline chat-bubble HTML, formula-safe CSV, and JSONL exports |
 | **On-Demand Media & Draft Staging** | `wechat_core_image_derive(..., ocr=True)` / `wechat_core_audio_derive(..., transcribe=True)` / `wechat_core_send_text(..., draft_only=True)` | Inspect single cached images/voices via Vision OCR or Whisper without pre-indexing, and stage replies into the companion send bridge without sending (`CHATVAULT_MCP_CORE_ONLY=1` trims schemas to 38 core tools) |

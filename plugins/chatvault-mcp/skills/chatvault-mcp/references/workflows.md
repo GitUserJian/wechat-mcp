@@ -44,7 +44,7 @@ npx skills add Popcornnnnnnnn/chatvault-mcp
   ```bash
   chatvault-mcp keys --method lldb --timeout 180
   ```
-- **Shadow bootstrap** (active CLI; no-SIP debug-signed shadow Weixin copy for key capture):
+- **Shadow bootstrap** (active CLI; no-SIP debug-signed shadow client copy for key capture):
   ```bash
   chatvault-mcp keys --shadow-bootstrap --output ~/.config/chatvault-mcp/keys.json
   ```
@@ -171,7 +171,7 @@ export CHATVAULT_EXCLUDED_TAGS="personal,medical"
 
 `redact_text` / `redact_message` (and `--redact`) removes:
 - CN mobile (`+86 138...`, `0086138...`, `13812345678`) and international phone numbers (`+1-...`, `+44 ...`, `(415) ...`)
-- Email addresses (including sentence-final punctuation like `bob@example.com.`, while preserving Weixin `@chatroom` and `@im.chatroom` session identifiers)
+- Email addresses (including sentence-final punctuation like `bob@example.com.`, while preserving `@chatroom` and `@im.chatroom` session identifiers)
 - 18-digit CN Resident ID numbers
 - 13–19 digit card/account runs (explicitly guarded against Unix second/ms/us/ns timestamps, `YYYYMMDDHHMMSS`, and UUIDs)
 - API keys & credentials (`sk-`, `ghp_`, `gho_`, `AIza`, `AKIA`, `xoxb-`, `Bearer <token>`, PEM private key blocks, SQLCipher `x'<hex>'` pragmas)
