@@ -13,9 +13,9 @@ from tests.desk import test_decisions as decisions
 from tests.desk import test_desktop as desktop
 from tests.desk import test_operations as operations
 from tests.desk import test_rules as rules
-from wechat_mcp.desk.api import READ
-from wechat_mcp.desk.changes import Intent
-from wechat_mcp.desk.events import KINDS
+from chatvault_mcp.desk.api import READ
+from chatvault_mcp.desk.changes import Intent
+from chatvault_mcp.desk.events import KINDS
 
 DOCS = Path(__file__).resolve().parents[2] / "docs"
 GATES = {

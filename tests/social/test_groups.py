@@ -7,10 +7,10 @@ from pydantic import ValidationError
 
 from tests.social.conftest import LOGIN, change
 from tests.social.helpers import approve, request, run
-from wechat_mcp.companion.profile import ConnectionProblem
-from wechat_mcp.social.actions import Actions
-from wechat_mcp.social.demo import ALICE, BOB, EMPTY, GUEST, OWNED, PEER, TEAM
-from wechat_mcp.social.directory import Directory
+from chatvault_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.social.actions import Actions
+from chatvault_mcp.social.demo import ALICE, BOB, EMPTY, GUEST, OWNED, PEER, TEAM
+from chatvault_mcp.social.directory import Directory
 
 
 def test_membership_is_distinct_from_pending_invitation_and_protected_roles(social):

@@ -32,10 +32,10 @@ import pytest
 
 from tests.fixtures.crypto_generator import generate_synthetic_encrypted_db
 from tests.test_wal_replay import _build_wal_bytes, _make_plain_wal_pages
-from wechat_mcp.cli import main
-from wechat_mcp.config import WeChatConfig
-from wechat_mcp.crypto.decrypt import SALT_SZ, derive_mac_key, encrypt_database, encrypt_page
-from wechat_mcp.crypto.sync import (
+from chatvault_mcp.cli import main
+from chatvault_mcp.config import WeChatConfig
+from chatvault_mcp.crypto.decrypt import SALT_SZ, derive_mac_key, encrypt_database, encrypt_page
+from chatvault_mcp.crypto.sync import (
     CORE_QUERY_CATEGORIES,
     DatabaseCatalog,
     DatabaseCategory,
@@ -48,10 +48,10 @@ from wechat_mcp.crypto.sync import (
     sync_database_file,
     write_sync_status_file,
 )
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.mcp.server import create_mcp_server
-from wechat_mcp.watcher.kqueue import VnodeWatch
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.mcp.server import create_mcp_server
+from chatvault_mcp.watcher.kqueue import VnodeWatch
 
 
 def _seed_decrypted_snapshot(
@@ -326,7 +326,7 @@ def test_sync_core_if_stale_fast_path_and_key_mismatch_backoff(tmp_path: Path, m
     mgr = SyncManager(cfg)
 
     calls: List[str] = []
-    from wechat_mcp.crypto import sync as sync_mod
+    from chatvault_mcp.crypto import sync as sync_mod
 
     orig_sync_file = sync_mod.sync_database_file
 
@@ -334,7 +334,7 @@ def test_sync_core_if_stale_fast_path_and_key_mismatch_backoff(tmp_path: Path, m
         calls.append(entry.rel_path)
         return orig_sync_file(entry, dst_path, k, sqlcipher_bin, force=force, max_retries=1)
 
-    with patch("wechat_mcp.crypto.sync.sync_database_file", side_effect=tracked_sync):
+    with patch("chatvault_mcp.crypto.sync.sync_database_file", side_effect=tracked_sync):
         first = mgr.sync_core_if_stale(min_interval_seconds=0.0, failure_cooldown_seconds=30.0)
         assert first is not None
         assert first.synced == 1
@@ -790,7 +790,7 @@ def test_mcp_server_auto_sync_disabled_env(tmp_path: Path, monkeypatch: pytest.M
 @pytest.mark.skipif(os.name != "posix", reason="POSIX file permissions")
 @pytest.mark.parametrize("force_copy", [False, True])
 def test_private_snapshot_is_independent_and_exclusive(tmp_path, monkeypatch, force_copy):
-    from wechat_mcp.crypto import sync
+    from chatvault_mcp.crypto import sync
 
     if force_copy:
         monkeypatch.setattr(sync, "clone_snapshot_fd", lambda *_: False)
@@ -813,8 +813,8 @@ def test_private_snapshot_is_independent_and_exclusive(tmp_path, monkeypatch, fo
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="macOS clonefile")
 def test_snapshot_clone_and_failure_cleanup(tmp_path):
-    from wechat_mcp.platform import fs
-    from wechat_mcp.crypto.sync import _copy_regular_snapshot
+    from chatvault_mcp.platform import fs
+    from chatvault_mcp.crypto.sync import _copy_regular_snapshot
 
     tmp_path.chmod(0o700)
     src, dst = tmp_path / "source", tmp_path / "snapshot"

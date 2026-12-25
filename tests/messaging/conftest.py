@@ -8,10 +8,10 @@ import pytest
 
 from tests.fixtures.companion import binary as binary
 from tests.fixtures.companion import profile as profile
-from wechat_mcp.companion.manager import ConnectionManager
-from wechat_mcp.mcp.connection import Snapshot
-from wechat_mcp.messaging.sandbox import ActionSandbox
-from wechat_mcp.messaging.workspace import initialize_workspace
+from chatvault_mcp.companion.manager import ConnectionManager
+from chatvault_mcp.mcp.connection import Snapshot
+from chatvault_mcp.messaging.sandbox import ActionSandbox
+from chatvault_mcp.messaging.workspace import initialize_workspace
 
 
 @pytest.fixture

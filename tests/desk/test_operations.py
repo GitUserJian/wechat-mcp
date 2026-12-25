@@ -13,12 +13,12 @@ from threading import Barrier
 
 import pytest
 
-import wechat_mcp
+import chatvault_mcp
 from tests.desk.helpers import LOGIN, message, update
 from tests.social.conftest import connect
-from wechat_mcp.companion.profile import ConnectionProblem
-from wechat_mcp.desk.service import Desk
-from wechat_mcp.desk.store import Store
+from chatvault_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.desk.service import Desk
+from chatvault_mcp.desk.store import Store
 
 
 def queued(desk, clock):
@@ -55,13 +55,13 @@ def test_two_workers_can_only_commit_one_effect_per_ordinal(desk, clock, profile
 _CHILD = """
 import os,sys
 from pathlib import Path
-from wechat_mcp.companion.manager import ConnectionManager
-from wechat_mcp.companion.profile import Profile
-from wechat_mcp.desk.store import Store
-from wechat_mcp.desk.operations import Operations
-from wechat_mcp.media_jobs.source import Sources
-from wechat_mcp.mcp.connection import Snapshot
-from wechat_mcp.social.scope import Access
+from chatvault_mcp.companion.manager import ConnectionManager
+from chatvault_mcp.companion.profile import Profile
+from chatvault_mcp.desk.store import Store
+from chatvault_mcp.desk.operations import Operations
+from chatvault_mcp.media_jobs.source import Sources
+from chatvault_mcp.mcp.connection import Snapshot
+from chatvault_mcp.social.scope import Access
 root,binary,op,point=sys.argv[1:]
 p=Profile(Path(root))
 store=Store(Access(Sources(ConnectionManager(p,Path(binary)),Snapshot(p))))
@@ -80,7 +80,7 @@ def test_exit_between_parts_never_advances_unknown(desk, clock, profile, binary,
     proc = subprocess.run(
         [sys.executable, "-c", _CHILD, str(profile.root), str(binary), op, stage],
         capture_output=True,
-        env={**os.environ, "PYTHONPATH": str(Path(wechat_mcp.__file__).resolve().parents[1])},
+        env={**os.environ, "PYTHONPATH": str(Path(chatvault_mcp.__file__).resolve().parents[1])},
         timeout=30,
     )
     assert proc.returncode == 41, proc.stderr[:150]

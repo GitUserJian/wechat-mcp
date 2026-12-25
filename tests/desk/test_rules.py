@@ -8,11 +8,11 @@ from datetime import datetime, timezone
 import pytest
 from pydantic import ValidationError
 
-from wechat_mcp.companion.profile import ConnectionProblem
-from wechat_mcp.desk.events import Message
-from wechat_mcp.desk.rules import Candidate, Match, Part, Recipe
-from wechat_mcp.desk.timing import Delay, Window, due_at
-from wechat_mcp.social.demo import ALICE, TEAM
+from chatvault_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.desk.events import Message
+from chatvault_mcp.desk.rules import Candidate, Match, Part, Recipe
+from chatvault_mcp.desk.timing import Delay, Window, due_at
+from chatvault_mcp.social.demo import ALICE, TEAM
 
 
 def note(text=" Ｈello  工位   ７  ", **fields):

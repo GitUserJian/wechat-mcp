@@ -15,7 +15,7 @@
 
 import struct
 
-from wechat_mcp.db import sns_crypto
+from chatvault_mcp.db import sns_crypto
 
 
 def test_isaac64_reference_vector():

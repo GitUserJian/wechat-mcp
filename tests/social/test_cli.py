@@ -14,8 +14,8 @@ from click.testing import CliRunner
 from tests.social.conftest import LOGIN
 from tests.social.helpers import approve, request
 from tests.social.test_stdio import cli, initialize
-from wechat_mcp.cli import main
-from wechat_mcp.social.demo import ALICE, PEER
+from chatvault_mcp.cli import main
+from chatvault_mcp.social.demo import ALICE, PEER
 
 
 def args(root, binary):
@@ -125,7 +125,7 @@ def test_demo_profile_labels_do_not_collide_with_fixture_names(tmp_path, binary,
 
 
 def test_picker_marks_clipped_names_and_strips_controls():
-    from wechat_mcp.social.picker import line
+    from chatvault_mcp.social.picker import line
 
     assert line("Name\x1b\n") == "Name  "
     assert line("名" * 80) == "名" * 71 + "…"

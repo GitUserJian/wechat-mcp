@@ -13,17 +13,17 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Comprehensive unit tests for wechat_mcp.summary schemas and 4-stage editorial pipeline."""
+"""Comprehensive unit tests for chatvault_mcp.summary schemas and 4-stage editorial pipeline."""
 import pytest
 from pydantic import ValidationError
 
-from wechat_mcp.summary.pipeline import (
+from chatvault_mcp.summary.pipeline import (
     MAX_INPUT_CHARS,
     ReferenceSummaryPipeline,
     SummaryPipeline,
     clean_json_response,
 )
-from wechat_mcp.summary.schema import (
+from chatvault_mcp.summary.schema import (
     CheckStageSchema,
     Citation,
     SummaryPipelineResult,

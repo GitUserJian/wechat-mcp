@@ -11,14 +11,14 @@ import pytest
 
 from tests.media_jobs.conftest import connect
 from tests.media_jobs.test_exports import collect, start
-from wechat_mcp.companion.profile import ConnectionProblem, write_json
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.demo import _make_demo_png
-from wechat_mcp.media_jobs import store
-from wechat_mcp.media_jobs.catalog import Catalog
-from wechat_mcp.media_jobs.demo import _clip
-from wechat_mcp.media_jobs.model import RESERVE, Reference, Request, Rule
-from wechat_mcp.media_jobs.service import Jobs
+from chatvault_mcp.companion.profile import ConnectionProblem, write_json
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.demo import _make_demo_png
+from chatvault_mcp.media_jobs import store
+from chatvault_mcp.media_jobs.catalog import Catalog
+from chatvault_mcp.media_jobs.demo import _clip
+from chatvault_mcp.media_jobs.model import RESERVE, Reference, Request, Rule
+from chatvault_mcp.media_jobs.service import Jobs
 
 
 def intent(target, sid="5302", key="fetch", **kwargs):

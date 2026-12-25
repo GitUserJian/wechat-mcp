@@ -24,7 +24,7 @@ from unittest.mock import patch
 
 import pytest
 
-from wechat_mcp.config import (
+from chatvault_mcp.config import (
     AccountInfo,
     Config,
     WeChatConfig,
@@ -275,7 +275,7 @@ def test_discover_accounts_sorted_by_activity(tmp_path: Path, monkeypatch):
     u2_msg.mkdir(parents=True)
     os.utime(u2_msg, (5000.0, 5000.0))
 
-    monkeypatch.setattr("wechat_mcp.config.get_search_roots", lambda: [search_root])
+    monkeypatch.setattr("chatvault_mcp.config.get_search_roots", lambda: [search_root])
 
     accounts = discover_accounts()
     assert len(accounts) == 2
@@ -308,7 +308,7 @@ def test_discover_accounts_ignores_system_dirs(tmp_path: Path, monkeypatch):
     valid = search_root / "wxid_legit" / "db_storage"
     valid.mkdir(parents=True)
 
-    monkeypatch.setattr("wechat_mcp.config.get_search_roots", lambda: [search_root])
+    monkeypatch.setattr("chatvault_mcp.config.get_search_roots", lambda: [search_root])
 
     accounts = discover_accounts()
     assert len(accounts) == 1
@@ -328,7 +328,7 @@ def test_load_config_specific_wxid_matching(tmp_path: Path, monkeypatch):
     u2.mkdir(parents=True)
     os.utime(u2, (1000.0, 1000.0))
 
-    monkeypatch.setattr("wechat_mcp.config.get_search_roots", lambda: [search_root])
+    monkeypatch.setattr("chatvault_mcp.config.get_search_roots", lambda: [search_root])
 
     cfg = load_config(wxid="wxid_secondary")
     assert cfg.wxid == "wxid_secondary"
@@ -341,7 +341,7 @@ def test_load_config_nonexistent_wxid_raises_error(tmp_path: Path, monkeypatch):
     search_root.mkdir()
     (search_root / "wxid_only" / "db_storage").mkdir(parents=True)
 
-    monkeypatch.setattr("wechat_mcp.config.get_search_roots", lambda: [search_root])
+    monkeypatch.setattr("chatvault_mcp.config.get_search_roots", lambda: [search_root])
 
     with pytest.raises(WeChatConfigError, match="Specified WeChat account wxid 'wxid_missing' not found"):
         load_config(wxid="wxid_missing")
@@ -352,7 +352,7 @@ def test_load_config_no_accounts_raises_error(tmp_path: Path, monkeypatch):
     empty_root = tmp_path / "empty_roots"
     empty_root.mkdir()
 
-    monkeypatch.setattr("wechat_mcp.config.get_search_roots", lambda: [empty_root])
+    monkeypatch.setattr("chatvault_mcp.config.get_search_roots", lambda: [empty_root])
     monkeypatch.delenv("WECHAT_DB_DIR", raising=False)
 
     with pytest.raises(WeChatConfigError, match="No WeChat accounts found"):

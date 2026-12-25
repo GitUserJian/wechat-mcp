@@ -27,7 +27,7 @@ import urllib.parse
 from click.testing import CliRunner
 import pytest
 
-from wechat_mcp.bridge_client import (
+from chatvault_mcp.bridge_client import (
     BridgeClientError,
     derive_bridge_base_url,
     fetch_bridge_status,
@@ -37,10 +37,10 @@ from wechat_mcp.bridge_client import (
     resolve_ilink_sender,
     validate_outbound_url,
 )
-from wechat_mcp.cli import main
-from wechat_mcp.doctor import _check_outbound_send, run_doctor
-from wechat_mcp.reply.ledger import OutboundLedger
-from wechat_mcp.reply.models import DeliveryState, OutboundRequest
+from chatvault_mcp.cli import main
+from chatvault_mcp.doctor import _check_outbound_send, run_doctor
+from chatvault_mcp.reply.ledger import OutboundLedger
+from chatvault_mcp.reply.models import DeliveryState, OutboundRequest
 
 
 class _MockBridgeServer:

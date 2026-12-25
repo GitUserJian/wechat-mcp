@@ -15,11 +15,11 @@ from contextlib import closing
 import pytest
 from pydantic import ValidationError
 
-from wechat_mcp.companion.profile import ConnectionProblem, read_json, write_json
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.messaging.assets import MAX_BYTES
-from wechat_mcp.messaging.model import Intent, Target
-from wechat_mcp.messaging.sandbox import RECALL_WINDOW
+from chatvault_mcp.companion.profile import ConnectionProblem, read_json, write_json
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.messaging.assets import MAX_BYTES
+from chatvault_mcp.messaging.model import Intent, Target
+from chatvault_mcp.messaging.sandbox import RECALL_WINDOW
 
 ALICE = "wxid_alice"
 BOB = "wxid_bob"

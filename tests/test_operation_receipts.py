@@ -22,12 +22,12 @@ import urllib.request
 from click.testing import CliRunner
 import pytest
 
-from wechat_mcp.cli import main
-from wechat_mcp.config import Config
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.mcp.server import create_mcp_server
-from wechat_mcp.reply import (
+from chatvault_mcp.cli import main
+from chatvault_mcp.config import Config
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.mcp.server import create_mcp_server
+from chatvault_mcp.reply import (
     CommandTransport,
     DeliveryState,
     HttpSendTransport,
@@ -39,10 +39,10 @@ from wechat_mcp.reply import (
     SendResult,
     message_from_row,
 )
-from wechat_mcp.reply.dispatch import dispatch
-from wechat_mcp.reply.receipts import classify_http
-from wechat_mcp.send import IdempotencyConflictError, approve_and_send, send_text
-from wechat_mcp.send_policy import SendSafetyPolicy
+from chatvault_mcp.reply.dispatch import dispatch
+from chatvault_mcp.reply.receipts import classify_http
+from chatvault_mcp.send import IdempotencyConflictError, approve_and_send, send_text
+from chatvault_mcp.send_policy import SendSafetyPolicy
 
 URL = "http://127.0.0.1:1/send"
 ACTOR = "wxid_test_owner"
@@ -233,7 +233,7 @@ def test_crash_after_durable_claim_recovers_without_replay(tmp_path):
     path = tmp_path / "q"
     child = """
 import os, sys
-from wechat_mcp.reply import OutboundLedger, OutboundRequest
+from chatvault_mcp.reply import OutboundLedger, OutboundRequest
 ledger = OutboundLedger(sys.argv[1])
 status, row = ledger.claim_for_send(OutboundRequest("k","filehelper","fixture"), lease_seconds=60)
 assert status == "claimed" and row["attempt_id"]
@@ -488,7 +488,7 @@ def test_approval_uses_same_claim_and_never_reopens_unknown(tmp_path, adapter):
 
 def test_cli_uncertainty_is_machine_readable(tmp_path, adapter, monkeypatch):
     cfg = profile(tmp_path)
-    monkeypatch.setattr("wechat_mcp.cli._load_cli_config_strict", lambda *_a, **_kw: (cfg, None))
+    monkeypatch.setattr("chatvault_mcp.cli._load_cli_config_strict", lambda *_a, **_kw: (cfg, None))
     adapter.side_effect = [Response({"status": "ok", "state": "unknown"})]
     runner = CliRunner()
     for duplicate in (False, True):
@@ -614,8 +614,8 @@ def test_legacy_migration_recovers_expired_only_without_fabricating_history(tmp_
     ],
 )
 def test_linked_bridge_decision_cannot_be_repeated(tmp_path, adapter, monkeypatch, state, expected):
-    from wechat_mcp.bridge_client import BridgeClientError
-    from wechat_mcp.send import SendAdapterConfig, resolve_approval
+    from chatvault_mcp.bridge_client import BridgeClientError
+    from chatvault_mcp.send import SendAdapterConfig, resolve_approval
 
     ledger = OutboundLedger(tmp_path / "q")
     adapter.side_effect = [Response({"status": "approval_required", "approval_id": "a1"}, 202)]
@@ -625,7 +625,7 @@ def test_linked_bridge_decision_cannot_be_repeated(tmp_path, adapter, monkeypatc
         remote.side_effect = BridgeClientError("timeout")
     else:
         remote.return_value = {"status": "ok", "state": state, "approval": {"id": "a1", "target": PEER}}
-    monkeypatch.setattr("wechat_mcp.bridge_client.resolve_bridge_approval", remote)
+    monkeypatch.setattr("chatvault_mcp.bridge_client.resolve_bridge_approval", remote)
     config = SendAdapterConfig(api_url=URL)
     with pytest.raises(ValueError, match="another account"):
         resolve_approval(config, "a1", approve=True, ledger=ledger, account_id="wxid_test_other")
@@ -643,13 +643,13 @@ def test_linked_bridge_decision_cannot_be_repeated(tmp_path, adapter, monkeypatc
 
 
 def test_bridge_mismatched_echo_never_counts_as_success(tmp_path, adapter, monkeypatch):
-    from wechat_mcp.send import SendAdapterConfig, resolve_approval
+    from chatvault_mcp.send import SendAdapterConfig, resolve_approval
 
     ledger = OutboundLedger(tmp_path / "q")
     adapter.side_effect = [Response({"status": "approval_required", "approval_id": "a1"}, 202)]
     submit(ledger)
     remote = Mock(return_value={"status": "ok", "state": "sent", "server_id": 77, "approval": {"id": "other"}})
-    monkeypatch.setattr("wechat_mcp.bridge_client.resolve_bridge_approval", remote)
+    monkeypatch.setattr("chatvault_mcp.bridge_client.resolve_bridge_approval", remote)
     result = resolve_approval(SendAdapterConfig(api_url=URL), "a1", approve=True, ledger=ledger)
     assert result["status"] == "partial"
     assert ledger.get("op")["state"] == "unknown"
@@ -702,13 +702,13 @@ def test_account_mismatch_cannot_review_or_approve_a_queued_request(tmp_path, ad
 
 
 def test_approval_changes_of_endpoint_or_account_are_blocked_before_dispatch(tmp_path, adapter, monkeypatch):
-    from wechat_mcp.send import SendAdapterConfig, resolve_approval
+    from chatvault_mcp.send import SendAdapterConfig, resolve_approval
 
     ledger = OutboundLedger(tmp_path / "q")
     adapter.side_effect = [Response({"status": "approval_required", "approval_id": "hold"}, 202)]
     submit(ledger)
     remote = Mock()
-    monkeypatch.setattr("wechat_mcp.bridge_client.resolve_bridge_approval", remote)
+    monkeypatch.setattr("chatvault_mcp.bridge_client.resolve_bridge_approval", remote)
     with pytest.raises(ValueError, match="another endpoint"):
         resolve_approval(SendAdapterConfig(api_url=URL + "/other"), "hold", approve=True, ledger=ledger)
     with pytest.raises(ValueError, match="another account"):
@@ -719,7 +719,7 @@ def test_approval_changes_of_endpoint_or_account_are_blocked_before_dispatch(tmp
 
 
 def test_late_bridge_receipt_keeps_evidence_but_does_not_clear_quarantine(tmp_path, adapter, monkeypatch):
-    from wechat_mcp.send import SendAdapterConfig, resolve_approval
+    from chatvault_mcp.send import SendAdapterConfig, resolve_approval
 
     ledger = OutboundLedger(tmp_path / "q")
     adapter.side_effect = [Response({"status": "approval_required", "approval_id": "hold"}, 202)]
@@ -731,7 +731,7 @@ def test_late_bridge_receipt_keeps_evidence_but_does_not_clear_quarantine(tmp_pa
         ledger.recover_expired()
         return {"status": "ok", "state": "sent", "server_id": "733", "approval": {"body": "receipt body"}}
 
-    monkeypatch.setattr("wechat_mcp.bridge_client.resolve_bridge_approval", delayed)
+    monkeypatch.setattr("chatvault_mcp.bridge_client.resolve_bridge_approval", delayed)
     res = resolve_approval(SendAdapterConfig(api_url=URL), "hold", approve=True, ledger=ledger)
     assert res["status"] == "unknown"
     assert "receipt body" not in json.dumps(res)
@@ -839,7 +839,7 @@ def test_migration_requires_explicit_binding_then_new_approval(tmp_path, adapter
     ledger = OutboundLedger(path)
     ledger.enqueue(OutboundRequest("legacy", PEER, "sensitive body", metadata={"approved": True}))
     runner = CliRunner()
-    monkeypatch.setattr("wechat_mcp.cli._load_cli_config_strict", lambda *_a, **_kw: (cfg, None))
+    monkeypatch.setattr("chatvault_mcp.cli._load_cli_config_strict", lambda *_a, **_kw: (cfg, None))
     shown = runner.invoke(main, ["send-queue", "list", "--unbound", "--json"])
     assert json.loads(shown.output)["unbound"][0]["idempotency_key"] == "legacy"
     assert "sensitive body" not in shown.output
@@ -887,7 +887,7 @@ def test_expiry_counts_once_and_respects_recorded_breaker_threshold(tmp_path):
 
 
 def test_doctor_inspects_held_operations_without_claiming(tmp_path, adapter):
-    from wechat_mcp.doctor import _read_existing_outbound_state
+    from chatvault_mcp.doctor import _read_existing_outbound_state
 
     ledger = OutboundLedger(tmp_path / "q")
     ledger.enqueue(OutboundRequest("todo", PEER, "fixture"))
@@ -959,7 +959,7 @@ def test_mismatched_adapter_echo_is_quarantined(tmp_path, adapter, unexpected):
 
 
 def test_explicit_rejection_is_terminal(tmp_path, adapter):
-    from wechat_mcp.send import SendApprovalRequiredError
+    from chatvault_mcp.send import SendApprovalRequiredError
 
     ledger = OutboundLedger(tmp_path / "q")
     adapter.side_effect = [Response({"status": "ok", "state": "rejected"})]
@@ -1019,12 +1019,12 @@ def test_response_combinations_never_invent_success_or_retry_ambiguous_effects()
 @pytest.mark.parametrize(("decision", "state"), [("a", "submitted"), ("r", "rejected")])
 def test_manual_bridge_review_without_local_ledger(tmp_path, monkeypatch, decision, state):
     cfg = profile(tmp_path)
-    monkeypatch.setattr("wechat_mcp.cli._load_cli_config_strict", lambda *_a, **_kw: (cfg, None))
+    monkeypatch.setattr("chatvault_mcp.cli._load_cli_config_strict", lambda *_a, **_kw: (cfg, None))
     pending = [{"id": "remote", "target": PEER, "body": "private fixture body"}]
-    monkeypatch.setattr("wechat_mcp.bridge_client.list_bridge_approvals", Mock(return_value=pending))
-    monkeypatch.setattr("wechat_mcp.bridge_client.list_ilink_senders", Mock(return_value=[]))
+    monkeypatch.setattr("chatvault_mcp.bridge_client.list_bridge_approvals", Mock(return_value=pending))
+    monkeypatch.setattr("chatvault_mcp.bridge_client.list_ilink_senders", Mock(return_value=[]))
     resolve = Mock(return_value={"status": "ok", "state": state})
-    monkeypatch.setattr("wechat_mcp.bridge_client.resolve_bridge_approval", resolve)
+    monkeypatch.setattr("chatvault_mcp.bridge_client.resolve_bridge_approval", resolve)
     runner = CliRunner()
     run = runner.invoke(main, ["send-queue", "review", "--api-url", URL, "--no-body"], input=decision + "\n\n")
     assert run.exit_code == 0, run.output
@@ -1047,14 +1047,14 @@ def test_manual_bridge_review_without_local_ledger(tmp_path, monkeypatch, decisi
 def test_bridge_decision_checks_http_envelope_before_saving(
     tmp_path, adapter, monkeypatch, payload, code, approve, expected
 ):
-    from wechat_mcp.send import SendAdapterConfig, resolve_approval
+    from chatvault_mcp.send import SendAdapterConfig, resolve_approval
 
     ledger = OutboundLedger(tmp_path / "q")
     adapter.side_effect = [Response({"status": "approval_required", "approval_id": "a1"}, 202)]
     submit(ledger)
     client = Mock()
     client.open.return_value = Response(payload, code)
-    monkeypatch.setattr("wechat_mcp.bridge_client._build_safe_opener", lambda: client)
+    monkeypatch.setattr("chatvault_mcp.bridge_client._build_safe_opener", lambda: client)
     config = SendAdapterConfig(api_url=URL)
     result = resolve_approval(config, "a1", approve=approve, ledger=ledger)
     assert result["ledger_reconciled"]["state"] == expected

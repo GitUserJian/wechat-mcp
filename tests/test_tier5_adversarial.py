@@ -51,15 +51,15 @@ from pydantic import ValidationError
 import pytest
 
 from tests.conftest import TEST_API_TOKEN, authenticated_api_client
-from wechat_mcp.api.server import create_api_app
-from wechat_mcp.cli import main
-from wechat_mcp.config import (
+from chatvault_mcp.api.server import create_api_app
+from chatvault_mcp.cli import main
+from chatvault_mcp.config import (
     Config,
     WeChatConfigError,
     discover_accounts,
     load_config,
 )
-from wechat_mcp.crypto.decrypt import (
+from chatvault_mcp.crypto.decrypt import (
     PAGE_SZ,
     RESERVE_SZ,
     SALT_SZ,
@@ -70,12 +70,12 @@ from wechat_mcp.crypto.decrypt import (
     verify_page1_hmac,
     verify_page_hmac,
 )
-from wechat_mcp.crypto.lldb_keys import (
+from chatvault_mcp.crypto.lldb_keys import (
     collect_target_databases,
     get_key_registers,
     verify_keys_file,
 )
-from wechat_mcp.crypto.sync import (
+from chatvault_mcp.crypto.sync import (
     DatabaseCatalog,
     DatabaseCategory,
     DatabaseEntry,
@@ -86,23 +86,23 @@ from wechat_mcp.crypto.sync import (
     is_stale,
     sync_database_file,
 )
-from wechat_mcp.db.decompress import (
+from chatvault_mcp.db.decompress import (
     MAX_CONTENT_BYTES,
     WCDB_CT_PLAIN,
     WCDB_CT_ZSTD,
     decompress_content,
 )
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.sender import SenderResolver
-from wechat_mcp.db.shards import ShardManager, md5_table
-from wechat_mcp.mcp.errors import ERROR_SCHEMA, safe_error
-from wechat_mcp.mcp.push import EventPush
-from wechat_mcp.mcp.server import create_mcp_server
-from wechat_mcp.summary.pipeline import SummaryPipeline, clean_json_response
-from wechat_mcp.summary.schema import Citation, UnderstandStageSchema
-from wechat_mcp.watcher.journal import EventJournal
-from wechat_mcp.watcher.kqueue import VnodeFlags, VnodeWatch
-from wechat_mcp.watcher.recall import RecallArchive
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.sender import SenderResolver
+from chatvault_mcp.db.shards import ShardManager, md5_table
+from chatvault_mcp.mcp.errors import ERROR_SCHEMA, safe_error
+from chatvault_mcp.mcp.push import EventPush
+from chatvault_mcp.mcp.server import create_mcp_server
+from chatvault_mcp.summary.pipeline import SummaryPipeline, clean_json_response
+from chatvault_mcp.summary.schema import Citation, UnderstandStageSchema
+from chatvault_mcp.watcher.journal import EventJournal
+from chatvault_mcp.watcher.kqueue import VnodeFlags, VnodeWatch
+from chatvault_mcp.watcher.recall import RecallArchive
 from tests.fixtures.crypto_generator import (
     create_sqlite_db_with_reserve,
     generate_synthetic_encrypted_db,
@@ -279,7 +279,7 @@ def test_crypto_unwritable_destination_graceful_failure(tmp_path: Path) -> None:
 
 def test_crypto_wal_checkpoint_corrupted_and_truncated_frames(tmp_path: Path) -> None:
     """Adversarial stress testing of pure-Python WAL frame replayer."""
-    from wechat_mcp.crypto.sync import _wal_checksum_bytes
+    from chatvault_mcp.crypto.sync import _wal_checksum_bytes
 
     db_file = tmp_path / "wal_test.db"
     wal_file = tmp_path / "wal_test.db-wal"
@@ -708,7 +708,7 @@ def test_config_invalid_env_types_and_discovery_fallback(tmp_path: Path, monkeyp
     monkeypatch.delenv("WECHAT_CONFIG_FILE", raising=False)
 
     # Empty roots -> discover_accounts() returns empty list
-    monkeypatch.setattr("wechat_mcp.config.get_search_roots", lambda: [tmp_path / "empty_root"])
+    monkeypatch.setattr("chatvault_mcp.config.get_search_roots", lambda: [tmp_path / "empty_root"])
 
     with pytest.raises(WeChatConfigError) as exc_info:
         load_config()
@@ -717,7 +717,7 @@ def test_config_invalid_env_types_and_discovery_fallback(tmp_path: Path, monkeyp
     # Create one account, but request a different nonexistent wxid
     valid_acc = tmp_path / "search_root" / "wxid_real" / "db_storage"
     valid_acc.mkdir(parents=True)
-    monkeypatch.setattr("wechat_mcp.config.get_search_roots", lambda: [tmp_path / "search_root"])
+    monkeypatch.setattr("chatvault_mcp.config.get_search_roots", lambda: [tmp_path / "search_root"])
 
     with pytest.raises(WeChatConfigError) as exc_wxid:
         load_config(wxid="wxid_unknown_ghost")
@@ -746,7 +746,7 @@ def test_cli_adversarial_invocations(tmp_path: Path, monkeypatch: pytest.MonkeyP
     # 4. Sync command with invalid config pointing to nonexistent wxid
     search_root = tmp_path / "accounts"
     (search_root / "wxid_synthetic" / "db_storage").mkdir(parents=True)
-    monkeypatch.setattr("wechat_mcp.config.get_search_roots", lambda: [search_root])
+    monkeypatch.setattr("chatvault_mcp.config.get_search_roots", lambda: [search_root])
     monkeypatch.delenv("WECHAT_DB_DIR", raising=False)
     monkeypatch.delenv("WECHAT_WXID", raising=False)
     bad_wxid_cfg = tmp_path / "bad_wxid_config.json"

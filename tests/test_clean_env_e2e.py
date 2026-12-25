@@ -26,10 +26,10 @@ import sys
 import threading
 import time
 
-from wechat_mcp.db import media_crypto
+from chatvault_mcp.db import media_crypto
 
 
-def _resolve_wechat_mcp_bin() -> str:
+def _resolve_chatvault_mcp_bin() -> str:
     names = (
         ("wechat-mcp.exe", "wechat-mcp", "popcornnn-wechat-mcp.exe", "popcornnn-wechat-mcp")
         if sys.platform == "win32"
@@ -62,7 +62,7 @@ def _read_json_line(out_q: "queue.Queue[str]", timeout: float = 10.0) -> dict:
 
 def test_blank_home_cli_and_live_mcp_demo_stdio_roundtrip(tmp_path: Path):
     """Simulate a fresh user environment (`env -i HOME=<tmp>`) from doctor through stdio MCP."""
-    exe = _resolve_wechat_mcp_bin()
+    exe = _resolve_chatvault_mcp_bin()
     home = tmp_path / "blank_home"
     home.mkdir(mode=0o700)
     if sys.platform == "win32":

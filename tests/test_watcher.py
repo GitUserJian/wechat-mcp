@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Comprehensive unit tests for wechat_mcp.watcher kqueue monitor and EventJournal."""
+"""Comprehensive unit tests for chatvault_mcp.watcher kqueue monitor and EventJournal."""
 import contextlib
 import os
 from pathlib import Path
@@ -23,8 +23,8 @@ import time
 from typing import List
 import pytest
 
-from wechat_mcp.watcher.journal import EventJournal, ReferenceEventJournal
-from wechat_mcp.watcher.kqueue import (
+from chatvault_mcp.watcher.journal import EventJournal, ReferenceEventJournal
+from chatvault_mcp.watcher.kqueue import (
     KqueueWatcher,
     ReferenceKqueueWatcher,
     VnodeFlags,

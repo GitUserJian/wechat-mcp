@@ -18,8 +18,8 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from tests.companion.test_transports import isolated_env
-from wechat_mcp.cli import main
-from wechat_mcp.crypto.sync import _write_syncstate
+from chatvault_mcp.cli import main
+from chatvault_mcp.crypto.sync import _write_syncstate
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="POSIX snapshot permissions and shared locks")
 TOOL = "wechat_session_counts"
@@ -75,7 +75,7 @@ async def serve(cfg, stderr):
     params = StdioServerParameters(
         command=sys.executable,
         env=isolated_env(cfg.parent),
-        args=["-m", "wechat_mcp.cli", "companion", "session-counts", "--config", str(cfg), "--stdio"],
+        args=["-m", "chatvault_mcp.cli", "companion", "session-counts", "--config", str(cfg), "--stdio"],
     )
     async with stdio_client(params, errlog=stderr) as streams, ClientSession(*streams) as session:
         cap = (await session.initialize()).capabilities
@@ -111,7 +111,7 @@ async def test_two_readers_never_switch_sources_or_accept_paths(tmp_path):
 
 
 def test_no_fallback_to_default_or_crossed_receipt(tmp_path, monkeypatch):
-    from wechat_mcp.companion.session_counts import SessionCounts
+    from chatvault_mcp.companion.session_counts import SessionCounts
 
     left, src, dest = fixture(tmp_path / "first")
     right, *_ = fixture(tmp_path / "second", (29,))
@@ -143,7 +143,7 @@ def test_no_fallback_to_default_or_crossed_receipt(tmp_path, monkeypatch):
 @pytest.mark.parametrize("kind", ["missing_lock", "locked", "journal", "wal", "receipt", "symlink", "hardlink"])
 def test_busy_or_untrusted_output_never_returns_counts(tmp_path, kind):
     import fcntl
-    from wechat_mcp.companion.session_counts import SessionCounts
+    from chatvault_mcp.companion.session_counts import SessionCounts
 
     cfg, _, dest = fixture(tmp_path / "first", ())
     reader = SessionCounts(cfg)
@@ -175,7 +175,7 @@ def test_busy_or_untrusted_output_never_returns_counts(tmp_path, kind):
 
 
 def test_changing_source_or_unpaired_output_discards_results(tmp_path, monkeypatch):
-    from wechat_mcp.companion import session_counts as counts
+    from chatvault_mcp.companion import session_counts as counts
 
     cfg, src, dest = fixture(tmp_path / "work")
     reader = counts.SessionCounts(cfg)
@@ -209,7 +209,7 @@ def test_changing_source_or_unpaired_output_discards_results(tmp_path, monkeypat
 
 @pytest.mark.parametrize("invalid", [-1, None, "unknown", 1.3, 2**53])
 def test_invalid_counts_cannot_silently_become_zero(tmp_path, invalid):
-    from wechat_mcp.companion.session_counts import SessionCounts
+    from chatvault_mcp.companion.session_counts import SessionCounts
 
     cfg, _, _ = fixture(tmp_path / "empty", [invalid])
     result = SessionCounts(cfg).read()
@@ -217,7 +217,7 @@ def test_invalid_counts_cannot_silently_become_zero(tmp_path, invalid):
 
 
 def test_view_and_derived_columns_cannot_read_summary(tmp_path):
-    from wechat_mcp.companion.session_counts import SessionCounts
+    from chatvault_mcp.companion.session_counts import SessionCounts
 
     cfg, src, dest = fixture(tmp_path / "front")
     reader = SessionCounts(cfg)
@@ -243,7 +243,7 @@ def prepare(tmp_path, src):
 
 @pytest.mark.asyncio
 async def test_independent_reader_waits_for_own_publication(tmp_path):
-    from wechat_mcp.maintenance.isolation import compare_storage
+    from chatvault_mcp.maintenance.isolation import compare_storage
 
     a, _, _ = fixture(tmp_path / "first")
     _, src, _ = fixture(tmp_path / "second", ())
@@ -285,8 +285,8 @@ async def test_independent_reader_waits_for_own_publication(tmp_path):
 
 
 def test_persistent_binding_refuses_reuse_or_substitution(tmp_path):
-    from wechat_mcp.companion.session_counts import SessionCounts
-    from wechat_mcp.maintenance.common import MaintenanceError
+    from chatvault_mcp.companion.session_counts import SessionCounts
+    from chatvault_mcp.maintenance.common import MaintenanceError
 
     _, src, _ = fixture(tmp_path / "own")
     _, other, _ = fixture(tmp_path / "foreign")
@@ -309,7 +309,7 @@ def test_persistent_binding_refuses_reuse_or_substitution(tmp_path):
 
 
 def test_waiting_reader_uses_live_file_metadata_only_and_respects_revocation(tmp_path, monkeypatch):
-    from wechat_mcp.companion.session_counts import SessionCounts
+    from chatvault_mcp.companion.session_counts import SessionCounts
 
     _, src, _ = fixture(tmp_path / "account")
     cfg = prepare(tmp_path, src)
@@ -333,7 +333,7 @@ def test_waiting_reader_uses_live_file_metadata_only_and_respects_revocation(tmp
 
 
 def test_init_requires_unambiguous_input_and_rolls_back_empty_dirs(tmp_path, monkeypatch):
-    from wechat_mcp.companion import session_counts
+    from chatvault_mcp.companion import session_counts
 
     _, src, _ = fixture(tmp_path / "source")
     target = tmp_path / "profile"

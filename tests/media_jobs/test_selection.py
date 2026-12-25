@@ -10,9 +10,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from wechat_mcp.db.media import MediaManager
-from wechat_mcp.db.media_crypto import MediaDecodeError
-from wechat_mcp.demo import _make_demo_png
+from chatvault_mcp.db.media import MediaManager
+from chatvault_mcp.db.media_crypto import MediaDecodeError
+from chatvault_mcp.demo import _make_demo_png
 
 
 def test_image_variants_never_promote_an_available_fallback(tmp_path):

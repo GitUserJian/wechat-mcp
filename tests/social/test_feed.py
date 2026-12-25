@@ -14,10 +14,10 @@ from pathlib import Path
 import pytest
 
 from tests.social.conftest import LOGIN
-from wechat_mcp.companion.profile import ConnectionProblem
-from wechat_mcp.social.archive import Archives, Selection
-from wechat_mcp.social.demo import ALICE, BOB
-from wechat_mcp.social.feed import Feed
+from chatvault_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.social.archive import Archives, Selection
+from chatvault_mcp.social.demo import ALICE, BOB
+from chatvault_mcp.social.feed import Feed
 
 
 def test_local_snapshot_author_age_missing_categories_and_registered_note(registered):

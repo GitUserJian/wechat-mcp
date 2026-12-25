@@ -29,13 +29,13 @@ from pathlib import Path
 from click.testing import CliRunner
 import pytest
 
-from wechat_mcp import send as send_mod
-from wechat_mcp.cli import main
-from wechat_mcp.config import Config, load_config
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.doctor import run_doctor
-from wechat_mcp.mcp.server import TOOL_REQUIRED, create_mcp_server
-from wechat_mcp.reply import (
+from chatvault_mcp import send as send_mod
+from chatvault_mcp.cli import main
+from chatvault_mcp.config import Config, load_config
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.doctor import run_doctor
+from chatvault_mcp.mcp.server import TOOL_REQUIRED, create_mcp_server
+from chatvault_mcp.reply import (
     DeliveryState,
     IncomingMessage,
     OutboundLedger,
@@ -45,7 +45,7 @@ from wechat_mcp.reply import (
     RuleSet,
     SendResult,
 )
-from wechat_mcp.send_policy import (
+from chatvault_mcp.send_policy import (
     SendSafetyPolicy,
     compute_reply_jitter,
     is_group_target,
@@ -805,7 +805,7 @@ def test_cli_send_queue_and_doctor_warnings(
     assert res_xml.exit_code != 0
 
     # Doctor warnings: (1) unrestricted allowlist with send_api_url, (2) paused circuit breaker
-    monkeypatch.setattr("wechat_mcp.doctor.discover_accounts", lambda: [])
+    monkeypatch.setattr("chatvault_mcp.doctor.discover_accounts", lambda: [])
 
     # Cold doctor check with require_allowlist=0 and empty allowed_targets emits warn & creates no ledger
     cold_doc_ledger = tmp_path / "doc_cold" / "outbound.sqlite"
@@ -907,10 +907,10 @@ def test_p1_1_config_fallback_preserves_guardrails_and_fails_closed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """P1-1: missing WeChat accounts preserves config.json guardrails; bad/missing config fails closed."""
-    from wechat_mcp.config import WeChatConfigError
+    from chatvault_mcp.config import WeChatConfigError
 
-    monkeypatch.setattr("wechat_mcp.config.discover_accounts", lambda: [])
-    monkeypatch.setattr("wechat_mcp.doctor.discover_accounts", lambda: [])
+    monkeypatch.setattr("chatvault_mcp.config.discover_accounts", lambda: [])
+    monkeypatch.setattr("chatvault_mcp.doctor.discover_accounts", lambda: [])
     monkeypatch.delenv("WECHAT_SEND_API", raising=False)
     monkeypatch.delenv("WECHAT_SEND_BLOCKED_TARGETS", raising=False)
     monkeypatch.delenv("WECHAT_SEND_APPROVAL_MODE", raising=False)
@@ -980,7 +980,7 @@ def test_p1_1_config_fallback_preserves_guardrails_and_fails_closed(
             captured["kwargs"] = kwargs
             return _DummyServer()
 
-        mp.setattr("wechat_mcp.mcp.create_mcp_server", _fake_create)
+        mp.setattr("chatvault_mcp.mcp.create_mcp_server", _fake_create)
         res_mcp = runner.invoke(main, ["mcp", "--config", str(cfg_path)])
         assert res_mcp.exit_code == 0
         assert captured["cfg"] is not None
@@ -1124,7 +1124,7 @@ def test_p1_4_invalid_env_and_corrupt_ledger_handling(
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("SUDO_USER", raising=False)
-    monkeypatch.setattr("wechat_mcp.doctor.discover_accounts", lambda: [])
+    monkeypatch.setattr("chatvault_mcp.doctor.discover_accounts", lambda: [])
 
     # 1. Invalid WECHAT_SEND_* env var
     monkeypatch.setenv("WECHAT_SEND_MAX_PER_MINUTE", "not_an_int")
@@ -1318,7 +1318,7 @@ def test_doctor_json_send_field_vs_env_timeout_failures(
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("SUDO_USER", raising=False)
-    monkeypatch.setattr("wechat_mcp.doctor.discover_accounts", lambda: [])
+    monkeypatch.setattr("chatvault_mcp.doctor.discover_accounts", lambda: [])
 
     db_dir = tmp_path / "wxid_doc" / "db_storage"
     db_dir.mkdir(parents=True)
@@ -1356,12 +1356,12 @@ def test_send_queue_status_json_without_ledger_includes_staged(tmp_path: Path, m
     """CLI `send-queue status --json` includes staged=0 even before any ledger file exists."""
     from click.testing import CliRunner
 
-    from wechat_mcp.cli import main
+    from chatvault_mcp.cli import main
 
     missing_ledger = tmp_path / "does_not_exist.sqlite"
     monkeypatch.setenv("WECHAT_SEND_LEDGER", str(missing_ledger))
     monkeypatch.setattr(
-        "wechat_mcp.cli._load_cli_config_strict",
+        "chatvault_mcp.cli._load_cli_config_strict",
         lambda *_a, **_kw: (None, None),
     )
     res = CliRunner().invoke(main, ["send-queue", "status", "--json"])

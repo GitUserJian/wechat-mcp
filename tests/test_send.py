@@ -24,10 +24,10 @@ import urllib.request
 
 import pytest
 
-from wechat_mcp import send as send_mod
-from wechat_mcp.reply.ledger import OutboundLedger
-from wechat_mcp.reply.models import DeliveryState, OutboundRequest
-from wechat_mcp.reply.transport import HttpSendTransport
+from chatvault_mcp import send as send_mod
+from chatvault_mcp.reply.ledger import OutboundLedger
+from chatvault_mcp.reply.models import DeliveryState, OutboundRequest
+from chatvault_mcp.reply.transport import HttpSendTransport
 
 
 class _FakeResponse:
@@ -311,7 +311,7 @@ def test_http_send_transport_bridge_schema_and_fail_closed_staging(monkeypatch):
 
 def test_stage_draft_ledger_dedupe_conflict_and_quota_exemption(tmp_path, monkeypatch):
     """Staging drafts persists STAGED state, dedupes drafts, blocks non-draft key reuse, and preserves quotas."""
-    from wechat_mcp.send_policy import SendSafetyPolicy
+    from chatvault_mcp.send_policy import SendSafetyPolicy
 
     ledger_path = tmp_path / "stage_ledger.sqlite"
     monkeypatch.setenv("WECHAT_SEND_LEDGER", str(ledger_path))
@@ -431,9 +431,9 @@ def test_mcp_and_cli_stage_draft_workflow(tmp_path, monkeypatch):
     """Verify wechat_core_send_text(draft_only=True), wechat_core_health queue staged count, and CLI send --stage."""
     from click.testing import CliRunner
 
-    from wechat_mcp.cli import main
-    from wechat_mcp.config import Config
-    from wechat_mcp.mcp.server import create_mcp_server
+    from chatvault_mcp.cli import main
+    from chatvault_mcp.config import Config
+    from chatvault_mcp.mcp.server import create_mcp_server
 
     ledger_path = tmp_path / "mcp_stage.sqlite"
     cfg = Config(
@@ -482,7 +482,7 @@ def test_mcp_and_cli_stage_draft_workflow(tmp_path, monkeypatch):
     assert health["queue"]["staged"] == 1
 
     # CLI send --stage
-    monkeypatch.setattr("wechat_mcp.cli._load_cli_config_strict", lambda *_a, **_kw: (cfg, None))
+    monkeypatch.setattr("chatvault_mcp.cli._load_cli_config_strict", lambda *_a, **_kw: (cfg, None))
     cli_res = CliRunner().invoke(
         main,
         [
@@ -521,7 +521,7 @@ def test_mcp_and_cli_stage_draft_workflow(tmp_path, monkeypatch):
 
 def test_bridge_202_approval_required_and_is_group_forwarding(tmp_path, monkeypatch):
     """Bridge HTTP 202 approval_required persists awaiting_approval without retry/double-send."""
-    from wechat_mcp.send_policy import SendSafetyPolicy
+    from chatvault_mcp.send_policy import SendSafetyPolicy
 
     ledger_path = tmp_path / "bridge_202.sqlite"
     monkeypatch.setenv("WECHAT_SEND_LEDGER", str(ledger_path))

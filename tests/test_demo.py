@@ -22,16 +22,16 @@ from pathlib import Path
 from click.testing import CliRunner
 import pytest
 
-from wechat_mcp.cli import main
-from wechat_mcp.db import media_crypto
-from wechat_mcp.db.dossier import DossierBuilder
-from wechat_mcp.db.favorites import FavoritesReader
-from wechat_mcp.db.media import MediaManager
-from wechat_mcp.db.moments import MomentsReader
-from wechat_mcp.db.multimodal_index import MultimodalIndex
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.demo import clean_demo_workspace, create_demo_workspace
-from wechat_mcp.watcher.recall import RecallArchive
+from chatvault_mcp.cli import main
+from chatvault_mcp.db import media_crypto
+from chatvault_mcp.db.dossier import DossierBuilder
+from chatvault_mcp.db.favorites import FavoritesReader
+from chatvault_mcp.db.media import MediaManager
+from chatvault_mcp.db.moments import MomentsReader
+from chatvault_mcp.db.multimodal_index import MultimodalIndex
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.demo import clean_demo_workspace, create_demo_workspace
+from chatvault_mcp.watcher.recall import RecallArchive
 
 
 def test_demo_workspace_populates_full_end_to_end_synthetic_data(tmp_path: Path):
@@ -125,7 +125,7 @@ def test_demo_reset_marker_guard_reseed_and_send_isolation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """--reset and --clean refuse unmarked/symlink dirs; marker loss reseeds cleanly; demo_mode blocks send env."""
-    from wechat_mcp.mcp.server import create_mcp_server
+    from chatvault_mcp.mcp.server import create_mcp_server
 
     # 1. --reset refuses an arbitrary directory lacking .demo-ready.json
     unrelated = tmp_path / "important_user_data"

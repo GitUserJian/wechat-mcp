@@ -40,15 +40,15 @@ from tests.fixtures.wechat_generator import (
     SyntheticWeChatFixture,
     md5_table,
 )
-from wechat_mcp.crypto.decrypt import (
+from chatvault_mcp.crypto.decrypt import (
     KEY_SZ,
     PAGE_SZ,
     decrypt_database,
 )
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.watcher.recall import RecallArchive
-from wechat_mcp.mcp.server import create_mcp_server, TOOL_REQUIRED
-from wechat_mcp.api.server import create_api_app
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.watcher.recall import RecallArchive
+from chatvault_mcp.mcp.server import create_mcp_server, TOOL_REQUIRED
+from chatvault_mcp.api.server import create_api_app
 from tests.conftest import MCPServerTestAdapter
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent

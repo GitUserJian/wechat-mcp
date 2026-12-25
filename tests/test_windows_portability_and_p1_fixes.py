@@ -28,14 +28,14 @@ from typing import Any, Dict, List
 
 import pytest
 
-from wechat_mcp import private_files
-from wechat_mcp.config import Config
-from wechat_mcp.db.moments import MomentsReader
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.shards import ShardManager, md5_table
-from wechat_mcp.db.timeline import TimelineReader
-from wechat_mcp.mcp.server import create_mcp_server
-from wechat_mcp.watcher.triggers import TriggerRule, WatchTriggerEngine
+from chatvault_mcp import private_files
+from chatvault_mcp.config import Config
+from chatvault_mcp.db.moments import MomentsReader
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.shards import ShardManager, md5_table
+from chatvault_mcp.db.timeline import TimelineReader
+from chatvault_mcp.mcp.server import create_mcp_server
+from chatvault_mcp.watcher.triggers import TriggerRule, WatchTriggerEngine
 
 
 def _create_msg_table(db: sqlite3.Connection, table_name: str) -> None:
@@ -408,8 +408,8 @@ def test_trigger_notify_returns_unsupported_on_non_darwin(
     rule = TriggerRule(name="urgent", keywords=("urgent",), action="notify")
     engine = WatchTriggerEngine(_DummyReader(), [rule], state_path=tmp_path / "state.json")
 
-    monkeypatch.setattr("wechat_mcp.watcher.triggers.shutil.which", lambda _name: None)
-    monkeypatch.setattr("wechat_mcp.watcher.triggers.sys.platform", "win32")
+    monkeypatch.setattr("chatvault_mcp.watcher.triggers.shutil.which", lambda _name: None)
+    monkeypatch.setattr("chatvault_mcp.watcher.triggers.sys.platform", "win32")
 
     outcome = engine._dispatch_action(
         rule,

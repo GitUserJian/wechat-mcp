@@ -7,9 +7,9 @@ import json
 import pytest
 
 from tests.desk.helpers import LOGIN, approve, intent, message, update
-from wechat_mcp.companion.profile import ConnectionProblem
-from wechat_mcp.desk.events import KINDS, Recall
-from wechat_mcp.social.demo import ALICE, BOB, TEAM
+from chatvault_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.desk.events import KINDS, Recall
+from chatvault_mcp.social.demo import ALICE, BOB, TEAM
 
 
 def tip(clock, n, kind="text", sender=ALICE, event="recall", peer=TEAM):

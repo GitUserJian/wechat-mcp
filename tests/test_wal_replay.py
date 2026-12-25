@@ -31,8 +31,8 @@ import pytest
 
 from tests.conftest import create_empty_sqlite_db_with_reserve
 from tests.fixtures.crypto_generator import generate_synthetic_encrypted_db
-from wechat_mcp.config import WeChatConfig
-from wechat_mcp.crypto.decrypt import (
+from chatvault_mcp.config import WeChatConfig
+from chatvault_mcp.crypto.decrypt import (
     HMAC_SZ,
     IV_SZ,
     PAGE_SZ,
@@ -45,7 +45,7 @@ from wechat_mcp.crypto.decrypt import (
     verify_page1_hmac,
     verify_page_hmac,
 )
-from wechat_mcp.crypto.sync import (
+from chatvault_mcp.crypto.sync import (
     DatabaseCategory,
     DatabaseEntry,
     SyncManager,
@@ -310,7 +310,7 @@ def test_incremental_wal_sync_equivalence_growth_and_fallback(tmp_path: Path):
     )
 
     # Incremental sync should succeed without touching full decrypt_database
-    with patch("wechat_mcp.crypto.sync.decrypt_database") as mock_full_decrypt:
+    with patch("chatvault_mcp.crypto.sync.decrypt_database") as mock_full_decrypt:
         res2 = sync_database_file(entry_wal, dst_db, key)
         assert res2.status == SyncStatus.SYNCED
         mock_full_decrypt.assert_not_called()
@@ -398,12 +398,12 @@ def test_sync_audit_hardening(tmp_path: Path):
     # 1. checkpoint_wal_cli validates 64-hex key and checks busy == 0
     assert checkpoint_wal_cli(Path("/usr/local/bin/sqlcipher"), tmp_path / "a.db", "not_hex';--") is False
     with patch(
-        "wechat_mcp.crypto.sync.subprocess.run",
+        "chatvault_mcp.crypto.sync.subprocess.run",
         return_value=MagicMock(returncode=0, stdout="ok\n1|5|0\n"),
     ):
         assert checkpoint_wal_cli(Path("/usr/local/bin/sqlcipher"), tmp_path / "a.db", key.hex()) is False
     with patch(
-        "wechat_mcp.crypto.sync.subprocess.run",
+        "chatvault_mcp.crypto.sync.subprocess.run",
         return_value=MagicMock(returncode=0, stdout="ok\n0|5|5\n"),
     ):
         assert checkpoint_wal_cli(Path("/usr/local/bin/sqlcipher"), tmp_path / "a.db", key.hex()) is True
@@ -414,9 +414,9 @@ def test_sync_audit_hardening(tmp_path: Path):
         setattr(ptr_ref._obj, "value", 0x1234) or 1
     )
     with (
-        patch("wechat_mcp.crypto.sync._SQLCIPHER_LIB_PATHS", (str(tmp_path / "libsqlcipher.dylib"),)),
-        patch("wechat_mcp.crypto.sync.Path.is_file", return_value=True),
-        patch("wechat_mcp.crypto.sync.ctypes.CDLL", return_value=mock_lib),
+        patch("chatvault_mcp.crypto.sync._SQLCIPHER_LIB_PATHS", (str(tmp_path / "libsqlcipher.dylib"),)),
+        patch("chatvault_mcp.crypto.sync.Path.is_file", return_value=True),
+        patch("chatvault_mcp.crypto.sync.ctypes.CDLL", return_value=mock_lib),
     ):
         assert checkpoint_wal_ctypes(tmp_path / "a.db", key) is False
         mock_lib.sqlite3_close.assert_called_once()

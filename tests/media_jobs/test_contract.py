@@ -12,8 +12,8 @@ from tests.media_jobs import test_boundaries as boundaries
 from tests.media_jobs import test_exports as exports
 from tests.media_jobs import test_selection as selection
 from tests.media_jobs import test_sources as sources
-from wechat_mcp.mcp.connection import create_connection_server
-from wechat_mcp.mcp.media_jobs import install_media
+from chatvault_mcp.mcp.connection import create_connection_server
+from chatvault_mcp.mcp.media_jobs import install_media
 
 DOCS = Path(__file__).resolve().parents[2] / "docs"
 GATES = {

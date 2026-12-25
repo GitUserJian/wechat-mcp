@@ -71,15 +71,15 @@ from tests.fixtures.wechat_generator import (
 # Production Imports and Adapter for E2E Tests
 # ---------------------------------------------------------------------------
 
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.decompress import decompress_content
-from wechat_mcp.mcp.server import create_mcp_server, TOOL_REQUIRED
-from wechat_mcp.api.server import create_api_app
-from wechat_mcp.watcher.recall import RecallArchive
-from wechat_mcp.watcher.kqueue import VnodeWatch, VnodeFlags, WatcherEvent
-from wechat_mcp.watcher.journal import EventJournal
-from wechat_mcp.summary.pipeline import SummaryPipeline
-from wechat_mcp.summary.schema import (
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.decompress import decompress_content
+from chatvault_mcp.mcp.server import create_mcp_server, TOOL_REQUIRED
+from chatvault_mcp.api.server import create_api_app
+from chatvault_mcp.watcher.recall import RecallArchive
+from chatvault_mcp.watcher.kqueue import VnodeWatch, VnodeFlags, WatcherEvent
+from chatvault_mcp.watcher.journal import EventJournal
+from chatvault_mcp.summary.pipeline import SummaryPipeline
+from chatvault_mcp.summary.schema import (
     UnderstandStageSchema,
     Citation,
     CheckStageSchema,
@@ -167,7 +167,8 @@ def create_reference_fastapi_app(db_dir: Path) -> FastAPI:
 
 @pytest.fixture(autouse=True)
 def _clear_core_only_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Prevent an exported WECHAT_MCP_CORE_ONLY env var from altering test defaults."""
+    """Prevent exported CHATVAULT_MCP_CORE_ONLY / WECHAT_MCP_CORE_ONLY from altering test defaults."""
+    monkeypatch.delenv("CHATVAULT_MCP_CORE_ONLY", raising=False)
     monkeypatch.delenv("WECHAT_MCP_CORE_ONLY", raising=False)
 
 
@@ -360,7 +361,7 @@ def synthetic_key() -> bytes:
 @pytest.fixture
 def synthetic_contact_db(tmp_path: Path, synthetic_key: bytes) -> Path:
     """Generates an encrypted synthetic contact.db with reserve=80."""
-    from wechat_mcp.crypto.decrypt import encrypt_database
+    from chatvault_mcp.crypto.decrypt import encrypt_database
 
     plain_db = tmp_path / "plain_contact.db"
     create_empty_sqlite_db_with_reserve(plain_db)
@@ -423,7 +424,7 @@ def synthetic_contact_db(tmp_path: Path, synthetic_key: bytes) -> Path:
 @pytest.fixture
 def synthetic_session_db(tmp_path: Path, synthetic_key: bytes) -> Path:
     """Generates an encrypted synthetic session.db."""
-    from wechat_mcp.crypto.decrypt import encrypt_database
+    from chatvault_mcp.crypto.decrypt import encrypt_database
 
     plain_db = tmp_path / "plain_session.db"
     create_empty_sqlite_db_with_reserve(plain_db)
@@ -469,7 +470,7 @@ def synthetic_session_db(tmp_path: Path, synthetic_key: bytes) -> Path:
 @pytest.fixture
 def synthetic_message_db(tmp_path: Path, synthetic_key: bytes) -> Path:
     """Generates an encrypted synthetic message_0.db with Name2Id and Msg tables."""
-    from wechat_mcp.crypto.decrypt import encrypt_database
+    from chatvault_mcp.crypto.decrypt import encrypt_database
 
     plain_db = tmp_path / "plain_message_0.db"
     create_empty_sqlite_db_with_reserve(plain_db)
@@ -514,7 +515,7 @@ def synthetic_message_db(tmp_path: Path, synthetic_key: bytes) -> Path:
 @pytest.fixture
 def synthetic_storage_tree(tmp_path: Path, synthetic_key: bytes) -> Tuple[Path, Path]:
     """Generates a complete mock WeChat storage directory and matching all_keys.json."""
-    from wechat_mcp.crypto.decrypt import encrypt_database
+    from chatvault_mcp.crypto.decrypt import encrypt_database
 
     db_storage = tmp_path / "xwechat_files" / "wxid_dummy_user" / "db_storage"
     db_storage.mkdir(parents=True, exist_ok=True)

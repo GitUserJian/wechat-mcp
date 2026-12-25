@@ -13,12 +13,12 @@ import pytest
 from click.testing import CliRunner
 from mcp import StdioServerParameters
 
-import wechat_mcp
+import chatvault_mcp
 from tests.companion.test_transports import isolated_env
 from tests.messaging.test_action_stdio import client
-from wechat_mcp.cli import main
-from wechat_mcp.companion.profile import initialize_registered
-from wechat_mcp.demo import _make_demo_png
+from chatvault_mcp.cli import main
+from chatvault_mcp.companion.profile import initialize_registered
+from chatvault_mcp.demo import _make_demo_png
 
 
 def cli(*args, payload=None):
@@ -37,7 +37,7 @@ def entry(root, binary, actions=False):
     assert cli(*init)["media_tools"]
     config = cli(*opts)["mcpServers"]
     env = isolated_env(root.parent)
-    env["PYTHONPATH"] = str(Path(wechat_mcp.__file__).resolve().parents[1])
+    env["PYTHONPATH"] = str(Path(chatvault_mcp.__file__).resolve().parents[1])
     return StdioServerParameters(**next(iter(config.values())), env=env)
 
 
@@ -139,8 +139,8 @@ def test_unconfigured_no_implicit_store_or_companion(profile, tmp_path, binary, 
     def forbid(*args):
         pytest.fail("No default config, helper or service access")
 
-    monkeypatch.setattr("wechat_mcp.cli._load_cli_config_strict", forbid)
-    monkeypatch.setattr("wechat_mcp.companion.client.CompanionClient._start", forbid)
+    monkeypatch.setattr("chatvault_mcp.cli._load_cli_config_strict", forbid)
+    monkeypatch.setattr("chatvault_mcp.companion.client.CompanionClient._start", forbid)
     args = ["--media-tools", "--companion", str(binary)]
     runner = CliRunner()
     assert runner.invoke(main, ["mcp", *args]).exit_code == 2

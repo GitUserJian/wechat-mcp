@@ -113,7 +113,7 @@ async def test_restart_preserves_receipt_and_reconciliation_is_read_only(tmp_pat
             )
             params = StdioServerParameters(
                 command=sys.executable,
-                args=["-m", "wechat_mcp.cli", "mcp", "--config", str(config), "--core-only"],
+                args=["-m", "chatvault_mcp.cli", "mcp", "--config", str(config), "--core-only"],
                 env=env,
             )
             first = await asyncio.wait_for(run(params, False), timeout=30)

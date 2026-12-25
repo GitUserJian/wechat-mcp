@@ -23,7 +23,7 @@ from pathlib import Path
 import re
 import stat
 
-from wechat_mcp.reports import (
+from chatvault_mcp.reports import (
     EvidenceValidator,
     compute_portrait_metrics,
     export_jsonl,
@@ -35,8 +35,8 @@ from wechat_mcp.reports import (
     render_favorites_html,
     render_portrait_html,
 )
-from wechat_mcp.reports.exporters import sanitize_csv_cell
-from wechat_mcp.reports.html_reports import _safe_url
+from chatvault_mcp.reports.exporters import sanitize_csv_cell
+from chatvault_mcp.reports.html_reports import _safe_url
 
 
 def _sample_messages() -> list[dict]:
@@ -1033,8 +1033,8 @@ def test_cli_report_portrait_computes_metrics_once_and_honors_json_and_html(
     tmp_path: Path, monkeypatch
 ):
     from click.testing import CliRunner
-    from wechat_mcp import cli
-    from wechat_mcp.reports import html_reports
+    from chatvault_mcp import cli
+    from chatvault_mcp.reports import html_reports
 
     base = 1710000000
     sample_msgs = [

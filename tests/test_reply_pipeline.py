@@ -13,7 +13,7 @@ import urllib.request
 
 import pytest
 
-from wechat_mcp.reply import (
+from chatvault_mcp.reply import (
     CommandTransport,
     DeliveryState,
     HttpSendTransport,

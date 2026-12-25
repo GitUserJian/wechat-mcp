@@ -10,12 +10,12 @@ import pytest
 
 from tests.social.conftest import LOGIN, change
 from tests.social.helpers import approve, request, run
-from wechat_mcp.companion.profile import ConnectionProblem
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.social.actions import Actions
-from wechat_mcp.social.archive import Archives, Selection
-from wechat_mcp.social.demo import ALICE, BOB, GUEST, TEAM
-from wechat_mcp.social.directory import Directory
+from chatvault_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.social.actions import Actions
+from chatvault_mcp.social.archive import Archives, Selection
+from chatvault_mcp.social.demo import ALICE, BOB, GUEST, TEAM
+from chatvault_mcp.social.directory import Directory
 
 
 def rewrite(profile, session, sid):
@@ -137,7 +137,7 @@ def test_actor_is_not_an_eligible_friend_in_a_selected_audience(social):
 
 
 def test_nonadvancing_history_page_cannot_claim_retention(social, monkeypatch):
-    from wechat_mcp.media_jobs.source import View
+    from chatvault_mcp.media_jobs.source import View
 
     calls = []
 

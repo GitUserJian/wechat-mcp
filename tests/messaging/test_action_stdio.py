@@ -17,9 +17,9 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from tests.companion.test_transports import isolated_env
-from wechat_mcp.cli import main
-from wechat_mcp.companion.profile import initialize_registered
-from wechat_mcp.db.shards import md5_table
+from chatvault_mcp.cli import main
+from chatvault_mcp.companion.profile import initialize_registered
+from chatvault_mcp.db.shards import md5_table
 
 
 def create(folder, name, binary):
@@ -122,8 +122,8 @@ def test_registered_profile_and_unconfigured_demo_cannot_use_sandbox(tmp_path, b
     def disallow(*a, **kw):
         pytest.fail("No default client or launch on invalid configuration")
 
-    monkeypatch.setattr("wechat_mcp.cli._load_cli_config_strict", disallow)
-    monkeypatch.setattr("wechat_mcp.companion.client.CompanionClient._start", disallow)
+    monkeypatch.setattr("chatvault_mcp.cli._load_cli_config_strict", disallow)
+    monkeypatch.setattr("chatvault_mcp.companion.client.CompanionClient._start", disallow)
     runner = CliRunner()
     other = initialize_registered(tmp_path / "registered", "fixture", "build")
     other.update(enabled=True, grants=["read", "write"])
@@ -167,11 +167,11 @@ def test_process_exit_between_independent_commits(tmp_path, binary, sandbox, aft
     program = """
 import os,sys,json
 from pathlib import Path
-from wechat_mcp.companion.manager import ConnectionManager
-from wechat_mcp.companion.profile import Profile
-from wechat_mcp.mcp.connection import Snapshot
-from wechat_mcp.messaging.model import Intent
-from wechat_mcp.messaging.sandbox import ActionSandbox
+from chatvault_mcp.companion.manager import ConnectionManager
+from chatvault_mcp.companion.profile import Profile
+from chatvault_mcp.mcp.connection import Snapshot
+from chatvault_mcp.messaging.model import Intent
+from chatvault_mcp.messaging.sandbox import ActionSandbox
 payload=json.load(sys.stdin)
 owner=Profile(Path(sys.argv[1]))
 manager=ConnectionManager(owner,Path(sys.argv[2]))
@@ -214,7 +214,7 @@ raise AssertionError("Expected the worker to exit at a commit boundary")
 @pytest.mark.asyncio
 async def test_profile_http_can_read_without_rehearsal_even_with_action_files(tmp_path, binary):
     from tests.companion.test_transports import call, running, session
-    from wechat_mcp.companion.profile import Profile
+    from chatvault_mcp.companion.profile import Profile
 
     root = tmp_path / "alpha"
     create(root, "alpha", binary)

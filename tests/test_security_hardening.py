@@ -46,33 +46,33 @@ import pytest
 
 from tests.conftest import TEST_API_TOKEN, authenticated_api_client
 from tests.fixtures.crypto_generator import generate_synthetic_encrypted_db
-from wechat_mcp import private_files
-from wechat_mcp.api.server import create_api_app
-from wechat_mcp.config import Config
-from wechat_mcp.crypto import image_keys, lldb_keys, vm_scan
-from wechat_mcp.crypto.decrypt import PAGE_SZ
-from wechat_mcp.db import media_crypto, sns_crypto
-from wechat_mcp.db.decompress import (
+from chatvault_mcp import private_files
+from chatvault_mcp.api.server import create_api_app
+from chatvault_mcp.config import Config
+from chatvault_mcp.crypto import image_keys, lldb_keys, vm_scan
+from chatvault_mcp.crypto.decrypt import PAGE_SZ
+from chatvault_mcp.db import media_crypto, sns_crypto
+from chatvault_mcp.db.decompress import (
     MAX_CONTENT_BYTES,
     WCDB_CT_ZSTD,
     decompress_content,
     truncate_utf8_bytes,
 )
-from wechat_mcp.db.dossier import DossierBuilder
-from wechat_mcp.db.favorites import FavoritesReader
-from wechat_mcp.db.media import MediaManager
-from wechat_mcp.db.moments import MomentsReader
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.summary.pipeline import (
+from chatvault_mcp.db.dossier import DossierBuilder
+from chatvault_mcp.db.favorites import FavoritesReader
+from chatvault_mcp.db.media import MediaManager
+from chatvault_mcp.db.moments import MomentsReader
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.summary.pipeline import (
     DEFAULT_BASE_URL,
     MAX_LLM_RESPONSE_BYTES,
     SummaryPipeline,
     _SafeRedirectHandler as SummaryRedirectHandler,
 )
-from wechat_mcp.watcher.journal import EventJournal
-from wechat_mcp.watcher.kqueue import VnodeFlags, VnodeWatch
-from wechat_mcp.watcher.recall import RecallArchive
+from chatvault_mcp.watcher.journal import EventJournal
+from chatvault_mcp.watcher.kqueue import VnodeFlags, VnodeWatch
+from chatvault_mcp.watcher.recall import RecallArchive
 
 try:
     import zstandard
@@ -87,14 +87,14 @@ except ImportError:
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX sudo/pwd/geteuid only")
 def test_invoking_user_owner_validation(monkeypatch):
-    with patch("wechat_mcp.private_files.os.geteuid", return_value=0):
+    with patch("chatvault_mcp.private_files.os.geteuid", return_value=0):
         for bad_uid in ("", "abc", "-1", "999999999999999999999999"):
             monkeypatch.setenv("SUDO_UID", bad_uid)
             monkeypatch.delenv("SUDO_GID", raising=False)
             assert private_files.invoking_user_owner() is None
 
         monkeypatch.setenv("SUDO_UID", "501")
-        with patch("wechat_mcp.private_files.pwd.getpwuid", side_effect=KeyError("missing")):
+        with patch("chatvault_mcp.private_files.pwd.getpwuid", side_effect=KeyError("missing")):
             assert private_files.invoking_user_owner() is None
 
         monkeypatch.setenv("SUDO_GID", "-5")
@@ -107,7 +107,7 @@ def test_invoking_user_owner_validation(monkeypatch):
         assert private_files.invoking_user_owner() is None
 
         monkeypatch.setenv("SUDO_GID", "20")
-        with patch("wechat_mcp.private_files.pwd.getpwuid") as lookup:
+        with patch("chatvault_mcp.private_files.pwd.getpwuid") as lookup:
             lookup.return_value.pw_uid = 501
             lookup.return_value.pw_gid = 99
             assert private_files.invoking_user_owner() == (501, 20)
@@ -131,19 +131,19 @@ def test_sudo_open_private_input_and_lldb_merge_user_owned_keys(tmp_path: Path, 
     other_stat = os.stat_result((0o100644, 1, 1, 1, 502, 20, keys_file.stat().st_size, 0, 0, 0))
 
     with (
-        patch("wechat_mcp.private_files.os.geteuid", return_value=0),
-        patch("wechat_mcp.private_files.pwd.getpwuid") as lookup,
-        patch("wechat_mcp.private_files.os.fchown"),
-        patch("wechat_mcp.private_files.os.chown"),
+        patch("chatvault_mcp.private_files.os.geteuid", return_value=0),
+        patch("chatvault_mcp.private_files.pwd.getpwuid") as lookup,
+        patch("chatvault_mcp.private_files.os.fchown"),
+        patch("chatvault_mcp.private_files.os.chown"),
     ):
         lookup.return_value.pw_uid = 501
         lookup.return_value.pw_gid = 20
 
-        with patch("wechat_mcp.private_files.os.fstat", return_value=user_stat):
+        with patch("chatvault_mcp.private_files.os.fstat", return_value=user_stat):
             with private_files.open_private_input(keys_file, require_owner=True) as fh:
                 assert json.load(fh)["_image_aes_key"] == "0123456789abcdef"
 
-        with patch("wechat_mcp.private_files.os.fstat", return_value=other_stat):
+        with patch("chatvault_mcp.private_files.os.fstat", return_value=other_stat):
             with pytest.raises(PermissionError):
                 with private_files.open_private_input(keys_file, require_owner=True):
                     pass
@@ -158,8 +158,8 @@ def test_sudo_open_private_input_and_lldb_merge_user_owned_keys(tmp_path: Path, 
             return os.stat_result((st.st_mode, st.st_ino, st.st_dev, st.st_nlink, 501, 20, st.st_size, st.st_atime, st.st_mtime, st.st_ctime))
 
         with (
-            patch("wechat_mcp.crypto.lldb_keys._capture_lldb_keys", side_effect=fake_capture),
-            patch("wechat_mcp.private_files.os.fstat", side_effect=fstat_for_501),
+            patch("chatvault_mcp.crypto.lldb_keys._capture_lldb_keys", side_effect=fake_capture),
+            patch("chatvault_mcp.private_files.os.fstat", side_effect=fstat_for_501),
         ):
             extracted = lldb_keys.run_lldb_extraction(db_dir, keys_file, pid=1234)
         assert extracted == {"chat.db": key_bytes.hex()}
@@ -227,8 +227,8 @@ def test_open_private_input_fd_leak_and_ownership_and_mode_mask(tmp_path: Path):
         orig_close(fd)
 
     with (
-        patch("wechat_mcp.private_files.os.fdopen", side_effect=MemoryError("boom")),
-        patch("wechat_mcp.private_files.os.close", side_effect=track_close),
+        patch("chatvault_mcp.private_files.os.fdopen", side_effect=MemoryError("boom")),
+        patch("chatvault_mcp.private_files.os.close", side_effect=track_close),
     ):
         with pytest.raises(MemoryError):
             with private_files.open_private_input(target):
@@ -240,7 +240,7 @@ def test_open_private_input_fd_leak_and_ownership_and_mode_mask(tmp_path: Path):
         db_file = tmp_path / "db.sqlite"
         db_file.write_bytes(b"")
         fake_stat = MagicMock(st_mode=0o100600, st_uid=os.geteuid() + 1)
-        with patch("wechat_mcp.private_files.os.fstat", return_value=fake_stat):
+        with patch("chatvault_mcp.private_files.os.fstat", return_value=fake_stat):
             with pytest.raises(PermissionError) as exc:
                 private_files.restrict_existing_database(db_file)
         assert str(tmp_path) not in str(exc.value)
@@ -323,7 +323,7 @@ def test_lldb_keys_containment_and_metadata_preservation(tmp_path: Path):
             encoding="utf-8",
         )
 
-    with patch("wechat_mcp.crypto.lldb_keys._capture_lldb_keys", side_effect=fake_capture):
+    with patch("chatvault_mcp.crypto.lldb_keys._capture_lldb_keys", side_effect=fake_capture):
         extracted = lldb_keys.run_lldb_extraction(db_dir, existing_keys, pid=1234)
     assert extracted == {"chat.db": key_bytes.hex()}
     merged = json.loads(existing_keys.read_text(encoding="utf-8"))
@@ -349,7 +349,7 @@ def test_lldb_capture_script_work_dir_and_pgrep_flags(tmp_path: Path):
             assert (scripts[0].stat().st_mode & 0o777) == 0o600
         return MagicMock(returncode=0)
 
-    with patch("wechat_mcp.crypto.lldb_keys.subprocess.run", side_effect=fake_run):
+    with patch("chatvault_mcp.crypto.lldb_keys.subprocess.run", side_effect=fake_run):
         lldb_keys._capture_lldb_keys(1234, tmp_path, {"chat.db": b"x" * PAGE_SZ}, staged, 10)
 
     assert len(captured_cmds) == 1
@@ -357,7 +357,7 @@ def test_lldb_capture_script_work_dir_and_pgrep_flags(tmp_path: Path):
 
     # find_wechat_pid passes -u <uid> and timeout=5 (POSIX pgrep only)
     if sys.platform != "win32":
-        with patch("wechat_mcp.crypto.lldb_keys.subprocess.run") as run_mock:
+        with patch("chatvault_mcp.crypto.lldb_keys.subprocess.run") as run_mock:
             run_mock.return_value = MagicMock(returncode=0, stdout="4321\n")
             pid = lldb_keys.find_wechat_pid()
             assert pid == 4321
@@ -479,8 +479,8 @@ def test_vm_scan_resource_cleanup_and_page_aligned_overlap(tmp_path: Path):
     fake_libc.mach_vm_deallocate.return_value = 0
 
     with (
-        patch("wechat_mcp.crypto.vm_scan.sys.platform", "darwin"),
-        patch("wechat_mcp.crypto.vm_scan.ctypes.CDLL", return_value=fake_libc),
+        patch("chatvault_mcp.crypto.vm_scan.sys.platform", "darwin"),
+        patch("chatvault_mcp.crypto.vm_scan.ctypes.CDLL", return_value=fake_libc),
     ):
         with vm_scan.MachVMScanner(1234) as scanner:
             found = scanner.scan_for_raw_keys()
@@ -495,7 +495,7 @@ def test_vm_scan_resource_cleanup_and_page_aligned_overlap(tmp_path: Path):
     assert fake_libc.mach_vm_deallocate.call_count == 2
 
     # Non-darwin platform guard
-    with patch("wechat_mcp.crypto.vm_scan.sys.platform", "linux"):
+    with patch("chatvault_mcp.crypto.vm_scan.sys.platform", "linux"):
         with pytest.raises(OSError, match="darwin"):
             vm_scan.MachVMScanner(1234)
 
@@ -593,7 +593,7 @@ def test_moments_ssrf_redirect_gzip_and_malformed_rows(tmp_path: Path, monkeypat
 
     # DNS resolution returning private IP is rejected
     with patch(
-        "wechat_mcp.db.moments.socket.getaddrinfo",
+        "chatvault_mcp.db.moments.socket.getaddrinfo",
         return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443))],
     ):
         with pytest.raises(ValueError, match="Blocked non-global"):
@@ -635,7 +635,7 @@ def test_moments_ssrf_redirect_gzip_and_malformed_rows(tmp_path: Path, monkeypat
 
     monkeypatch.setattr(urllib.request, "build_opener", lambda h: FakeOpener(h))
     with patch(
-        "wechat_mcp.db.moments.socket.getaddrinfo",
+        "chatvault_mcp.db.moments.socket.getaddrinfo",
         return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))],
     ):
         data = MomentsReader._fetch("https://cdn1.example.com/pic#frag", token="secret_tok")
@@ -655,14 +655,14 @@ def test_moments_ssrf_redirect_gzip_and_malformed_rows(tmp_path: Path, monkeypat
 
     monkeypatch.setattr(urllib.request, "build_opener", lambda h: RelRedirectOpener(h))
     with patch(
-        "wechat_mcp.db.moments.socket.getaddrinfo",
+        "chatvault_mcp.db.moments.socket.getaddrinfo",
         return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))],
     ):
         with pytest.raises(ValueError, match="Blocked non-global"):
             MomentsReader._fetch("https://cdn1.example.com/pic")
 
     # Gzip bomb bounded at MAX_MOMENTS_BYTES
-    import wechat_mcp.db.moments as moments_mod
+    import chatvault_mcp.db.moments as moments_mod
 
     gz_bomb = zlib.compressobj(wbits=16 + zlib.MAX_WBITS)
     gz_payload = gz_bomb.compress(b"A" * 4096) + gz_bomb.flush()
@@ -674,7 +674,7 @@ def test_moments_ssrf_redirect_gzip_and_malformed_rows(tmp_path: Path, monkeypat
     monkeypatch.setattr(urllib.request, "build_opener", lambda h: BombOpener())
     monkeypatch.setattr(moments_mod, "MAX_MOMENTS_BYTES", 512)
     with patch(
-        "wechat_mcp.db.moments.socket.getaddrinfo",
+        "chatvault_mcp.db.moments.socket.getaddrinfo",
         return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))],
     ):
         with pytest.raises(ValueError, match="maximum size limit"):
@@ -821,7 +821,7 @@ def test_summary_pipeline_ssrf_redirects_cap_and_citations(monkeypatch):
         )
 
     with patch(
-        "wechat_mcp.summary.pipeline.socket.getaddrinfo",
+        "chatvault_mcp.summary.pipeline.socket.getaddrinfo",
         return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))],
     ):
         new_req = handler.redirect_request(
@@ -892,7 +892,7 @@ def test_favorites_and_dossier_bytes_recursion_symlinks_and_malformed(tmp_path: 
     by_id = {i["local_id"]: i for i in items}
     assert by_id[1]["title"] == "Group Fav"
 
-    with patch("wechat_mcp.db.favorites.ET.fromstring", side_effect=RecursionError("deep xml")):
+    with patch("chatvault_mcp.db.favorites.ET.fromstring", side_effect=RecursionError("deep xml")):
         rec_items = fav_reader.list_favorites()["favorites"]
     assert all(i["parse_error"] is True for i in rec_items)
 
@@ -1032,7 +1032,7 @@ def test_recall_and_journal_closing_and_none_create_time(tmp_path: Path):
         ]
     }
 
-    with patch("wechat_mcp.watcher.recall.sqlite3.connect", side_effect=tracked_connect):
+    with patch("chatvault_mcp.watcher.recall.sqlite3.connect", side_effect=tracked_connect):
         archive = RecallArchive(tmp_path, reader=reader)
         detected = archive.scan("wxid_alice")
         assert len(detected) == 1
@@ -1066,7 +1066,7 @@ def test_recall_and_journal_closing_and_none_create_time(tmp_path: Path):
         j_conns.append(state)
         return JWrap()
 
-    with patch("wechat_mcp.watcher.journal.sqlite3.connect", side_effect=tracked_j_connect):
+    with patch("chatvault_mcp.watcher.journal.sqlite3.connect", side_effect=tracked_j_connect):
         journal = EventJournal(tmp_path / "events.sqlite", max_retries=0)
         assert journal.max_retries == 1
         assert journal.append("msg", "room1@chatroom", {"ok": True}) == 1
@@ -1106,7 +1106,7 @@ def test_api_server_hardening(tmp_path: Path):
 
     fake_wxid = "wxid_" + "fakeuser123456"
     with patch(
-        "wechat_mcp.api.server.SyncManager",
+        "chatvault_mcp.api.server.SyncManager",
         side_effect=RuntimeError(f"sync failed for {fake_wxid} at /Users/developer_name/secret?token=abc"),
     ):
         with authenticated_api_client(app) as client:
