@@ -95,7 +95,7 @@ Two independent static reviews covered selected snapshots of the new code. The f
 
 ### Multiple accounts
 
-P2 isolates registered profiles. P3 checked concurrent targeting and receipts. [The roadmap](ROADMAP.md#multiple-accounts-and-client-launches) keeps forced launches outside the plan. Phase 3 used no second Weixin client.
+P2 isolates registered profiles. P3 checked concurrent targeting and receipts. [The roadmap](ROADMAP.md#multiple-accounts-and-client-launches) keeps forced launches outside the plan. Phase 3 used no second desktop chat client.
 
 ## Phase 4 — private media and export jobs
 
@@ -150,7 +150,7 @@ Two independent static reviews covered the scoped projections, synthetic transac
 
 Full source runs on Python 3.10, 3.11, 3.12 and 3.14 each passed 1,269 tests and skipped the optional SILK round trip. The offline dependency cache lacked `pilk` for those interpreters. The round trip passed on 3.13. Python 3.14 reported the existing ctypes layout deprecation outside this work. As in P4, the 3.14 full run retained the warning. All P5 tests on 3.14 passed with warnings treated as errors.
 
-All registered snapshots used generated data. These checks establish no live relationship, membership, client-side setting, remote post audience, note synchronization or client build compatibility. No Weixin client was started or changed. No real account was used, no messages were sent and no build was deployed or published.
+All registered snapshots used generated data. These checks establish no live relationship, membership, client-side setting, remote post audience, note synchronization or client build compatibility. No desktop chat client was started or changed. No real account was used, no messages were sent and no build was deployed or published.
 
 ## Phase 6 — desktop workspace, rules and alerts
 
@@ -178,7 +178,7 @@ The independent macOS app supports English and Chinese, a selector for up to eig
 
 Additional full source runs of the implementation on Python 3.10, 3.11, 3.12 and 3.14 each passed 1,326 tests and skipped one optional SILK round trip because the offline cache lacked `pilk`. That round trip passed on 3.13. The full 3.14 run retained the pre-existing ctypes layout warning outside the workspace code. An additional Python 3.15 environment could not resolve the pinned `cryptography` wheel offline.
 
-These results cover generated snapshots and local simulations. No Weixin app was opened or altered, no real account or chat was used, no message or system alert was sent, no payment was made or claimed and nothing was installed into a client or published. Human VoiceOver use, audible playback, native action support, delivery and real-build compatibility remain unverified.
+These results cover generated snapshots and local simulations. No desktop chat client was opened or altered, no real account or chat was used, no message or system alert was sent, no payment was made or claimed and nothing was installed into a client or published. Human VoiceOver use, audible playback, native action support, delivery and real-build compatibility remain unverified.
 
 ## Phase 7 — project maintenance and offline builds
 
@@ -199,13 +199,13 @@ These results cover generated snapshots and local simulations. No Weixin app was
 - **Recovery.** The release cleanup probe preserved an `unknown` ledger entry and its single attempt. Reopening the ledger did not permit a new claim. A separate private-home run compiled the actual project OCR helper, cleared the two reviewed files, preserved a sibling fixture, rebuilt the helper and rejected the old review.
 - **Window.** Thirteen Swift tests passed. The native check rendered 32 nonuniform views, including six maintenance views across Chinese and English. It checked 20 menu routes, observed two successful lock presses and decoded the silent Moments fixture. A private test driver also exercised the blocked startup, bilingual inventory, review, confirmation and lock against disposable data. Ordinary `--verify-ui` never reads owner caches or confirms cleanup.
 - **Review.** Two independent static reviews informed tests for interrupted receipt publication, unknown records, version drift, disabled windows and incomplete build evidence. The original five-field release record remains readable. Tests confirmed that the Python parent enforces the update policy even when the child receives no update environment variables.
-- **Integration.** All eight isolated groups passed. The only doctor warning was the intentionally unavailable Weixin application. The three owned fixture processes stopped and their run directory was removed. Swift checks ran inside the outer offline sandbox.
+- **Integration.** All eight isolated groups passed. The only doctor warning was the intentionally unavailable desktop chat application. The three owned fixture processes stopped and their run directory was removed. Swift checks ran inside the outer offline sandbox.
 
 ### Limits
 
 Python 3.14 retained a pre-existing ctypes layout deprecation warning in a legacy module. Python 3.15.2 parsed the changed Python files, but the offline cache lacked compatible locked dependencies including `zstandard` and `pydantic-core`. No 3.15 runtime claim follows. The checks establish no Windows, Intel Mac, human VoiceOver, live GitHub or real client compatibility.
 
-The planned offline stages through P7 used no real Weixin account, process, message, credential or service. No client was launched or modified, no message was sent and nothing was published during those stages.
+The planned offline stages through P7 used no real Desktop Chat 4.x account, process, message, credential or service. No client was launched or modified, no message was sent and nothing was published during those stages.
 
 ## Native Mac window check
 
@@ -217,7 +217,7 @@ The new [read-only window status command](COMPANION.md#native-window-check) and 
 
 **Local isolation checks passed on 2026-12-13. Native dual login remains unverified.** An unlaunched test copy of build 270604 retained the original application identifier, designated requirement and application group. Its executable was a separate file. The copy was removed. The original client was left in place. No account data was inspected to infer a login from those facts.
 
-In a separate experiment with project-owned sample programs, two identical sandbox identities used the same container even with different launch locations and home variables. Distinct identities kept synthetic file, cache and preference markers separate across restart. A helper inheriting its parent's sandbox followed that parent. A separately launched sample service with shared storage still returned the last writer's marker. This experiment cannot certify the behavior of Weixin's extensions, services or login storage.
+In a separate experiment with project-owned sample programs, two identical sandbox identities used the same container even with different launch locations and home variables. Distinct identities kept synthetic file, cache and preference markers separate across restart. A helper inheriting its parent's sandbox followed that parent. A separately launched sample service with shared storage still returned the last writer's marker. This experiment cannot certify the behavior of the desktop chat client's extensions, services or login storage.
 
 **Two-worker regression.** Two local MCP stdio workers exported identically named synthetic Moments files in both orders. Each run restarted both workers and reversed the order. Eight readbacks per configuration covered shared defaults, disjoint paths, and a global export override. The earlier implementation returned the wrong bytes in 4, 0 and 4 cases respectively. The updated implementation returned the requested bytes in all 24 cases and preserved the old files. The [path check](MAINTENANCE.md#compare-two-storage-configurations) still blocks the two overlapping configurations because media separation alone cannot protect shared databases, credentials or ledgers.
 
@@ -225,7 +225,7 @@ The [regressions](../tests/test_media_isolation.py) also exercise source replace
 
 ## Native window trials on 2026-12-13
 
-**The offline trial verified two native windows on the same Mac desktop.** The original Tencent-signed Weixin 4.2.1 (270604) kept its process and one standard window. A temporary, development-signed test copy of the same build reached a separate 280 × 380 standard window. WindowServer and Accessibility reported both windows on screen, neither hidden nor minimized. Only the test copy was relaunched. Its network warning was consistent with the sandbox restrictions.
+**The offline trial verified two native windows on the same Mac desktop.** The original vendor-signed Desktop Chat 4.2.1 (270604) kept its process and one standard window. A temporary, development-signed test copy of the same build reached a separate 280 × 380 standard window. WindowServer and Accessibility reported both windows on screen, neither hidden nor minimized. Only the test copy was relaunched. Its network warning was consistent with the sandbox restrictions.
 
 Both launches of the successful copy used the same dedicated data and group containers. The first run produced a window-close event and a normal exit after about 81 seconds. The cold start reached a ready window within four seconds. Both windows remained visible at the 180-second checkpoint and the last check at 188 seconds. The test process showed one unconnected UDP socket at the sampled times. These spot checks cannot establish network behavior over the full run.
 
@@ -287,11 +287,11 @@ This establishes a source for visible list observations only. It cannot rule out
 
 On 2026-12-13 the owner authorized advancing the second running Mac account through live local decryption, real-time sync, everyday dual MCP wiring, and send-bridge verification without stealing desktop focus via GUI clicks.
 
-- **Non-sudo LLDB initial memory scan (`chatvault-mcp keys -m lldb`).** Added an initial readable-writable region scan (`_scan_initial_memory`) to `src/chatvault_mcp/crypto/lldb_keys.py` matching both raw keyspec strings and WCDB XOR-masked SQLCipher 4 `codec_ctx` headers before entering breakpoint wait. Against the live second Weixin 4.2.1 (270604) process, `chatvault-mcp keys -m lldb` extracted and HMAC-verified all 19 SQLCipher databases plus two V2 DAT image keys in 14 seconds without `sudo` or restarting either desktop client.
+- **Non-sudo LLDB initial memory scan (`chatvault-mcp keys -m lldb`).** Added an initial readable-writable region scan (`_scan_initial_memory`) to `src/chatvault_mcp/crypto/lldb_keys.py` matching both raw keyspec strings and WCDB XOR-masked SQLCipher 4 `codec_ctx` headers before entering breakpoint wait. Against the live second Desktop Chat 4.2.1 (270604) process, `chatvault-mcp keys -m lldb` extracted and HMAC-verified all 19 SQLCipher databases plus two V2 DAT image keys in 14 seconds without `sudo` or restarting either desktop client.
 - **Independent snapshot & real-time `kqueue` sync.** `chatvault-mcp sync` decrypted all 19 databases for the second account into its isolated private directory (`0` failed). `chatvault-mcp doctor` passed `overall=ok` (19/19 HMAC verified). A separate per-account LaunchAgent (`sync --watch`) started cleanly and recorded incremental live sync cycles without touching the original account's snapshot or daemon.
 - **Bidirectional session totals & isolation.** `chatvault-mcp companion session-counts` returned `state=observed` on both accounts with distinct totals matching their own stores, and returned `state=unavailable` (`code=snapshot_mismatch`) in both crossed directions when sources and snapshots were swapped.
 - **Dual everyday MCP access.** Two concurrent `chatvault-mcp mcp --core-only` stdio sessions served all 38 core tools independently for both accounts, resolving each other's conversation, reading messages/context, searching, and preserving `wechat_core_events` cursor deduplication across server reconnects. Adding and toggling the second named T3 MCP entry (`wechat-b`) left the existing `wechat` entry intact.
-- **Durable copy & zero-focus send readiness.** A signature-verified durable copy of the second bundle passed `codesign --verify --deep --strict` while leaving the live session untouched. Against a local loopback `wechat-send-bridge` instance, `chatvault-mcp send` proved end-to-end `OutboundLedger` dispatch, duplicate-key deduplication (single upstream send), fail-closed allowlist blocking, and MCP `wechat_core_operation_get` / `wechat_core_reconcile` readback. Official Tencent iLink Bot (`https://ilinkai.weixin.qq.com/ilink/bot/get_bot_qrcode?bot_type=3`) was verified reachable (`HTTP 200` with live QR payload) as the zero-focus-stealing background transport for Weixin 4.2+.
+- **Durable copy & zero-focus send readiness.** A signature-verified durable copy of the second bundle passed `codesign --verify --deep --strict` while leaving the live session untouched. Against a local loopback `wechat-send-bridge` instance, `chatvault-mcp send` proved end-to-end `OutboundLedger` dispatch, duplicate-key deduplication (single upstream send), fail-closed allowlist blocking, and MCP `wechat_core_operation_get` / `wechat_core_reconcile` readback. Official iLink Bot (`https://ilinkai.weixin.qq.com/ilink/bot/get_bot_qrcode?bot_type=3`) was verified reachable (`HTTP 200` with live QR payload) as the zero-focus-stealing background transport for Desktop Chat 4.2+.
 
 - **Zero-focus bidirectional live iLink send & receive (both accounts).** After the owner completed QR login for two distinct official Tencent iLink Bots, two isolated background `wechat-send-bridge` daemons (`BRIDGE_TRANSPORT=ilink`, `ILINK_POLL=1`, separate loopback ports, SQLite state stores, and per-account REST APIs) were launched with per-account allowlists. Both accounts answered `/stats` over official iLink with their own isolated local counts, cached `context_token`s, and then passed live proactive background `chatvault-mcp send` deliveries (`state=sent`, `attempts=1`) with duplicate-key deduplication (no second send), bidirectional cross-account allowlist rejection, and decrypted local snapshot readback confirming arrival — all without GUI clicks or desktop focus stealing.
 

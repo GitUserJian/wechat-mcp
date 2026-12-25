@@ -167,9 +167,9 @@ Source — feature list and 2.10 to 2.18. Local evidence — [configuration](CON
 | --- | --- | --- | --- | --- |
 | UI01 | Menu title, localized settings, status prefix, templates, preview and reset | Gap | P6 U | Review Chinese and English separately with long and missing names |
 | UI02 | Avatar shape, message times and pinned section placement | Gap | P6 U | Preferences apply immediately in companion lists |
-| UI03 | Sidebar and Discover visibility for search, games, channels and mini programs | Boundary | P6 U/X | Filter our navigation only. Do not patch Weixin |
+| UI03 | Sidebar and Discover visibility for search, games, channels and mini programs | Boundary | P6 U/X | Filter our navigation only. Do not patch the desktop chat client |
 | UI04 | Hide ads and enterprise posts, separate chat and Moments video mute defaults | Gap | P6 U | Apply only in our own viewers. Preserve unclassified items |
-| UI05 | Disable long-press voice input inside Weixin | Boundary | X | Leave system input and client gestures unchanged |
+| UI05 | Disable long-press voice input inside the desktop chat client | Boundary | X | Leave system input and client gestures unchanged |
 | UI06 | Link routing for articles and websites, default browser, side or separate window | Partial | P6 U | Validate schemes, retain a user choice, support per-site import, toggles and counts in companion |
 | UI07 | Update checks, about view, cache cleanup and startup diagnostics | Partial | P7 U | Scope checks and cleanup to this project, preserve ledger and user assets |
 | UI08 | Change client reporting, safe mode or update enforcement | Boundary | X | Keep client protections and client lifecycle intact |

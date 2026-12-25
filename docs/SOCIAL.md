@@ -1,6 +1,6 @@
 # Contacts, groups, Moments and notes
 
-Use one [connection profile](COMPANION.md) to search a directory, inspect a group, read a timeline or note, and export a private Moments ZIP. Each call selects one instance and login generation. Registered profiles only read an explicitly bound copy. A synthetic demo can also rehearse changes. No tool here connects to Weixin, delivers a message, joins a group or publishes a post.
+Use one [connection profile](COMPANION.md) to search a directory, inspect a group, read a timeline or note, and export a private Moments ZIP. Each call selects one instance and login generation. Registered profiles only read an explicitly bound copy. A synthetic demo can also rehearse changes. No tool here connects to the desktop chat client, delivers a message, joins a group or publishes a post.
 
 ## Try the demo
 

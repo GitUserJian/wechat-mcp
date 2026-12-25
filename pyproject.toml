@@ -5,14 +5,14 @@ build-backend = "hatchling.build"
 [project]
 name = "popcornnn-chatvault-mcp"
 version = "0.8.0"
-description = "ChatVault MCP: local-first Weixin 4.x MCP server & SQLCipher 4 decryptor for macOS & Windows with real-time sync, hybrid search, multi-account isolation, and guarded iLink send."
+description = "ChatVault MCP: on-device chat archive, SQLCipher 4 decryption, and retrieval MCP server for Desktop Chat 4.x on macOS & Windows with real-time sync, hybrid search, multi-account isolation, and guarded iLink send."
 readme = "README.md"
 license = { text = "GPL-3.0-or-later" }
 requires-python = ">=3.10"
 authors = [
     { name = "ChatVault MCP Contributors" }
 ]
-keywords = ["chatvault", "weixin", "mcp", "sqlcipher", "macos", "fastmcp"]
+keywords = ["chatvault", "desktop-chat", "chat-archive", "on-device", "mcp", "sqlcipher", "macos", "fastmcp"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: MacOS X",
