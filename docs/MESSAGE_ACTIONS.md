@@ -1,6 +1,6 @@
 # Targeted messages and offline actions
 
-**Use the reader for permitted local history. Use the sandbox to rehearse an action on synthetic data.** Neither path starts WeChat. An actual native quote, attachment or client mutation still needs [separate acceptance](ACCEPTANCE.md#native-acceptance-still-required). Never enter real conversations, credentials or files into a rehearsal.
+**Use the reader for permitted local history. Use the sandbox to rehearse an action on synthetic data.** Neither path starts Weixin. An actual native quote, attachment or client mutation still needs [separate acceptance](ACCEPTANCE.md#native-acceptance-still-required). Never enter real conversations, credentials or files into a rehearsal.
 
 ## Choose an interface
 
@@ -30,8 +30,8 @@ work="$(mktemp -d)"
 profile="$work/alpha"
 swift build --package-path companion --scratch-path "$work/build" -c release
 helper="$(swift build --package-path companion --scratch-path "$work/build" -c release --show-bin-path)/wechat-companion"
-wechat-mcp companion init-demo --profile "$profile" --name alpha --with-actions
-wechat-mcp companion client-config --profile "$profile" --companion "$helper" --action-sandbox
+chatvault-mcp companion init-demo --profile "$profile" --name alpha --with-actions
+chatvault-mcp companion client-config --profile "$profile" --companion "$helper" --action-sandbox
 ```
 
 The last command prints an MCP stdio entry. It does not install a service. The action demo grants `write` for its private synthetic workspace. This creates no native capability. A normal demo or registered profile cannot be upgraded by adding a server flag. Create a fresh action demo instead.
@@ -39,7 +39,7 @@ The last command prints an MCP stdio entry. It does not install a service. The a
 Use the printed entry or run the server directly from an MCP client with these arguments.
 
 ```sh
-wechat-mcp mcp --connection-profile "$profile" --companion "$helper" --action-sandbox
+chatvault-mcp mcp --connection-profile "$profile" --companion "$helper" --action-sandbox
 ```
 
 For this demo the target is `{"session":"wxid_alice","instance":"demo-alpha","generation":1}`. Use the actual values returned by discovery for any other fixture.

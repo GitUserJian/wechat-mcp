@@ -1,6 +1,6 @@
-# Contributing to `wechat-mcp`
+# Contributing to `ChatVault MCP`
 
-Thank you for helping improve `wechat-mcp`. All contributions are licensed under **GNU GPL-3.0-or-later**.
+Thank you for helping improve `ChatVault MCP` (`chatvault-mcp`). All contributions are licensed under **GNU GPL-3.0-or-later**.
 
 ## What to Expect
 
@@ -15,8 +15,8 @@ This is a one-person project. New issues and pull requests usually get a first r
 Requirements: macOS (CI targets `macos-15`), Python `>=3.10` (pull requests test `3.10` and `3.13`; `3.11` and `3.12` run daily), and `uv` or `pip`.
 
 ```bash
-git clone https://github.com/Popcornnnnnnnn/wechat-mcp.git
-cd wechat-mcp
+git clone https://github.com/Popcornnnnnnnn/chatvault-mcp.git
+cd chatvault-mcp
 uv venv && source .venv/bin/activate
 uv pip install -e ".[dev,media]"
 ```
@@ -46,15 +46,15 @@ pytest -q tests/test_sanitization.py
 python -m build
 ```
 
-## Testing Without Live WeChat Data
+## Testing Without Live Weixin Data
 
-You do **not** need a live WeChat database, Full Disk Access, or SIP debugging changes to develop or test CLI, MCP, media, dossier, or index features:
+You do **not** need a live Weixin database, Full Disk Access, or SIP debugging changes to develop or test CLI, MCP, media, dossier, or index features:
 
 ```bash
 TMPDEMO="$(mktemp -d)"
-wechat-mcp demo --dir "$TMPDEMO" --json
-wechat-mcp dossier wxid_alice --db-dir "$TMPDEMO/decrypted"
-wechat-mcp mcp --demo --demo-dir "$TMPDEMO" --core-only
+chatvault-mcp demo --dir "$TMPDEMO" --json
+chatvault-mcp dossier wxid_alice --db-dir "$TMPDEMO/decrypted"
+chatvault-mcp mcp --demo --demo-dir "$TMPDEMO" --core-only
 ```
 
 The end-to-end blank-`HOME` test in `tests/test_clean_env_e2e.py` also exercises `doctor`, `setup`, `demo`, `dossier`, `find`, and live stdio FastMCP JSON-RPC calls in an isolated temporary directory.

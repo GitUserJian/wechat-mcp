@@ -1,25 +1,25 @@
 {
-  "name": "wechat-mcp",
+  "name": "chatvault-mcp",
   "owner": {
     "name": "Popcornnnnnnnn",
     "url": "https://github.com/Popcornnnnnnnn"
   },
   "metadata": {
-    "description": "Local-first WeChat 4.x MCP server and agent skills for macOS and Windows.",
-    "version": "0.7.0"
+    "description": "Local-first Weixin 4.x chat archive, decryption, and retrieval MCP server and agent skills for macOS and Windows.",
+    "version": "0.8.0"
   },
   "plugins": [
     {
-      "name": "wechat-mcp",
-      "source": "./plugins/wechat-mcp",
-      "description": "Local-first WeChat 4.x MCP server (via uvx) and bundled setup/workflow skills.",
-      "version": "0.7.0",
+      "name": "chatvault-mcp",
+      "source": "./plugins/chatvault-mcp",
+      "description": "Local-first Weixin 4.x chat archive & retrieval MCP server (via uvx) and bundled setup/workflow skills.",
+      "version": "0.8.0",
       "license": "GPL-3.0-or-later",
-      "homepage": "https://github.com/Popcornnnnnnnn/wechat-mcp",
-      "repository": "https://github.com/Popcornnnnnnnn/wechat-mcp",
+      "homepage": "https://github.com/Popcornnnnnnnn/chatvault-mcp",
+      "repository": "https://github.com/Popcornnnnnnnn/chatvault-mcp",
       "author": {
-        "name": "WeChat MCP Contributors",
-        "url": "https://github.com/Popcornnnnnnnn/wechat-mcp"
+        "name": "ChatVault MCP Contributors",
+        "url": "https://github.com/Popcornnnnnnnn/chatvault-mcp"
       }
     }
   ]
