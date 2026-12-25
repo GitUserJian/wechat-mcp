@@ -10,6 +10,6 @@
 - [ ] Zero real `wxid`, `uin`, `keys.json`, `api-token`, decryption keys, Bearer tokens, chat contents, or hardcoded `/Users/<name>` paths appear in the diff
 - [ ] Relevant documentation (`docs/TOOLS.md`, `docs/CONFIG.md`) is updated if CLI flags, MCP tools, REST endpoints, or config keys changed
 
-## Redacted `wechat-mcp doctor --json` Summary (Optional)
+## Redacted `chatvault-mcp doctor --json` Summary (Optional)
 
 <!-- Only include if relevant to environment/packaging changes. NEVER paste `keys.json`, `api-token`, real `wxid`, `uin`, or tokens! -->

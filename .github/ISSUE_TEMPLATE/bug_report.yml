@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a reproducible bug in wechat-mcp
+description: Report a reproducible bug in ChatVault MCP
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -11,18 +11,18 @@ body:
   - type: input
     id: version
     attributes:
-      label: wechat-mcp Version
-      description: Run `wechat-mcp --version`
-      placeholder: "wechat-mcp, version 0.2.2"
+      label: ChatVault MCP Version
+      description: Run `chatvault-mcp --version`
+      placeholder: "chatvault-mcp, version 0.8.0"
     validations:
       required: true
 
   - type: input
     id: environment
     attributes:
-      label: macOS & WeChat Version
-      description: Your macOS version, architecture, Python version, and macOS WeChat 4.x build
-      placeholder: "macOS 15.x (arm64), Python 3.12, WeChat 4.1.x"
+      label: OS & Weixin Version
+      description: Your macOS/Windows version, architecture, Python version, and Weixin 4.x build
+      placeholder: "macOS 15.x (arm64), Python 3.12, Weixin 4.2.x"
     validations:
       required: true
 
@@ -30,15 +30,15 @@ body:
     id: description
     attributes:
       label: Description & Steps to Reproduce
-      description: What happened, what you expected, and exact CLI/MCP steps to reproduce (verify against `wechat-mcp demo` when possible).
+      description: What happened, what you expected, and exact CLI/MCP steps to reproduce (verify against `chatvault-mcp demo` when possible).
     validations:
       required: true
 
   - type: textarea
     id: doctor_output
     attributes:
-      label: Redacted `wechat-mcp doctor --json` Output
-      description: Paste the output of `wechat-mcp doctor --json` after verifying no local usernames or private paths remain.
+      label: Redacted `chatvault-mcp doctor --json` Output
+      description: Paste the output of `chatvault-mcp doctor --json` after verifying no local usernames or private paths remain.
       render: json
 
   - type: textarea

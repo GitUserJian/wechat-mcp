@@ -6,18 +6,18 @@ Export an authorized local snapshot and inspect each result before saving files.
 
 ## Try a local export
 
-Run from the checkout with the CLI and Swift toolchain already available. Use this fresh synthetic profile for every example below. The generated observation lasts one hour. No WeChat account or credentials are required.
+Run from the checkout with the CLI and Swift toolchain already available. Use this fresh synthetic profile for every example below. The generated observation lasts one hour. No Weixin account or credentials are required.
 
 ```sh
 work="$(mktemp -d)"
 profile="$work/alpha"
 swift build --disable-sandbox --package-path companion --scratch-path "$work/build" -c release
 helper="$(swift build --package-path companion --scratch-path "$work/build" -c release --show-bin-path)/wechat-companion"
-wechat-mcp companion init-demo --profile "$profile" --name alpha --with-media
-wechat-mcp companion client-config --profile "$profile" --companion "$helper" --media-tools
+chatvault-mcp companion init-demo --profile "$profile" --name alpha --with-media
+chatvault-mcp companion client-config --profile "$profile" --companion "$helper" --media-tools
 
 profile_media_job() {
-  wechat-mcp companion media-job "$1" --profile "$profile" --companion "$helper"
+  chatvault-mcp companion media-job "$1" --profile "$profile" --companion "$helper"
 }
 
 target='{"session":"wxid_alice","instance":"demo-alpha","generation":1}'
@@ -31,7 +31,7 @@ printf '{"job_id":"%s"}\n' "$job" | profile_media_job save
 
 This sample reports `partial` because several attachments are missing. Look for `chat.md` and available files in the returned private directory. Each missing item has its own reason. Saving again refuses to overwrite the directory. If the process exits during a copy, retrying `save` on that job reclaims only its recorded private staging directory. A replaced directory or an unexpected file stops recovery. After a completed rename the existing output always wins. To exercise cancellation, use a fresh key, run one step and call `cancel` before the remaining steps. Reopen the same profile and query `get` by job ID.
 
-For an existing **registered** profile, `wechat-mcp companion init-media --profile DIR` creates only the private store. Supply an owner-authorized, [account-bound snapshot](COMPANION.md) and a fresh registration with both `read` and `media` permission. No automatic discovery or client data import occurs. Run `wechat-mcp mcp --connection-profile DIR --companion /absolute/path/to/wechat-companion --media-tools`. The default profile still offers nine tools. The flag adds the two scoped message reads and these ten tools, for 21 total. Opting into the separate [action sandbox](MESSAGE_ACTIONS.md) on a synthetic profile gives 26.
+For an existing **registered** profile, `chatvault-mcp companion init-media --profile DIR` creates only the private store. Supply an owner-authorized, [account-bound snapshot](COMPANION.md) and a fresh registration with both `read` and `media` permission. No automatic discovery or client data import occurs. Run `chatvault-mcp mcp --connection-profile DIR --companion /absolute/path/to/wechat-companion --media-tools`. The default profile still offers nine tools. The flag adds the two scoped message reads and these ten tools, for 21 total. Opting into the separate [action sandbox](MESSAGE_ACTIONS.md) on a synthetic profile gives 26.
 
 ## Stdio and CLI arguments
 

@@ -1,6 +1,6 @@
 # Contacts, groups, Moments and notes
 
-Use one [connection profile](COMPANION.md) to search a directory, inspect a group, read a timeline or note, and export a private Moments ZIP. Each call selects one instance and login generation. Registered profiles only read an explicitly bound copy. A synthetic demo can also rehearse changes. No tool here connects to WeChat, delivers a message, joins a group or publishes a post.
+Use one [connection profile](COMPANION.md) to search a directory, inspect a group, read a timeline or note, and export a private Moments ZIP. Each call selects one instance and login generation. Registered profiles only read an explicitly bound copy. A synthetic demo can also rehearse changes. No tool here connects to Weixin, delivers a message, joins a group or publishes a post.
 
 ## Try the demo
 
@@ -11,14 +11,14 @@ work="$(mktemp -d)"
 profile="$work/social"
 swift build --package-path companion --scratch-path "$work/build" -c release
 helper="$(swift build --package-path companion --scratch-path "$work/build" -c release --show-bin-path)/wechat-companion"
-wechat-mcp companion init-demo --with-social --name alpha --profile "$profile"
-wechat-mcp companion client-config --profile "$profile" --companion "$helper" --social-tools
+chatvault-mcp companion init-demo --with-social --name alpha --profile "$profile"
+chatvault-mcp companion client-config --profile "$profile" --companion "$helper" --social-tools
 ```
 
 The demo starts with two contacts named Alice. Open the picker and compare IDs. Enter `/alice` to search, `p` for people, `g` for groups, `a` for all sections, `n` or `b` to page and `q` to cancel. A number selects the corresponding row only after a fresh check. Set `--language zh` for Chinese. The picker writes its interface to stderr and a single result to stdout.
 
 ```sh
-wechat-mcp companion social pick --profile "$profile" --companion "$helper" \
+chatvault-mcp companion social pick --profile "$profile" --companion "$helper" \
   --instance demo-alpha --generation 1 --language en --limit 5
 ```
 
@@ -26,7 +26,7 @@ Other owner commands read one JSON argument object from stdin, with a 64 KiB lim
 
 ```sh
 social_demo() {
-  wechat-mcp companion social --profile "$profile" --companion "$helper" "$@"
+  chatvault-mcp companion social --profile "$profile" --companion "$helper" "$@"
 }
 printf '%s\n' '{"login":{"instance":"demo-alpha","generation":1},"query":"Alice"}' | social_demo search
 printf '%s\n' '{"login":{"instance":"demo-alpha","generation":1},"note_id":"9003","check_media":true}' | social_demo note
@@ -37,7 +37,7 @@ The one-time demo registration ages out after one hour. Use a new private direct
 
 ## Choose the surface
 
-Use `--connection-profile` and `--companion` on `wechat-mcp mcp`, or `--profile` and `--companion` on `companion client-config`. The following options are stdio-only. The default connection profile keeps its nine tools. The standard 48-tool server and its 38-tool core are unchanged.
+Use `--connection-profile` and `--companion` on `chatvault-mcp mcp`, or `--profile` and `--companion` on `companion client-config`. The following options are stdio-only. The default connection profile keeps its nine tools. The standard 48-tool server and its 38-tool core are unchanged.
 
 | Choice | Added tools | Effect |
 | --- | --- | --- |

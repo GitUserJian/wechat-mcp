@@ -1,5 +1,5 @@
 name: Feature Request
-description: Propose a new feature or improvement for wechat-mcp
+description: Propose a new feature or improvement for ChatVault MCP
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
@@ -35,5 +35,5 @@ body:
     attributes:
       label: Design Alignment
       options:
-        - label: This proposal keeps `wechat-mcp` local-first, read-only by default, and free of personal data or OS security bypasses.
+        - label: This proposal keeps `ChatVault MCP` local-first, read-only by default, and free of personal data or OS security bypasses.
           required: true
