@@ -2,7 +2,7 @@
 
 A deterministic, idempotent reply loop layered on the existing read API. It reads
 inbound messages, matches configurable rules, durably queues replies, and delivers
-them through a pluggable **send transport**. The real Weixin send primitive plugs
+them through a pluggable **send transport**. The real Desktop Chat 4.x send primitive plugs
 into that transport; until then the default transport is a no-op that keeps replies
 `unwired` in the ledger.
 
@@ -133,7 +133,7 @@ See [architecture](ARCHITECTURE.md) for persistence and [decisions](DECISIONS.md
 ## CGEvent send transport (`wxsend`)
 
 An optional injection-free send helper — maintained in the companion open-source
-repository [Popcornnnnnnnn/wechat-send-bridge](https://github.com/Popcornnnnnnnn/wechat-send-bridge) — drives the official Weixin UI with synthetic events (open chat by search, verify recipient header with Apple Vision OCR, paste body, click Send).
+repository [Popcornnnnnnnn/wechat-send-bridge](https://github.com/Popcornnnnnnnn/wechat-send-bridge) — drives the 4.x desktop chat client UI with synthetic events (open chat by search, verify recipient header with Apple Vision OCR, paste body, click Send).
 
 ```
 chatvault-mcp reply --rules rules.json \
@@ -144,7 +144,7 @@ It reads the standard transport JSON on stdin. For the search step it uses
 `display_name` (top-level, or `metadata.display_name`). The pipeline fills that in
 automatically: a rule's optional `target_name` wins; otherwise it resolves the session
 with `HistoryReader.sender.resolve_display_name` (this returns the localized name, e.g.
-`文件传输助手`, so set `target_name` when your Weixin UI is in another language);
+`文件传输助手`, so set `target_name` when your desktop chat client UI is in another language);
 otherwise it falls back to the raw session id.
 
 Rules example with an explicit display name:
@@ -159,9 +159,9 @@ Requirements / caveats:
 - The helper needs **Accessibility** permission (it posts `CGEvent`).
 - It uses window-relative coordinates; retune with `wxsend bounds` + `WS_*` env if the
   window is resized.
-- Weixin's login panel is Secure-Input protected, so log in manually; `wxsend` drives
+- The desktop chat client's login panel is Secure-Input protected, so log in manually; `wxsend` drives
   the logged-in window only.
-- **Draft-only staging (`draft_only=True` / `chatvault-mcp send --stage`):** When pairing with `wechat-send-bridge` (`POST /send`), passing `draft_only=True` in `wechat_core_send_text` or `--stage` in `chatvault-mcp send` pastes the draft into the Weixin composer without pressing Send, fails closed unless the adapter confirms `state="staged"` (or `draft_only=true` when `state` is omitted), records `state="staged"` in `chatvault-mcp`'s local `OutboundLedger` without consuming local send-rate/daily quotas (note: `wechat-send-bridge`'s own `SendGuard` still tracks staged requests in its guard/dedupe windows), handles bridge HTTP `202` `approval_required` responses with valid IDs as `awaiting_approval` without triggering retries, and blocks reusing the same `idempotency_key` across draft and non-draft sends.
+- **Draft-only staging (`draft_only=True` / `chatvault-mcp send --stage`):** When pairing with `wechat-send-bridge` (`POST /send`), passing `draft_only=True` in `wechat_core_send_text` or `--stage` in `chatvault-mcp send` pastes the draft into the desktop chat composer without pressing Send, fails closed unless the adapter confirms `state="staged"` (or `draft_only=true` when `state` is omitted), records `state="staged"` in `chatvault-mcp`'s local `OutboundLedger` without consuming local send-rate/daily quotas (note: `wechat-send-bridge`'s own `SendGuard` still tracks staged requests in its guard/dedupe windows), handles bridge HTTP `202` `approval_required` responses with valid IDs as `awaiting_approval` without triggering retries, and blocks reusing the same `idempotency_key` across draft and non-draft sends.
 
 ## Safety & Outbound Guardrails
 
@@ -179,7 +179,7 @@ By default (`SendSafetyPolicy`), both `chatvault-mcp send` / `wechat_core_send_t
   - Normalized duplicate/broadcast dedupe within `300s` (`CHATVAULT_SEND_DEDUPE_WINDOW_SECONDS`, max `2` other distinct targets via `CHATVAULT_SEND_MAX_IDENTICAL_TARGETS`)
 - **Quiet hours & jitter**: Optional `CHATVAULT_SEND_QUIET_HOURS="HH:MM-HH:MM"` (supports overnight spans such as `"23:30-07:30"`, with `filehelper` exempt when `CHATVAULT_SEND_QUIET_HOURS_EXEMPT_SELF=1`). `ReplyEngine` also applies bounded human-like spacing (`CHATVAULT_REPLY_JITTER_MIN_SECONDS=2.0` to `CHATVAULT_REPLY_JITTER_MAX_SECONDS=6.0`) between deliveries and defers remaining `pending` rows cleanly without failing them if a rate/quota/quiet-hours/pause gate hits. Distinct queued work blocked by a temporary duplicate window is deferred. The original held operation is never requeued.
 - **Circuit breaker**: `2` consecutive failed or uncertain outcomes (`CHATVAULT_SEND_CIRCUIT_BREAKER_THRESHOLD=2`) automatically pause the queue (`paused=1`, `paused_reason="circuit_breaker: ..."`). Inspect and clear with `chatvault-mcp send-queue resume` or `wechat_core_queue_control(paused=False)`.
-- **Optional human approval queue (`CHATVAULT_SEND_APPROVAL_MODE`) & bridge control**: `"off"` (default), `"non_allowlist"`, or `"all"`. Note: for **macOS Weixin 4.2+** (`NSWindowSharingNone`), prefer `BRIDGE_TRANSPORT=ilink` (`chatvault-mcp setup --outbound --outbound-mode ilink`) instead of GUI `wxsend`. Local and loopback bridge approvals/iLink senders are managed via CLI:
+- **Optional human approval queue (`CHATVAULT_SEND_APPROVAL_MODE`) & bridge control**: `"off"` (default), `"non_allowlist"`, or `"all"`. Note: for **macOS Desktop Chat 4.2+** (`NSWindowSharingNone`), prefer `BRIDGE_TRANSPORT=ilink` (`chatvault-mcp setup --outbound --outbound-mode ilink`) instead of GUI `wxsend`. Local and loopback bridge approvals/iLink senders are managed via CLI:
   ```bash
   chatvault-mcp send-queue status
   chatvault-mcp send-queue list

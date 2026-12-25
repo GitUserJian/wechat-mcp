@@ -1,4 +1,4 @@
-# Independent Weixin capabilities
+# Independent Desktop Chat 4.x capabilities
 
 Keep existing local history, media and search available without a desktop integration. Phases 0 through 7 use synthetic accounts and local fixtures for acceptance. A separate native gate remains open. No offline result proves a real client session, outbound delivery, installation or distribution.
 
@@ -39,7 +39,7 @@ Two accounts may use the same conversation ID. Two instances may also claim the 
 | P3 | Bind reviewed actions to the selected profile, instance, login generation, conversation and source. Test both overlapping profiles and two MCP workers on one profile |
 | P4 | Isolate job stores, asset evidence, owner approvals and rules by profile, exact conversation, instance and generation. Recheck the scope before releasing bytes |
 | P5 | Bind social reads, archive access, approvals and receipts to one profile and login. Verify that independent workers cannot exchange confirmations |
-| P6 | Select one of up to eight private workspaces by instance, account tag and generation. The selector never launches a Weixin client |
+| P6 | Select one of up to eight private workspaces by instance, account tag and generation. The selector never launches a desktop chat client |
 | P7 | Recheck both synthetic profiles after restart. Reject crossed login handles and prove that revoking one leaves the other ready. Revalidate separately authorized combinations by build. Two synthetic servers do not establish that a particular client supports concurrent logins |
 
 ### Native Mac feasibility check

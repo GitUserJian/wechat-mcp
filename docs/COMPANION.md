@@ -4,7 +4,7 @@ Use one private directory and one MCP process per account. Each profile has its 
 
 Use the existing `chatvault-mcp mcp` command without profile options to keep the standard 48 tools or 38 core tools. The connection profile exposes [nine read-only tools](TOOLS.md#connection-profile) by default. Add `--message-tools` for session summaries and counts. The default profile catalog has no send, sync, import, export, queue-control or permission-changing tool. Only a new synthetic demo with explicit flags can expose the [action rehearsal](MESSAGE_ACTIONS.md). See [multiple accounts and client launches](ROADMAP.md#multiple-accounts-and-client-launches) for the launch boundary.
 
-## Try it without a Weixin account
+## Try it without a Desktop Chat 4.x account
 
 From a checkout with the Python package installed and Swift 5.9 or newer on macOS, build the standalone helper in a scratch directory. These examples use synthetic data. They do not install a service or change any client configuration.
 
@@ -34,7 +34,7 @@ A trusted helper answers `--build-info` without attaching a profile. The [mainte
 
 ## Native window check
 
-To check a Mac desktop without opening Weixin, use an owner-controlled build of [`wechat-desk`](DESKTOP.md#try-the-demo). Supply the absolute path of the project executable. No profile or existing server is required.
+To check a Mac desktop without opening the desktop chat client, use an owner-controlled build of [`wechat-desk`](DESKTOP.md#try-the-demo). Supply the absolute path of the project executable. No profile or existing server is required.
 
 ```sh
 chatvault-mcp companion window-status --app "$desk"
@@ -173,7 +173,7 @@ Publish a full inventory through `chatvault-mcp companion register --profile DIR
 }
 ```
 
-- Use Unix seconds for `observed_at`. The accepted future clock skew is five seconds. The expected build is a publisher label. It cannot serve as evidence of any Weixin version.
+- Use Unix seconds for `observed_at`. The accepted future clock skew is five seconds. The expected build is a publisher label. It cannot serve as evidence of any Desktop Chat 4.x version.
 - A document may contain at most 32 instances, 128 conversations per instance and 256 retained events per conversation within 256 KiB. Use distinct instance IDs and distinct conversation IDs in each instance. The event array is a contiguous suffix ending at `head`. The three change kinds are `messages_changed`, `media_changed` and `snapshot_changed`. Message payloads are outside this protocol.
 - The profile owner and publisher are trusted to label observations truthfully. The protocol checks shape, scope, freshness and continuity. No component independently authenticates a live desktop login.
 - An optional private snapshot belongs at `DIR/snapshot/decrypted` in the existing reader format. Its publisher must supply `binding.json` inside that directory containing only `{"account":"<matching digest>"}`. Local media for registered snapshots belongs beneath `DIR/snapshot/media`. Use owner-only directories and regular files. No component automatically imports a daily profile, fetches missing bytes or starts synchronization.

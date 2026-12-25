@@ -6,7 +6,7 @@ Export an authorized local snapshot and inspect each result before saving files.
 
 ## Try a local export
 
-Run from the checkout with the CLI and Swift toolchain already available. Use this fresh synthetic profile for every example below. The generated observation lasts one hour. No Weixin account or credentials are required.
+Run from the checkout with the CLI and Swift toolchain already available. Use this fresh synthetic profile for every example below. The generated observation lasts one hour. No Desktop Chat 4.x account or credentials are required.
 
 ```sh
 work="$(mktemp -d)"

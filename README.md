@@ -9,7 +9,9 @@
 
 **English** | [简体中文](README_CN.md)
 
-Local-first chat archive, decryption, and retrieval MCP server for Weixin 4.x — pure-Python SQLCipher 4 decryptor, hybrid search engine, REST API (`:8300`), and guarded send bridge (`GPL-3.0-or-later`). Full support targets macOS (Weixin 4.0, 4.1, and 4.2); Windows Phase 1 covers BYOK decryption, queries, MCP, REST, `demo`, and iLink outbound.
+On-device chat archive, decryption, and retrieval MCP server for Desktop Chat 4.x — pure-Python SQLCipher 4 decryptor, hybrid search engine, REST API (`:8300`), and guarded send bridge (`GPL-3.0-or-later`). Full support targets macOS (4.0, 4.1, and 4.2 desktop chat clients); Windows Phase 1 covers BYOK decryption, queries, MCP, REST, `demo`, and iLink outbound.
+
+**Platform fingerprint:** Targets Desktop Chat 4.x (4.0 / 4.1 / 4.2) local containers using SQLCipher 4 shards, `.dat` media (V1/V2), `sns.db` (Moments), `favorite.db` (Favorites), `wxid_` / `@chatroom` IDs, Full Disk Access / LLDB / APFS shadow bootstrap, and optional 1:1 iLink Bot outbound.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-en-dark.svg">
@@ -38,9 +40,9 @@ Install the bundled agent skills (`chatvault-mcp-setup` and `chatvault-mcp`) wit
 | **Anti-recall** | Dual-signal archival (`chatvault-mcp recall`, recall MCP tools, `/api/recalls`) plus automatic in-place restoration at the original chronological position in message reads, context, timeline, and exports (`include_recalls=True`, `--no-include-recalls` to disable) | Requires `chatvault-mcp recall` running before messages are revoked; restores inside ChatVault MCP surfaces only, never modifies the desktop client |
 | **Key extraction (`keys`)** | 4.0/4.1 Mach VM live scan (`--method vm`), 4.2+ non-sudo LLDB RW memory scan (`-m lldb`, no restart), APFS Shadow Bootstrap (`--shadow-bootstrap`), BYOK (`--import`, `--discover-external`, `--passphrase-file`), offline V2 `.dat` image key derivation (`--image-keys-only`), Page 1 HMAC checks, Keychain salt-rotation auto-heal | File access and developer settings do not confirm debugger access. If blocked, keep macOS protections enabled. Use `import-zip` and imported-archive search for exported conversations only. |
 | **Sync, search, and exports** | Continuous `kqueue` incremental sync (`sync --watch`), macOS LaunchAgent (`daemon`), MCP pre-query auto-sync, SQLite FTS5 + loopback Ollama/OpenAI vector RRF hybrid search, read-only watch triggers, zero-SIP merge-forward ZIP import (`import-zip`), HTML reports (`report`), private Obsidian/HTML/CSV/JSONL export (`export`) | Local-only loopback embeddings; `kqueue` falls back to polling on Windows |
-| **Media, OCR, and STT** | Plain/XOR/V1/V2 `.dat` images, Apple Vision OCR, native MCP `ImageContent` (`return_image=True`), SILK v3 (`pilk`) and `OPUS_RAW_V1` (`libopus`) to WAV, local Whisper/custom STT, PDFKit/OOXML document text extraction, local `.mp4` video export | Local cached media only; no remote download from Tencent servers; videos are not auto-indexed |
+| **Media, OCR, and STT** | Plain/XOR/V1/V2 `.dat` images, Apple Vision OCR, native MCP `ImageContent` (`return_image=True`), SILK v3 (`pilk`) and `OPUS_RAW_V1` (`libopus`) to WAV, local Whisper/custom STT, PDFKit/OOXML document text extraction, local `.mp4` video export | Local cached media only; no remote download from upstream servers; videos are not auto-indexed |
 | **MCP and REST** | 48 FastMCP tools (or 38 with `--core-only`), native MCP Resources and Prompts, SSE push (`:8301`), bearer-authenticated REST API (`:8300`) | Unified fail-closed `privacy_scope` (`excluded_contacts`, `excluded_groups`, `excluded_tags`, `--redact`); REST returns HTTP `503` if privacy metadata is unreadable |
-| **Multi-account (dual Weixin)** | Concurrent isolated sync, LaunchAgent daemons, 38-tool MCP servers (e.g. primary + secondary instances), inode-pinned `companion session-counts`, storage overlap checks (`maintenance isolation`), and dual zero-focus iLink send/receive | Live-verified on macOS Weixin 4.2.1. See [Multi-account isolation](#multi-account-isolation) |
+| **Multi-account (dual-client)** | Concurrent isolated sync, LaunchAgent daemons, 38-tool MCP servers (e.g. primary + secondary instances), inode-pinned `companion session-counts`, storage overlap checks (`maintenance isolation`), and dual zero-focus iLink send/receive | Live-verified on macOS Desktop Chat 4.2.1. See [Multi-account isolation](#multi-account-isolation) |
 | **Outbound send (off by default)** | 4.2+ default: official 1:1 iLink Bot (`setup --outbound --outbound-mode ilink`) + draft staging (`send --stage`) via the companion send bridge (`v0.3.0+`, see [docs/REPLY.md](docs/REPLY.md)). 4.0/4.1: desktop `wxsend`. Allowlist-only, quotas, circuit breaker, `send-queue` approval, and P1 idempotent operation receipts (`operation_get`, `reconcile`) | Disabled until configured. Groups and XML blocked. `wxsend` is blocked on 4.2 by window-sharing restrictions. Uncertain (`submitted`/`unknown`) sends never auto-replay |
 
 ### Platform and version matrix
@@ -76,7 +78,7 @@ Install the bundled agent skills (`chatvault-mcp-setup` and `chatvault-mcp`) wit
   <img alt="ChatVault MCP dual-account and multi-account isolation" src="docs/assets/multi-account-en-light.svg">
 </picture>
 
-- **Full runtime separation**: Run separate config, `keys.json`, decrypted snapshot directory, LaunchAgent daemon, named MCP server instances (e.g. `chatvault`, `chatvault-b`), and optional iLink Bot bridge per running Weixin account.
+- **Full runtime separation**: Run separate config, `keys.json`, decrypted snapshot directory, LaunchAgent daemon, named MCP server instances (e.g. `chatvault`, `chatvault-b`), and optional iLink Bot bridge per running Desktop Chat 4.x account.
 - **Fail-closed verification**: `chatvault-mcp maintenance isolation` blocks overlapping storage paths, and `chatvault-mcp companion session-counts` pins source device/inode identities and rejects crossed snapshots with `snapshot_mismatch`.
 - **Zero GUI focus stealing**: Background sync uses `kqueue`, key extraction on 4.2+ uses non-sudo LLDB RW memory scanning, and dual-account sending uses official iLink Bots without UI clicks.
 
@@ -85,7 +87,7 @@ Install the bundled agent skills (`chatvault-mcp-setup` and `chatvault-mcp`) wit
 
 ### Prerequisites and install
 
-1. Grant **Full Disk Access** to your terminal or IDE in **System Settings > Privacy & Security** so it can read the local Weixin 4.x container directory (see [docs/CONFIG.md](docs/CONFIG.md) for exact paths).
+1. Grant **Full Disk Access** to your terminal or IDE in **System Settings > Privacy & Security** so it can read the local Desktop Chat 4.x container directory (see [docs/CONFIG.md](docs/CONFIG.md) for exact paths).
 2. Enable LLDB developer attachment if using live key extraction:
    ```bash
    sudo DevToolsSecurity -enable

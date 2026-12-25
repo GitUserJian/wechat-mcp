@@ -1,6 +1,6 @@
 # Private desktop workspace
 
-Use the independent macOS window to edit reply rules, test a message, compare group rosters and review local alerts. Each workspace belongs to one explicitly registered instance and login generation. **Nothing connects to the Weixin app, sends a message, collects money or publishes a notification.** No credentials, client installation or listening service are needed.
+Use the independent macOS window to edit reply rules, test a message, compare group rosters and review local alerts. Each workspace belongs to one explicitly registered instance and login generation. **Nothing connects to the desktop chat client, sends a message, collects money or publishes a notification.** No credentials, client installation or listening service are needed.
 
 ## Try the demo
 
@@ -29,7 +29,7 @@ printf '%s\n' '{"login":{"instance":"demo-alpha","generation":1}}' | desktop_dem
 chatvault-mcp companion client-config --profile "$profile" --companion "$helper" --desktop-tools
 ```
 
-The last command prints a client entry. It leaves existing client settings untouched. Start the window interactively with `chatvault-mcp companion desktop --profile "$profile" --profile "$other" --companion "$helper" --app "$desk"`. Closing the main window ends this local session. One profile opens directly. Two to eight profiles require a choice. Compare the instance, account tag and generation even if the names look identical. This selector never starts a second Weixin client.
+The last command prints a client entry. It leaves existing client settings untouched. Start the window interactively with `chatvault-mcp companion desktop --profile "$profile" --profile "$other" --companion "$helper" --app "$desk"`. Closing the main window ends this local session. One profile opens directly. Two to eight profiles require a choice. Compare the instance, account tag and generation even if the names look identical. This selector never starts a second desktop chat client.
 
 1. Choose **demo-alpha**, then **Reply rules → Launch checklist**. Enter `checklist` for the sample group. **Test rule** previews the selected rule while it is off and leaves the cursor unchanged.
 2. Select **Enable**. Inspect the audience and the file attachment before confirming. Enter the sample again. **Rehearse** uses active rules in priority order and records one synthetic observation. Advance the text and file separately in the receipt. Return through **Decisions → Receipts** after a restart.
