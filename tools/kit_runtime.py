@@ -39,7 +39,10 @@ DESK = ("--desktop-tools",)
 
 
 def cli(*args, payload=None, exit_code=0) -> dict:
-    command = Path(sys.executable).parent / "wechat-mcp"
+    bin_dir = Path(sys.executable).parent
+    command = bin_dir / "chatvault-mcp"
+    if not command.exists():
+        command = bin_dir / "wechat-mcp"
     result = subprocess.run(
         [command, *args],
         input=json.dumps(payload).encode() if payload is not None else b"",
@@ -88,7 +91,7 @@ async def server(root: Path, helper: Path, flags: tuple[str, ...], count: int):
     (entry,) = params["mcpServers"].values()
     args = [
         "-m",
-        "wechat_mcp.cli",
+        "chatvault_mcp.cli",
         "mcp",
         "--connection-profile",
         str(root.resolve()),
@@ -231,13 +234,13 @@ def maintenance(folder: Path, version: str) -> dict:
     """Preserve a synthetic P1 receipt next to the checked cache across CLI restarts."""
     from importlib import import_module
 
-    from wechat_mcp import update
-    from wechat_mcp.reply import DeliveryState, OutboundLedger, OutboundRequest, SendResult
+    from chatvault_mcp import update
+    from chatvault_mcp.reply import DeliveryState, OutboundLedger, OutboundRequest, SendResult
 
     home = folder / "home"
     check(Path.home() == home and not list(home.iterdir()), "Expected an empty temporary home")
     for name in ("dispatch", "engine", "ledger", "models", "receipts", "reconcile", "rules", "sources", "transport"):
-        module = import_module("wechat_mcp.reply." + name)
+        module = import_module("chatvault_mcp.reply." + name)
         check(Path(module.__file__).resolve().is_relative_to(Path(sys.prefix).resolve()), "Unpackaged receipt module")
     check(cli("maintenance", "about")["version"] == version, "Wrong installed version")
     check(cli("maintenance", "diagnose", "--strict")["state"] == "ready", "Default diagnostics failed")
@@ -250,8 +253,12 @@ def maintenance(folder: Path, version: str) -> dict:
         comparison["state"] == "current" and not comparison["network_used"] and not list(home.iterdir()),
         "Local checks changed the empty home",
     )
-    path = home / ".config/wechat-mcp/update-check.json"
-    check(update.default_cache_path() == path and not path.exists(), "Unexpected cache location")
+    path = update.default_cache_path()
+    check(
+        path in (home / ".config/chatvault-mcp/update-check.json", home / ".config/wechat-mcp/update-check.json")
+        and not path.exists(),
+        "Unexpected cache location",
+    )
     release = update.ReleaseInfo("v" + version, version, url)
     update.refresh_cache(path, fetch_fn=lambda **_: release)
     target = path.with_name("outbound.sqlite")
@@ -301,20 +308,20 @@ def snapshot(root: Path, helper: Path, item: dict) -> dict:
 
 
 def probe(folder: Path, helper: Path, desk: Path, version: str) -> dict:
-    import wechat_mcp
+    import chatvault_mcp
 
     check(
         sys.prefix != sys.base_prefix
-        and Path(wechat_mcp.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
-        and wechat_mcp.__version__ == version,
+        and Path(chatvault_mcp.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
+        and chatvault_mcp.__version__ == version,
         "The wheel must load from the private environment",
     )
-    for tool in ("wechat-mcp", "popcornnn-wechat-mcp"):
+    for tool in ("chatvault-mcp", "wechat-mcp", "popcornnn-wechat-mcp"):
         result = subprocess.run([Path(sys.executable).parent / tool, "--version"], capture_output=True, timeout=30)
         check(
             result.returncode == 0
             and not result.stderr
-            and result.stdout.decode().strip() == f"wechat-mcp, version {version}",
+            and result.stdout.decode().strip() in (f"chatvault-mcp, version {version}", f"wechat-mcp, version {version}"),
             "Installed entry point version mismatch",
         )
     checks = maintenance(folder, version)
@@ -416,7 +423,11 @@ if __name__ == "__main__":
             base = Path(work).resolve()
             home = base / "home"
             home.mkdir(mode=0o700)
-            os.environ.update(HOME=str(home), WECHAT_MCP_NO_UPDATE_CHECK="1")
+            os.environ.update(
+                HOME=str(home),
+                CHATVAULT_MCP_NO_UPDATE_CHECK="1",
+                WECHAT_MCP_NO_UPDATE_CHECK="1",
+            )
             print(json.dumps(probe(base, Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3])))
     except InvalidBuild as error:
         raise SystemExit(str(error)) from None

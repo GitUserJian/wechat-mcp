@@ -33,7 +33,7 @@ struct Workbench {
             return
         }
         guard args.isEmpty, isatty(STDIN_FILENO) == 0, isatty(STDOUT_FILENO) == 0 else {
-            FileHandle.standardError.write(Data("Start the window with wechat-mcp companion desktop.\n".utf8))
+            FileHandle.standardError.write(Data("Start the window with chatvault-mcp companion desktop.\n".utf8))
             exit(EXIT_FAILURE)
         }
         app.setActivationPolicy(.regular)
@@ -135,7 +135,7 @@ final class DesktopApplication: NSObject, NSApplicationDelegate, NSWindowDelegat
             self?.reader?.close()
             self?.reader = nil
         }
-        update("WeChat MCP")
+        update("ChatVault MCP")
         window.center()
         show()
         let center = NSWorkspace.shared.notificationCenter

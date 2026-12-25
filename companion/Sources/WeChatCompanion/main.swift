@@ -153,7 +153,7 @@ if Array(CommandLine.arguments.dropFirst()) == ["--build-info"] {
 
 guard CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--directory-fd",
       let directory = Int32(CommandLine.arguments[2]), directory > 2 else {
-    FileHandle.standardError.write(Data("Use wechat-mcp companion status with an explicit profile.\n".utf8))
+    FileHandle.standardError.write(Data("Use chatvault-mcp companion status with an explicit profile.\n".utf8))
     exit(64)
 }
 do {

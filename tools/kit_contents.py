@@ -19,7 +19,7 @@ import zipfile
 from email.parser import BytesParser
 from pathlib import Path, PurePosixPath
 
-PROJECT = "popcornnn-wechat-mcp"
+PROJECT = "popcornnn-chatvault-mcp"
 STEM = PROJECT.replace("-", "_")
 REPORT = "offline.json"
 SCHEMA = "wechat.offline-build.v1"
@@ -40,6 +40,7 @@ ROOT_FILES = frozenset(
     }
 )
 ROOT_DIRS = (
+    "src/chatvault_mcp/",
     "src/wechat_mcp/",
     "companion/Sources/",
     "desktop/Sources/",
@@ -134,7 +135,11 @@ def _metadata(raw: bytes, version: str) -> None:
 
 
 def verify_wheel(path: Path, source: Path, members: set[str], version: str) -> None:
-    expected = {name.removeprefix("src/") for name in members if name.startswith("src/wechat_mcp/")}
+    expected = {
+        name.removeprefix("src/")
+        for name in members
+        if name.startswith(("src/chatvault_mcp/", "src/wechat_mcp/"))
+    }
     meta = f"{STEM}-{version}.dist-info/"
     record = meta + "RECORD"
     expected.update(meta + name for name in ("METADATA", "WHEEL", "licenses/LICENSE", "entry_points.txt", "RECORD"))

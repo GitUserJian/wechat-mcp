@@ -150,7 +150,7 @@ final class DeskModel: ObservableObject {
         error = ""
         note = ""
         focusedRule = ""
-        updateMenu?("WeChat MCP")
+        updateMenu?("ChatVault MCP")
         refreshID = UUID()
     }
 

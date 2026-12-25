@@ -77,7 +77,7 @@ enum Verification {
             let lang = zh ? "zh" : "en"
             model.languageOverride = zh
             model.colorOverride = zh ? .light : .dark
-            let menu = commands.build("WeChat MCP")
+            let menu = commands.build("ChatVault MCP")
             try assertThat(
                 model.startup["state"] != "blocked" && model.startup["state"] != .null
                     && model.maintenanceOptions["verification"].bool && !model.maintenanceOptions["can_check"].bool,

@@ -15,7 +15,7 @@ struct MaintenancePanel: View {
             HStack(spacing: 14) {
                 Brand()
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("WeChat MCP").font(.system(size: 19, weight: .semibold))
+                    Text("ChatVault MCP").font(.system(size: 19, weight: .semibold))
                     Text(m.t("桌面工作台", "Desktop workspace") + " · " + DeskBuild.version).captionStyle()
                 }
                 Spacer()
@@ -54,7 +54,7 @@ struct MaintenancePanel: View {
                 }
                 DividerLine()
                 HStack {
-                    Text(m.t("仅维护 WeChat MCP，不修改微信。", "Applies only to WeChat MCP. WeChat stays untouched."))
+                    Text(m.t("仅维护 ChatVault MCP，不修改微信。", "Applies only to ChatVault MCP. Weixin stays untouched."))
                         .captionStyle()
                     Spacer()
                     Button(m.t("重新检查本地状态", "Recheck locally")) {
@@ -169,7 +169,7 @@ private struct StartupChecks: View {
         Text(
             m.t(
                 "只检查本项目与所选工作区的本地登记信息。通过检查不能证明真实微信版本兼容。",
-                "Checks the local project and selected registration only. Live WeChat compatibility remains unverified."
+                "Checks the local project and selected registration only. Live Weixin compatibility remains unverified."
             )
         )
         .captionStyle().fixedSize(horizontal: false, vertical: true)
