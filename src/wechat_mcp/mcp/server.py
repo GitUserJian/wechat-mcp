@@ -29,7 +29,7 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 from urllib.parse import unquote
 
 import mcp.types as mcp_types
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
 
 from wechat_mcp.config import (
     Config,
@@ -48,9 +48,17 @@ from wechat_mcp.db.moments import MomentsReader
 from wechat_mcp.db.multimodal_index import MultimodalIndex
 from wechat_mcp.db.open_loops import OpenLoopsTracker, format_open_loops_markdown
 from wechat_mcp.db.reader import HistoryReader
+from wechat_mcp.db.shards import md5_table
 from wechat_mcp.db.timeline import TimelineReader
 from wechat_mcp.importers.forward_zip import ImportedArchiveReader, import_forward_zip
 from wechat_mcp.mcp.errors import safe_error
+from wechat_mcp.mcp.metadata import CORE_SERVER_INSTRUCTIONS, tool_annotation_for
+from wechat_mcp.mcp.progress import (
+    check_cancelled,
+    current_monitor,
+    report_progress,
+    run_sync_with_progress,
+)
 from wechat_mcp.mcp.push import install_event_push
 from wechat_mcp.privacy import PrivacyPolicy, redact_message, redact_sensitive, redact_text
 from wechat_mcp.privacy_scope import (
@@ -162,7 +170,21 @@ def create_mcp_server(
     else:
         resolved_core_only = bool(core_only)
 
-    server = FastMCP("wechat")
+    server = FastMCP("wechat", instructions=CORE_SERVER_INSTRUCTIONS)
+    sync_handlers: Dict[str, Callable[..., Any]] = {}
+
+    def _register_tool(
+        name: Optional[str] = None, **kwargs: Any
+    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        def _decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+            tool_name = name or fn.__name__
+            return server.tool(
+                name=name,
+                annotations=tool_annotation_for(tool_name),
+                **kwargs,
+            )(fn)
+
+        return _decorator
 
     reader_was_auto_created = reader is None
     if reader is None and config is None:
@@ -704,7 +726,7 @@ def create_mcp_server(
     # 38 Core Tools
     # -----------------------------------------------------------------------
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_health() -> dict:
         """Version, service health, configured read/event/send scope and queue state."""
         def _impl() -> dict:
@@ -811,7 +833,7 @@ def create_mcp_server(
             return payload
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_sessions(
         limit: int = 100,
         offset: int = 0,
@@ -884,7 +906,7 @@ def create_mcp_server(
             }
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_stats(refresh: bool = False) -> dict:
         """Count stored sessions/messages and their time span across all existing shards."""
         def _impl() -> dict:
@@ -902,11 +924,12 @@ def create_mcp_server(
             }
         return safe(_impl)
 
-    @server.tool()
-    def wechat_core_sync_history() -> dict:
-        """Refresh all already-authorized history snapshots; no event cursor or send scope change."""
+    def _sync_wechat_core_sync_history() -> dict:
         def _impl() -> dict:
+            check_cancelled()
             res = reader.refresh()
+            check_cancelled()
+            report_progress(1, total=2, message="History sync finished.")
             payload: Dict[str, Any] = {
                 "schema": "wechat.core.v1",
                 "status": "synced",
@@ -920,7 +943,19 @@ def create_mcp_server(
             return payload
         return safe(_impl)
 
-    @server.tool()
+    sync_handlers["wechat_core_sync_history"] = _sync_wechat_core_sync_history
+
+    @_register_tool()
+    async def wechat_core_sync_history(ctx: Optional[Context] = None) -> dict:
+        """Refresh all already-authorized history snapshots; no event cursor or send scope change."""
+        return await run_sync_with_progress(
+            ctx,
+            _sync_wechat_core_sync_history,
+            start_message="Starting WeChat history sync...",
+            done_message="WeChat history sync complete.",
+        )
+
+    @_register_tool()
     def wechat_core_contacts(
         query: str = "", limit: int = 50, refresh: bool = False, offset: int = 0
     ) -> dict:
@@ -959,7 +994,7 @@ def create_mcp_server(
             }
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_group_members(
         group: str, limit: int = 100, offset: int = 0, refresh: bool = False
     ) -> dict:
@@ -1050,7 +1085,7 @@ def create_mcp_server(
             }
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_resolve_session(
         query: str,
         limit: int = 10,
@@ -1118,7 +1153,7 @@ def create_mcp_server(
             }
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_messages(
         session: str,
         since: int = 0,
@@ -1375,7 +1410,7 @@ def create_mcp_server(
             return payload
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_context(
         session: str,
         server_id: Optional[int] = None,
@@ -1483,7 +1518,7 @@ def create_mcp_server(
             }
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_unread(
         limit: int = 20,
         preview_messages: int = 3,
@@ -1573,21 +1608,21 @@ def create_mcp_server(
             }
         return safe(_impl)
 
-    @server.tool()
-    def wechat_core_dossier(
+    def _sync_wechat_core_dossier(
         contact: str,
         days: int = 90,
         max_messages: int = 100,
         format: str = "markdown",
         refresh: bool = False,
     ) -> dict:
-        """Build an offline pre-meeting contact dossier across DMs, shared groups, Moments, recalls, and Favorites."""
         def _impl() -> dict:
+            check_cancelled()
             if format not in ("markdown", "json"):
                 raise ValueError(f"Invalid format: {format!r}; expected 'markdown' or 'json'")
             eff_days = max(0, min(int(days), 3650))
             eff_max = max(1, min(int(max_messages), 500))
             _ensure_fresh(refresh)
+            check_cancelled()
             policy = _get_privacy_policy()
             meta_index = SessionMetaIndex.empty()
             if not policy.is_empty:
@@ -1600,8 +1635,11 @@ def create_mcp_server(
                         "format": format,
                         "freshness": int(time.time()),
                     }
+            report_progress(1, total=3, message="Gathering messages, groups, Moments, and Favorites...")
             builder = _new_dossier_builder(policy)
             built = builder.build(contact, days=eff_days, max_messages=eff_max)
+            check_cancelled()
+            report_progress(2, total=3, message="Formatting contact dossier...")
             if not policy.is_empty and isinstance(built, dict):
                 built = filter_dossier_payload(policy, built, meta_index)
                 if built.get("excluded"):
@@ -1630,7 +1668,32 @@ def create_mcp_server(
             }
         return safe(_impl)
 
-    @server.tool()
+    sync_handlers["wechat_core_dossier"] = _sync_wechat_core_dossier
+
+    @_register_tool()
+    async def wechat_core_dossier(
+        contact: str,
+        days: int = 90,
+        max_messages: int = 100,
+        format: str = "markdown",
+        refresh: bool = False,
+        ctx: Optional[Context] = None,
+    ) -> dict:
+        """Build an offline pre-meeting contact dossier across DMs, shared groups, Moments, recalls, and Favorites."""
+        return await run_sync_with_progress(
+            ctx,
+            lambda: _sync_wechat_core_dossier(
+                contact=contact,
+                days=days,
+                max_messages=max_messages,
+                format=format,
+                refresh=refresh,
+            ),
+            start_message="Building contact dossier...",
+            done_message="Contact dossier complete.",
+        )
+
+    @_register_tool()
     def wechat_core_favorites(
         query: Optional[str] = None,
         fav_type: Optional[str] = None,
@@ -1710,7 +1773,7 @@ def create_mcp_server(
             }
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_timeline(
         session_type: str = "all",
         since: Optional[int] = None,
@@ -1847,7 +1910,7 @@ def create_mcp_server(
             }
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_recalls(
         session: Optional[str] = None,
         since: Optional[int] = None,
@@ -1907,7 +1970,7 @@ def create_mcp_server(
             }
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_recall_stats() -> dict:
         """Report recall archive coverage: indexed messages, recall rows and their sources."""
         def _impl() -> dict:
@@ -1933,7 +1996,7 @@ def create_mcp_server(
             }
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_search(
         query: str,
         session: str,
@@ -2069,8 +2132,16 @@ def create_mcp_server(
             return out_payload
         return safe(_impl)
 
-    @server.tool()
-    def wechat_core_search_all(
+    def _reader_supports_session_search() -> bool:
+        try:
+            params = inspect.signature(reader.search_messages).parameters
+            return "session" in params or any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+            )
+        except (TypeError, ValueError):
+            return False
+
+    def _sync_wechat_core_search_all(
         query: str,
         since: int = 0,
         until: Optional[int] = None,
@@ -2084,8 +2155,8 @@ def create_mcp_server(
         compact: bool = False,
         semantic: bool = False,
     ) -> dict:
-        """Search decoded text/XML across authorized history; optionally include Favorites & lexical/hybrid index."""
         def _impl() -> dict:
+            check_cancelled()
             parsed_offset = _parse_offset_cursor(cursor, offset)
             eff_limit = max(1, min(int(limit), 1000))
             if not query or not query.strip():
@@ -2100,10 +2171,116 @@ def create_mcp_server(
                     "next_cursor": None,
                 }
             _ensure_fresh(refresh)
+            check_cancelled()
             policy = _get_privacy_policy()
             since_val = since or None
-            if policy.is_empty:
-                meta_index = SessionMetaIndex.empty()
+            meta_index = (
+                SessionMetaIndex.empty()
+                if policy.is_empty
+                else _build_session_meta_index(policy)
+            )
+            check_cancelled()
+
+            monitor = current_monitor()
+            extra_steps = 2 if (include_index or semantic) else 0
+            completed_steps = 0
+            total_steps = 1 + extra_steps
+
+            per_session_candidates: Optional[List[str]] = None
+            if (
+                monitor is not None
+                and parsed_offset + eff_limit < 500
+                and _reader_supports_session_search()
+            ):
+                chats = _list_all_chats()
+                raw_names = list(
+                    dict.fromkeys(
+                        str(c.get("username") or "").strip()
+                        for c in chats
+                        if str(c.get("username") or "").strip()
+                    )
+                )
+                if (
+                    raw_names
+                    and len(raw_names) <= 200
+                    and not any(u.startswith("Msg_") for u in raw_names)
+                ):
+                    shards_obj = getattr(reader, "shards", None)
+                    all_tables = (
+                        set(shards_obj.list_all_chat_tables())
+                        if shards_obj is not None and hasattr(shards_obj, "list_all_chat_tables")
+                        else set()
+                    )
+                    if all_tables.issubset({md5_table(u) for u in raw_names}):
+                        per_session_candidates = raw_names
+
+            if not policy.is_empty and sender and is_target_excluded(
+                policy, sender, meta_index, is_group=False
+            ):
+                res, has_more = [], False
+                scanned = 0
+            elif per_session_candidates is not None:
+                visible_sessions = (
+                    per_session_candidates
+                    if policy.is_empty
+                    else [
+                        u
+                        for u in per_session_candidates
+                        if not is_session_excluded(policy, u, meta_index)
+                    ]
+                )
+                total_steps = max(1, len(visible_sessions) + extra_steps)
+                need_plus_one = min(1000, parsed_offset + eff_limit + 1)
+                collected: List[Dict[str, Any]] = []
+                for idx, sess_name in enumerate(visible_sessions):
+                    check_cancelled()
+                    if policy.is_empty:
+                        sess_hits, _ = _search_reader(
+                            query,
+                            limit=need_plus_one,
+                            offset=0,
+                            session=sess_name,
+                            since_time=since_val,
+                            until_time=until,
+                            type_=type_,
+                            sender=sender,
+                            compact=compact,
+                        )
+                    else:
+                        sess_hits, _ = _run_privacy_filtered_search(
+                            query,
+                            eff_limit=need_plus_one,
+                            parsed_offset=0,
+                            policy=policy,
+                            meta_map=meta_index.meta_map,
+                            name_index=meta_index.name_index,
+                            session=sess_name,
+                            since_time=since_val,
+                            until_time=until,
+                            type_=type_,
+                            sender=sender,
+                            compact=compact,
+                        )
+                    collected.extend(sess_hits)
+                    completed_steps = idx + 1
+                    if completed_steps < total_steps:
+                        report_progress(
+                            completed_steps,
+                            total=total_steps,
+                            message=f"Scanned {completed_steps}/{len(visible_sessions)} sessions.",
+                        )
+                collected.sort(
+                    key=lambda m: (
+                        int(m.get("create_time") or 0),
+                        int(m.get("local_id") or 0),
+                        int(m.get("server_id") or 0),
+                    ),
+                    reverse=True,
+                )
+                res = collected[parsed_offset : parsed_offset + eff_limit]
+                has_more = len(collected) > parsed_offset + eff_limit
+                scanned = len(res)
+            elif policy.is_empty:
                 fetch_lim = min(1000, eff_limit + 1)
                 raw, supported = _search_reader(
                     query,
@@ -2115,6 +2292,7 @@ def create_mcp_server(
                     sender=sender,
                     compact=compact,
                 )
+                check_cancelled()
                 if not supported and parsed_offset > 0:
                     need_lim = min(1000, parsed_offset + eff_limit + 1)
                     if need_lim > fetch_lim:
@@ -2136,26 +2314,29 @@ def create_mcp_server(
                     has_more = len(raw) > eff_limit or (eff_limit == 1000 and len(raw) == 1000)
                     res = raw[:eff_limit]
                 scanned = len(res)
+                completed_steps = 1
+                if completed_steps < total_steps:
+                    report_progress(completed_steps, total=total_steps, message="Chat history search finished.")
             else:
-                meta_index = _build_session_meta_index(policy)
-                if sender and is_target_excluded(policy, sender, meta_index, is_group=False):
-                    res, has_more = [], False
-                else:
-                    res, has_more = _run_privacy_filtered_search(
-                        query,
-                        eff_limit=eff_limit,
-                        parsed_offset=parsed_offset,
-                        policy=policy,
-                        meta_map=meta_index.meta_map,
-                        name_index=meta_index.name_index,
-                        session=None,
-                        since_time=since_val,
-                        until_time=until,
-                        type_=type_,
-                        sender=sender,
-                        compact=compact,
-                    )
+                res, has_more = _run_privacy_filtered_search(
+                    query,
+                    eff_limit=eff_limit,
+                    parsed_offset=parsed_offset,
+                    policy=policy,
+                    meta_map=meta_index.meta_map,
+                    name_index=meta_index.name_index,
+                    session=None,
+                    since_time=since_val,
+                    until_time=until,
+                    type_=type_,
+                    sender=sender,
+                    compact=compact,
+                )
+                check_cancelled()
                 scanned = len(res)
+                completed_steps = 1
+                if completed_steps < total_steps:
+                    report_progress(completed_steps, total=total_steps, message="Chat history search finished.")
 
             payload: Dict[str, Any] = {
                 "schema": "wechat.core.v1",
@@ -2169,6 +2350,7 @@ def create_mcp_server(
                 "freshness": int(time.time()),
             }
             if include_index or semantic:
+                check_cancelled()
                 embed_client = build_embedding_client(config) if semantic else None
 
                 def _run_idx_query(lim: int, off: int) -> Dict[str, Any]:
@@ -2185,6 +2367,13 @@ def create_mcp_server(
                 if policy.is_empty:
                     idx_res = _run_idx_query(eff_limit, 0)
                     idx_hits = idx_res.get("results", [])
+                    completed_steps += 1
+                    check_cancelled()
+                    report_progress(
+                        completed_steps,
+                        total=total_steps,
+                        message="Searching Favorites...",
+                    )
                     fav_hits = (
                         favorites_reader.search_favorites(query, limit=eff_limit).get("favorites", [])
                         if favorites_reader.available()
@@ -2194,6 +2383,7 @@ def create_mcp_server(
                     idx_mode_seen: List[str] = []
 
                     def _fetch_idx_page(lim: int, off: int) -> List[Dict[str, Any]]:
+                        check_cancelled()
                         try:
                             res_page = _run_idx_query(lim, off)
                         except TypeError:
@@ -2205,6 +2395,7 @@ def create_mcp_server(
                         return list(res_page.get("results", []))
 
                     def _fetch_fav_page(lim: int, off: int) -> List[Dict[str, Any]]:
+                        check_cancelled()
                         if not favorites_reader.available():
                             return []
                         try:
@@ -2230,6 +2421,13 @@ def create_mcp_server(
                         max_batch=200,
                     ).items
                     idx_res = {"mode": idx_mode_seen[0] if idx_mode_seen else ("hybrid" if semantic else "lexical")}
+                    completed_steps += 1
+                    check_cancelled()
+                    report_progress(
+                        completed_steps,
+                        total=total_steps,
+                        message="Searching Favorites...",
+                    )
                     fav_hits = (
                         filter_transform_paged_items(
                             _fetch_fav_page,
@@ -2249,6 +2447,45 @@ def create_mcp_server(
                 payload["favorite_matches"] = len(fav_hits)
             return payload
         return safe(_impl)
+
+    sync_handlers["wechat_core_search_all"] = _sync_wechat_core_search_all
+
+    @_register_tool()
+    async def wechat_core_search_all(
+        query: str,
+        since: int = 0,
+        until: Optional[int] = None,
+        limit: int = 20,
+        cursor: Optional[str] = None,
+        refresh: bool = False,
+        include_index: bool = False,
+        offset: int = 0,
+        type_: Optional[int] = None,
+        sender: Optional[str] = None,
+        compact: bool = False,
+        semantic: bool = False,
+        ctx: Optional[Context] = None,
+    ) -> dict:
+        """Search decoded text/XML across authorized history; optionally include Favorites & lexical/hybrid index."""
+        return await run_sync_with_progress(
+            ctx,
+            lambda: _sync_wechat_core_search_all(
+                query=query,
+                since=since,
+                until=until,
+                limit=limit,
+                cursor=cursor,
+                refresh=refresh,
+                include_index=include_index,
+                offset=offset,
+                type_=type_,
+                sender=sender,
+                compact=compact,
+                semantic=semantic,
+            ),
+            start_message="Searching WeChat history...",
+            done_message="Search complete.",
+        )
 
     def _resolve_imported_paths() -> tuple[Path, Path]:
         archive_db = resolve_imported_archive_path(config, ignore_env=demo_mode)
@@ -2296,7 +2533,7 @@ def create_mcp_server(
                 return None
         return clean_hit
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_import_zip(
         zip_path: str,
         session_name: Optional[str] = None,
@@ -2323,7 +2560,7 @@ def create_mcp_server(
             }
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_imported_search(
         query: str,
         session: Optional[str] = None,
@@ -2447,7 +2684,7 @@ def create_mcp_server(
             scan_offset += len(posts_list)
         return None
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_moments(
         limit: int = 20,
         offset: int = 0,
@@ -2514,7 +2751,7 @@ def create_mcp_server(
             }
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_moments_search(
         query: str,
         limit: int = 20,
@@ -2576,7 +2813,7 @@ def create_mcp_server(
             }
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_moments_image_export(
         tid: int,
         media_id: Optional[str] = None,
@@ -2611,14 +2848,14 @@ def create_mcp_server(
             )
         return safe(_impl)
 
-    @server.tool()
-    def wechat_core_moments_cache_export(
+    def _sync_wechat_core_moments_cache_export(
         limit: int = 10, refresh: bool = False
     ) -> dict:
-        """Export recently cached Moments photos/videos directly from the local cache to disk."""
         def _impl() -> dict:
+            check_cancelled()
             if refresh:
                 reader.refresh()
+                check_cancelled()
             output = (
                 config.media_export_dir / "moments"
                 if (config is not None and config.media_export_dir is not None)
@@ -2626,7 +2863,10 @@ def create_mcp_server(
             )
             policy = _get_privacy_policy()
             if policy.is_empty:
-                return moments_reader.export_cache(output, limit=limit)
+                report_progress(1, total=2, message="Exporting cached Moments media...")
+                exported = moments_reader.export_cache(output, limit=limit)
+                check_cancelled()
+                return exported
 
             meta_index = _build_session_meta_index(policy)
             meta_map = meta_index.meta_map
@@ -2640,6 +2880,7 @@ def create_mcp_server(
             else:
                 scan_offset = 0
                 for _ in range(25):
+                    check_cancelled()
                     try:
                         page = moments_reader.posts(limit=200, offset=scan_offset)
                     except TypeError:
@@ -2651,6 +2892,9 @@ def create_mcp_server(
                     if len(batch) < 200:
                         break
                     scan_offset += len(batch)
+
+            check_cancelled()
+            report_progress(1, total=3, message="Filtering Moments cache by privacy policy...")
 
             token_to_posts: Dict[str, List[Mapping[str, Any]]] = {}
 
@@ -2685,6 +2929,7 @@ def create_mcp_server(
 
             def _allow_cache_item(item: Mapping[str, Any]) -> bool:
                 nonlocal skipped_excluded, skipped_unattributable
+                check_cancelled()
                 raw_path = item.get("path")
                 if not raw_path:
                     skipped_unattributable += 1
@@ -2718,6 +2963,7 @@ def create_mcp_server(
                 skipped_unattributable += 1
                 return False
 
+            report_progress(2, total=3, message="Exporting visible cached Moments media...")
             try:
                 res = moments_reader.export_cache(
                     output, limit=limit, item_filter=_allow_cache_item
@@ -2731,6 +2977,7 @@ def create_mcp_server(
                     "excluded_count": 0,
                     "skipped_unattributable": 0,
                 }
+            check_cancelled()
             if isinstance(res, Mapping):
                 out_res = dict(res)
                 out_res["privacy_filtered"] = True
@@ -2740,7 +2987,21 @@ def create_mcp_server(
             return res
         return safe(_impl)
 
-    @server.tool()
+    sync_handlers["wechat_core_moments_cache_export"] = _sync_wechat_core_moments_cache_export
+
+    @_register_tool()
+    async def wechat_core_moments_cache_export(
+        limit: int = 10, refresh: bool = False, ctx: Optional[Context] = None
+    ) -> dict:
+        """Export recently cached Moments photos/videos directly from the local cache to disk."""
+        return await run_sync_with_progress(
+            ctx,
+            lambda: _sync_wechat_core_moments_cache_export(limit=limit, refresh=refresh),
+            start_message="Exporting cached Moments media...",
+            done_message="Moments cache export complete.",
+        )
+
+    @_register_tool()
     def wechat_core_refresh() -> dict:
         """Refresh configured group history and durable discovery events; never sends."""
         def _impl() -> dict:
@@ -2757,7 +3018,7 @@ def create_mcp_server(
             return payload
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_events(
         group: str,
         cursor: Optional[str] = None,
@@ -2808,7 +3069,7 @@ def create_mcp_server(
             }
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_media_status(
         group: str,
         source_server_id: str,
@@ -2858,7 +3119,7 @@ def create_mcp_server(
             return False
         return True
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_media_inbox(
         session: str = "",
         since: int = 0,
@@ -2900,7 +3161,7 @@ def create_mcp_server(
             return out
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_download_original(
         session: str, source_server_id: str
     ) -> dict:
@@ -2914,7 +3175,7 @@ def create_mcp_server(
             error_type="NotImplementedError",
         )
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_media_operation(
         operation_id: str, refresh: bool = False
     ) -> dict:
@@ -2938,7 +3199,7 @@ def create_mcp_server(
             )
         return None
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_media_retention(
         session: str = "",
         since: int = 0,
@@ -2996,7 +3257,7 @@ def create_mcp_server(
             return out
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_media_export(
         resource_id: str,
         session: str,
@@ -3040,27 +3301,31 @@ def create_mcp_server(
             return out_res
         return safe(_impl)
 
-    @server.tool()
-    def wechat_core_audio_derive(
+    def _sync_wechat_core_audio_derive(
         resource_id: str,
         session: str,
         source_server_id: str,
         refresh: bool = False,
         transcribe: bool = False,
     ) -> dict:
-        """Derive bounded WAV from exact local SILK or OPUS_RAW_V1 voice; optionally transcribe locally when transcribe=True."""
         def _impl() -> dict:
+            total_steps = 3 if transcribe else 2
+            check_cancelled()
             _ensure_fresh(refresh)
+            check_cancelled()
             blocked = _enforce_session(_get_privacy_policy(), session)
             if blocked is not None:
                 return blocked
+            report_progress(1, total=total_steps, message="Decoding voice audio to WAV...")
             res = active_media.derive_audio(
                 resource_id=resource_id,
                 session=session,
                 source_server_id=source_server_id,
             )
+            check_cancelled()
             if not transcribe:
                 return res
+            report_progress(2, total=total_steps, message="Transcribing derived voice audio...")
             from wechat_mcp.db.multimodal_index import select_transcriber
 
             model_p = (config.whisper_model_path if config else None) or os.environ.get(
@@ -3079,8 +3344,34 @@ def create_mcp_server(
                 out_res["transcriber_available"] = False
                 out_res["transcript"] = ""
                 out_res["transcriber_reason"] = backend.reason()
+            check_cancelled()
             return out_res
         return safe(_impl)
+
+    sync_handlers["wechat_core_audio_derive"] = _sync_wechat_core_audio_derive
+
+    @_register_tool()
+    async def wechat_core_audio_derive(
+        resource_id: str,
+        session: str,
+        source_server_id: str,
+        refresh: bool = False,
+        transcribe: bool = False,
+        ctx: Optional[Context] = None,
+    ) -> dict:
+        """Derive bounded WAV from exact local SILK or OPUS_RAW_V1 voice; optionally transcribe locally when transcribe=True."""
+        return await run_sync_with_progress(
+            ctx,
+            lambda: _sync_wechat_core_audio_derive(
+                resource_id=resource_id,
+                session=session,
+                source_server_id=source_server_id,
+                refresh=refresh,
+                transcribe=transcribe,
+            ),
+            start_message="Deriving voice audio...",
+            done_message="Audio derivation complete.",
+        )
 
     _image_tool_kwargs: dict[str, Any] = (
         {"structured_output": False}
@@ -3088,8 +3379,7 @@ def create_mcp_server(
         else {}
     )
 
-    @server.tool(**_image_tool_kwargs)
-    def wechat_core_image_derive(
+    def _sync_wechat_core_image_derive(
         resource_id: str,
         session: str,
         source_server_id: str,
@@ -3099,9 +3389,12 @@ def create_mcp_server(
         return_image: bool = False,
         max_dimension: int = 1280,
     ) -> Any:
-        """Decode an exact local V1/V2/XOR DAT image; optionally extract OCR text (ocr=True) or return native MCP ImageContent (return_image=True)."""
         def _impl() -> Any:
+            total_steps = 2 + int(bool(ocr)) + int(bool(return_image))
+            step = 1
+            check_cancelled()
             _ensure_fresh(refresh)
+            check_cancelled()
             blocked = _enforce_session(_get_privacy_policy(), session)
             if blocked is not None:
                 return blocked
@@ -3110,9 +3403,11 @@ def create_mcp_server(
                 session=session,
                 source_server_id=source_server_id,
             )
+            check_cancelled()
             out_res = dict(res)
             img_p = Path(res["image_path"])
             if ocr:
+                report_progress(step, total=total_steps, message="Running local OCR...")
                 from wechat_mcp.db.multimodal_index import select_ocr_backend
 
                 backend = select_ocr_backend(ocr_backend)
@@ -3125,14 +3420,20 @@ def create_mcp_server(
                     out_res["ocr_available"] = False
                     out_res["ocr_text"] = ""
                     out_res["ocr_reason"] = "No local OCR backend available (Apple Vision or Tesseract)"
+                step += 1
+                check_cancelled()
             if not return_image:
+                if step < total_steps:
+                    report_progress(step, total=total_steps, message="Image decoded.")
                 return out_res
 
+            report_progress(step, total=total_steps, message="Preparing inline MCP image...")
             eff_dim = max(128, min(int(max_dimension), 2048))
             img_bytes, mime_type, out_w, out_h, resized = prepare_inline_image(
                 img_p,
                 max_dimension=eff_dim,
             )
+            check_cancelled()
             b64_data = base64.b64encode(img_bytes).decode("ascii")
             out_res["inline_image"] = {
                 "included": True,
@@ -3155,7 +3456,38 @@ def create_mcp_server(
             ]
         return safe(_impl)
 
-    @server.tool()
+    sync_handlers["wechat_core_image_derive"] = _sync_wechat_core_image_derive
+
+    @_register_tool(**_image_tool_kwargs)
+    async def wechat_core_image_derive(
+        resource_id: str,
+        session: str,
+        source_server_id: str,
+        refresh: bool = False,
+        ocr: bool = False,
+        ocr_backend: str = "auto",
+        return_image: bool = False,
+        max_dimension: int = 1280,
+        ctx: Optional[Context] = None,
+    ) -> Any:
+        """Decode an exact local V1/V2/XOR DAT image; optionally extract OCR text (ocr=True) or return native MCP ImageContent (return_image=True)."""
+        return await run_sync_with_progress(
+            ctx,
+            lambda: _sync_wechat_core_image_derive(
+                resource_id=resource_id,
+                session=session,
+                source_server_id=source_server_id,
+                refresh=refresh,
+                ocr=ocr,
+                ocr_backend=ocr_backend,
+                return_image=return_image,
+                max_dimension=max_dimension,
+            ),
+            start_message="Decoding local image...",
+            done_message="Image derivation complete.",
+        )
+
+    @_register_tool()
     def wechat_core_send_text(
         body: str,
         idempotency_key: str,
@@ -3186,7 +3518,7 @@ def create_mcp_server(
             )
         return safe(_impl)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_reply_quote(
         body: str, idempotency_key: str, source_server_id: str, target: str
     ) -> dict:
@@ -3246,19 +3578,19 @@ def create_mcp_server(
             }
         return result
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_operation_get(idempotency_key: str) -> dict:
         """Inspect a local operation and its last ten dispatch receipts without sending."""
         return safe(_operation_result, idempotency_key)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_reconcile(
         idempotency_key: str, refresh: bool = False, confirm: bool = False
     ) -> dict:
         """Optionally corroborate an outbound server ID in local history. Never resend."""
         return safe(_operation_result, idempotency_key, reconcile=True, confirm=confirm, refresh=refresh)
 
-    @server.tool()
+    @_register_tool()
     def wechat_core_queue_control(paused: bool) -> dict:
         """Pause/resume unclaimed Core requests; resuming clears circuit-breaker state."""
         def _impl() -> dict:
@@ -3285,19 +3617,19 @@ def create_mcp_server(
     # -----------------------------------------------------------------------
 
     if not resolved_core_only:
-        @server.tool()
+        @_register_tool()
         def wechat_stats(refresh: bool = False) -> dict:
             """Compatibility alias for local history statistics; refresh is explicit."""
             return wechat_core_stats(refresh=refresh)
 
-        @server.tool()
+        @_register_tool()
         def wechat_chats(
             limit: int = 100, offset: int = 0, refresh: bool = False
         ) -> dict:
             """Compatibility alias for paged sessions, message counts and last activity."""
             return wechat_core_sessions(limit=limit, offset=offset, refresh=refresh)
 
-        @server.tool()
+        @_register_tool()
         def wechat_messages(
             username: str,
             limit: int = 50,
@@ -3324,7 +3656,7 @@ def create_mcp_server(
                 offset=offset,
             )
 
-        @server.tool()
+        @_register_tool()
         def wechat_search(
             q: str,
             limit: int = 20,
@@ -3334,7 +3666,7 @@ def create_mcp_server(
             refresh: bool = False,
         ) -> dict:
             """Compatibility alias for global literal decoded search; follow next_cursor even on an empty page."""
-            return wechat_core_search_all(
+            return _sync_wechat_core_search_all(
                 query=q,
                 since=since,
                 until=until,
@@ -3343,7 +3675,7 @@ def create_mcp_server(
                 refresh=refresh,
             )
 
-        @server.tool()
+        @_register_tool()
         def wechat_contacts(
             q: str = "", limit: int = 20, offset: int = 0, refresh: bool = False
         ) -> dict:
@@ -3352,12 +3684,12 @@ def create_mcp_server(
                 query=q, limit=limit, refresh=refresh, offset=offset
             )
 
-        @server.tool()
+        @_register_tool()
         def wechat_sync() -> dict:
             """Compatibility alias for explicit existing history synchronization; never sends."""
-            return wechat_core_sync_history()
+            return _sync_wechat_core_sync_history()
 
-        @server.tool()
+        @_register_tool()
         def wechat_moments(
             limit: int = 20,
             offset: int = 0,
@@ -3376,7 +3708,7 @@ def create_mcp_server(
                 refresh=refresh,
             )
 
-        @server.tool()
+        @_register_tool()
         def wechat_moments_search(
             query: str,
             limit: int = 20,
@@ -3389,7 +3721,7 @@ def create_mcp_server(
                 query=query, limit=limit, offset=offset, user=user, refresh=refresh
             )
 
-        @server.tool()
+        @_register_tool()
         def wechat_moments_image_export(
             tid: int,
             media_id: Optional[str] = None,
@@ -3401,12 +3733,12 @@ def create_mcp_server(
                 tid=tid, media_id=media_id, quality=quality, refresh=refresh
             )
 
-        @server.tool()
+        @_register_tool()
         def wechat_moments_cache_export(
             limit: int = 10, refresh: bool = False
         ) -> dict:
             """Compatibility alias for Moments cache export."""
-            return wechat_core_moments_cache_export(limit=limit, refresh=refresh)
+            return _sync_wechat_core_moments_cache_export(limit=limit, refresh=refresh)
 
     # Attach event push resource subscription
     install_event_push(server, journal=journal)
@@ -3566,7 +3898,7 @@ def create_mcp_server(
         description="Answer a question using chat messages, Favorites, image OCR, and voice transcripts",
     )
     def prompt_search_multimodal_recall(query: str) -> str:
-        bundle = wechat_core_search_all(query=query, limit=15, include_index=True)
+        bundle = _sync_wechat_core_search_all(query=query, limit=15, include_index=True)
         return (
             f"Answer the user's recall query '{query}' strictly from the local WeChat matches below "
             "(chat messages, multimodal FTS5 index hits, and saved Favorites).\n\n"
@@ -3710,15 +4042,18 @@ def create_mcp_server(
                     f"Missing required argument: {req}", error_type="ValidationError"
                 )
 
-        tool_obj = server._tool_manager.get_tool(name) if hasattr(server._tool_manager, "get_tool") else None
-        if not tool_obj:
-            tool_obj = server._tool_manager._tools.get(name)
+        handler = sync_handlers.get(name)
+        if handler is None:
+            tool_obj = server._tool_manager.get_tool(name) if hasattr(server._tool_manager, "get_tool") else None
+            if not tool_obj:
+                tool_obj = server._tool_manager._tools.get(name)
 
-        if not tool_obj:
-            return safe_error(f"Tool not registered: {name}", error_type="ToolNotFound")
+            if not tool_obj:
+                return safe_error(f"Tool not registered: {name}", error_type="ToolNotFound")
+            handler = tool_obj.fn
 
         try:
-            return tool_obj.fn(**arguments)
+            return handler(**arguments)
         except Exception as e:
             return safe_error(e)
 

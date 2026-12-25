@@ -20,6 +20,7 @@ from wechat_mcp.companion.profile import ConnectionProblem, Profile, checked_dir
 from wechat_mcp.config import Config
 from wechat_mcp.db.reader import HistoryReader
 from wechat_mcp.mcp.errors import safe_error
+from wechat_mcp.mcp.metadata import CONNECTION_SERVER_INSTRUCTIONS, tool_annotation_for
 from wechat_mcp.mcp.push import install_event_push
 from wechat_mcp.mcp.server import create_mcp_server
 from wechat_mcp.privacy import PrivacyPolicy
@@ -265,25 +266,25 @@ class Snapshot:
 
 def create_connection_server(manager: ConnectionManager, snapshot: Snapshot, *, message_tools: bool = False) -> FastMCP:
     """A separate tool registry prevents prompts, aliases and global reads escaping a grant."""
-    server = FastMCP("wechat-connection")
+    server = FastMCP("wechat-connection", instructions=CONNECTION_SERVER_INSTRUCTIONS)
 
-    @server.tool()
+    @server.tool(annotations=tool_annotation_for("wechat_core_health"))
     async def wechat_core_health() -> dict:
         """Inspect negotiated capabilities, snapshot availability and per-instance diagnostics."""
         return await asyncio.to_thread(manager.status)
 
-    @server.tool()
+    @server.tool(annotations=tool_annotation_for("wechat_core_instances"))
     async def wechat_core_instances() -> dict:
         """Discover only explicitly registered instances for this account."""
         view = await asyncio.to_thread(manager.status)
         return {key: view[key] for key in ("schema", "state", "instances", "protocol")}
 
-    @server.tool()
+    @server.tool(annotations=tool_annotation_for("wechat_core_resolve_session"))
     async def wechat_core_resolve_session(query: str, limit: int = 10) -> dict:
         """Rank permitted contacts and chats. Use the stable identifier after resolving ambiguity."""
         return await asyncio.to_thread(snapshot.call, "resolve_session", None, query=query, limit=limit)
 
-    @server.tool()
+    @server.tool(annotations=tool_annotation_for("wechat_core_resolve_instance"))
     async def wechat_core_resolve_instance(
         session: str,
         capability: Literal["read", "events", "media"] = "read",
@@ -308,14 +309,14 @@ def create_connection_server(manager: ConnectionManager, snapshot: Snapshot, *, 
 
     if message_tools:
 
-        @server.tool()
+        @server.tool(annotations=tool_annotation_for("wechat_core_sessions"))
         async def wechat_core_sessions(limit: int = 50, offset: int = 0, unread_only: bool = False) -> dict:
             """List permitted snapshot conversations with unread counts and last previews."""
             return await asyncio.to_thread(
                 snapshot.call, "sessions", None, limit=limit, offset=offset, unread_only=unread_only
             )
 
-        @server.tool()
+        @server.tool(annotations=tool_annotation_for("wechat_core_message_count"))
         async def wechat_core_message_count(
             session: str, since: int = 0, until: int | None = None, type_: int | None = None, sender: str | None = None
         ) -> dict:
@@ -324,7 +325,7 @@ def create_connection_server(manager: ConnectionManager, snapshot: Snapshot, *, 
                 snapshot.call, "message_count", session, since=since, until=until, type_=type_, sender=sender
             )
 
-    @server.tool()
+    @server.tool(annotations=tool_annotation_for("wechat_core_messages"))
     async def wechat_core_messages(
         session: str,
         limit: int = 50,
@@ -353,14 +354,14 @@ def create_connection_server(manager: ConnectionManager, snapshot: Snapshot, *, 
             order=order,
         )
 
-    @server.tool()
+    @server.tool(annotations=tool_annotation_for("wechat_core_context"))
     async def wechat_core_context(session: str, server_id: str | int, before: int = 10, after: int = 10) -> dict:
         """Read local context for an exact conversation and message identifier."""
         return await asyncio.to_thread(
             snapshot.call, "context", session, server_id=server_id, before=before, after=after
         )
 
-    @server.tool()
+    @server.tool(annotations=tool_annotation_for("wechat_core_search"))
     async def wechat_core_search(
         session: str,
         query: str,
@@ -386,12 +387,12 @@ def create_connection_server(manager: ConnectionManager, snapshot: Snapshot, *, 
             type_=type_,
         )
 
-    @server.tool()
+    @server.tool(annotations=tool_annotation_for("wechat_core_media_status"))
     async def wechat_core_media_status(group: str, source_server_id: str) -> dict:
         """Check local availability with a separate media grant. Never download or export."""
         return await asyncio.to_thread(snapshot.call, "media_status", group, source_server_id=source_server_id)
 
-    @server.tool()
+    @server.tool(annotations=tool_annotation_for("wechat_core_events"))
     async def wechat_core_events(
         group: str,
         cursor: str | None = None,
