@@ -1,0 +1,1 @@
+../../../src/wechat_mcp/__init__.py
