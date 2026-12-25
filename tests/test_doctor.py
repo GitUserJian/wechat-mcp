@@ -468,3 +468,156 @@ def test_media_decoder_install_hints_use_published_package_name(
         media_crypto.decode_silk_to_wav(
             b"\x02#!SILK_V3" + (b"\x00" * 32), tmp_path / "out.wav"
         )
+
+
+def test_probe_window_sharing_non_macos(monkeypatch: pytest.MonkeyPatch) -> None:
+    """probe_window_sharing reports unavailable cleanly on non-macOS platforms."""
+    from wechat_mcp.platform.window_sharing import WindowSharingObservation, probe_window_sharing
+
+    monkeypatch.setattr("wechat_mcp.platform.window_sharing.sys.platform", "linux")
+    assert probe_window_sharing(1234) == WindowSharingObservation(
+        available=False,
+        checked_windows=0,
+        unsharable_windows=0,
+    )
+
+
+def test_doctor_window_sharing_check_states(monkeypatch: pytest.MonkeyPatch) -> None:
+    """_check_window_sharing maps non-macOS, not-running, hidden, blocked, and sharable states."""
+    from wechat_mcp.doctor import _check_window_sharing
+    from wechat_mcp.platform.window_sharing import WindowSharingObservation
+
+    monkeypatch.setattr("wechat_mcp.doctor.sys.platform", "linux")
+    chk_non_mac = _check_window_sharing(4242)
+    assert chk_non_mac["id"] == "window_sharing"
+    assert chk_non_mac["title"] == "WeChat Window Sharing"
+    assert chk_non_mac["status"] == "info"
+    assert chk_non_mac["summary"] == "macOS-only check skipped"
+
+    monkeypatch.setattr("wechat_mcp.doctor.sys.platform", "darwin")
+    chk_not_running = _check_window_sharing(None)
+    assert chk_not_running["status"] == "info"
+    assert "not running" in chk_not_running["summary"]
+
+    monkeypatch.setattr(
+        "wechat_mcp.doctor.probe_window_sharing",
+        lambda _pid: WindowSharingObservation(
+            available=False,
+            checked_windows=0,
+            unsharable_windows=0,
+            error="CoreGraphics load failed for wxid_test_secret99",
+        ),
+    )
+    chk_unavail = _check_window_sharing(4242)
+    assert chk_unavail["status"] == "info"
+    assert "unavailable" in chk_unavail["summary"]
+    assert "wxid_test_secret99" not in chk_unavail["summary"]
+
+    monkeypatch.setattr(
+        "wechat_mcp.doctor.probe_window_sharing",
+        lambda _pid: WindowSharingObservation(
+            available=True,
+            checked_windows=0,
+            unsharable_windows=0,
+        ),
+    )
+    chk_none_visible = _check_window_sharing(4242)
+    assert chk_none_visible["status"] == "info"
+    assert "No visible on-screen WeChat standard window" in chk_none_visible["summary"]
+
+    monkeypatch.setattr(
+        "wechat_mcp.doctor.probe_window_sharing",
+        lambda _pid: WindowSharingObservation(
+            available=True,
+            checked_windows=2,
+            unsharable_windows=1,
+        ),
+    )
+    chk_blocked = _check_window_sharing(4242)
+    assert chk_blocked["status"] == "warn"
+    assert "1/2" in chk_blocked["summary"]
+    assert "NSWindowSharingNone" in chk_blocked["summary"]
+    assert "截图时隐藏当前窗口" in (chk_blocked.get("hint") or "")
+    assert chk_blocked["details"] == {
+        "checked_windows": 2,
+        "unsharable_windows": 1,
+        "sharing_disabled": True,
+    }
+
+    monkeypatch.setattr(
+        "wechat_mcp.doctor.probe_window_sharing",
+        lambda _pid: WindowSharingObservation(
+            available=True,
+            checked_windows=2,
+            unsharable_windows=0,
+        ),
+    )
+    chk_ok = _check_window_sharing(4242)
+    assert chk_ok["status"] == "ok"
+    assert chk_ok["details"] == {
+        "checked_windows": 2,
+        "unsharable_windows": 0,
+        "sharing_disabled": False,
+    }
+
+
+def test_doctor_run_wires_window_sharing_after_wechat_app(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """run_doctor includes window_sharing right after wechat_app, reuses PID lookup, and never sets overall=fail."""
+    from wechat_mcp.platform.window_sharing import WindowSharingObservation
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("SUDO_USER", raising=False)
+    monkeypatch.setattr("wechat_mcp.doctor.sys.platform", "darwin")
+    monkeypatch.setattr("wechat_mcp.doctor.discover_accounts", lambda: [])
+
+    pid_calls = 0
+
+    def _fake_pid() -> int:
+        nonlocal pid_calls
+        pid_calls += 1
+        return 7777
+
+    monkeypatch.setattr("wechat_mcp.doctor.find_wechat_pid", _fake_pid)
+    monkeypatch.setattr(
+        "wechat_mcp.doctor.probe_window_sharing",
+        lambda pid: WindowSharingObservation(
+            available=True,
+            checked_windows=1,
+            unsharable_windows=1 if pid == 7777 else 0,
+        ),
+    )
+
+    rep_warn = run_doctor(wechat_app_path=tmp_path / "NoApp.app")
+    assert pid_calls == 1
+    ids = [c["id"] for c in rep_warn["checks"]]
+    assert ids[ids.index("wechat_app") + 1] == "window_sharing"
+    ws_warn = {c["id"]: c for c in rep_warn["checks"]}["window_sharing"]
+    assert ws_warn["status"] == "warn"
+    assert "NSWindowSharingNone" in ws_warn["summary"]
+    assert "截图时隐藏当前窗口" in (ws_warn.get("hint") or "")
+    assert ws_warn["details"]["sharing_disabled"] is True
+    assert rep_warn["counts"]["fail"] == 0
+    assert rep_warn["overall"] == "warn"
+
+    monkeypatch.setattr(
+        "wechat_mcp.doctor.probe_window_sharing",
+        lambda _pid: WindowSharingObservation(
+            available=True,
+            checked_windows=1,
+            unsharable_windows=0,
+        ),
+    )
+    rep_ok = run_doctor(wechat_app_path=tmp_path / "NoApp.app")
+    ws_ok = {c["id"]: c for c in rep_ok["checks"]}["window_sharing"]
+    assert ws_ok["status"] == "ok"
+    assert ws_ok["details"]["sharing_disabled"] is False
+    assert rep_ok["counts"]["fail"] == 0
+
+    monkeypatch.setattr("wechat_mcp.doctor.find_wechat_pid", lambda: None)
+    rep_idle = run_doctor(wechat_app_path=tmp_path / "NoApp.app")
+    ws_idle = {c["id"]: c for c in rep_idle["checks"]}["window_sharing"]
+    assert ws_idle["status"] == "info"
