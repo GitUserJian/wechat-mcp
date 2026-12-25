@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Read-only environment, permission, key, and decoder diagnostics (`wechat-mcp doctor`)."""
+"""Read-only environment, permission, key, and decoder diagnostics (`chatvault-mcp doctor`)."""
 from __future__ import annotations
 
 import importlib.util
@@ -41,6 +41,7 @@ from chatvault_mcp.config import (
     load_send_config_fallback,
     resolve_imported_archive_path,
 )
+from chatvault_mcp.platform.paths import get_app_dirs
 from chatvault_mcp.env import get_env, get_env_with_source
 from chatvault_mcp.crypto.decrypt import SQLITE_HDR, verify_page1_hmac
 from chatvault_mcp.crypto.image_keys import (
@@ -390,7 +391,7 @@ def _check_sip_and_lldb() -> Dict[str, Any]:
             "SIP & LLDB",
             "info",
             f"SIP={sip_str}, DevToolsSecurity={dev_str}",
-            hint="These settings do not verify app debugging permission. Keep macOS protections enabled. For exported conversations, use wechat-mcp import-zip <archive.zip>.",
+            hint="These settings do not verify app debugging permission. Keep macOS protections enabled. For exported conversations, use chatvault-mcp import-zip <archive.zip>.",
             details=details,
         )
 
@@ -399,7 +400,7 @@ def _check_sip_and_lldb() -> Dict[str, Any]:
         "SIP & LLDB",
         "info",
         f"Could not determine SIP/DevToolsSecurity status (SIP={sip_str}, DevToolsSecurity={dev_str})",
-        hint="Run `csrutil status` and `DevToolsSecurity -status` manually before running `wechat-mcp keys`.",
+        hint="Run `csrutil status` and `DevToolsSecurity -status` manually before running `chatvault-mcp keys`.",
         details=details,
     )
 
@@ -490,9 +491,9 @@ def _check_keys_file(
             f"keys.json not found yet (V2 image keys: {img_source})",
             hint=(
                 "Log in to the WeChat desktop client once (a logged-out client clears its "
-                "kvcomm UIN), then rerun `wechat-mcp keys --image-keys-only`."
+                "kvcomm UIN), then rerun `chatvault-mcp keys --image-keys-only`."
                 if img_source == "account_not_logged_in"
-                else "Run `wechat-mcp keys` (for DB keys) or `wechat-mcp keys --image-keys-only` (offline V2 image keys)."
+                else "Run `chatvault-mcp keys` (for DB keys) or `chatvault-mcp keys --image-keys-only` (offline V2 image keys)."
             ),
             details={
                 "exists": False,
@@ -529,7 +530,7 @@ def _check_keys_file(
             "Encryption Keys",
             "fail",
             "keys.json could not be parsed as JSON",
-            hint="Regenerate keys.json with `wechat-mcp keys`.",
+            hint="Regenerate keys.json with `chatvault-mcp keys`.",
             details={"exists": True, "parse_ok": False, "passphrase_saved": False},
         )
 
@@ -555,7 +556,7 @@ def _check_keys_file(
             "Encryption Keys",
             "warn",
             f"keys.json contains 0 database keys (image keys: {img_source})",
-            hint="Run `wechat-mcp keys` while WeChat is active to extract SQLCipher DB keys.",
+            hint="Run `chatvault-mcp keys` while WeChat is active to extract SQLCipher DB keys.",
             details={
                 "exists": True,
                 "permissions_ok": perms_ok,
@@ -603,8 +604,8 @@ def _check_keys_file(
             "fail",
             summary,
             hint=(
-                "Re-extract mismatched keys (`wechat-mcp keys --save-passphrase` or "
-                "`wechat-mcp keys --shadow-bootstrap --save-passphrase`) to refresh rotated database salts."
+                "Re-extract mismatched keys (`chatvault-mcp keys --save-passphrase` or "
+                "`chatvault-mcp keys --shadow-bootstrap --save-passphrase`) to refresh rotated database salts."
             ),
             details={
                 "exists": True,
@@ -625,7 +626,7 @@ def _check_keys_file(
             "Encryption Keys",
             "warn",
             f"{db_key_count} DB key(s) present, but file permissions {oct(mode)} are wider than 0600{hmac_suffix}{pp_suffix}",
-            hint="Run `chmod 600 ~/.config/wechat-mcp/keys.json` to restrict access.",
+            hint="Run `chmod 600 ~/.config/chatvault-mcp/keys.json` to restrict access.",
             details={
                 "exists": True,
                 "permissions_ok": False,
@@ -665,7 +666,7 @@ def _check_decrypted_snapshots(dec_dir: Path) -> Dict[str, Any]:
             "Decrypted Snapshots",
             "warn",
             "Decrypted database directory does not exist yet",
-            hint="Run `wechat-mcp sync` to decrypt SQLCipher shards locally.",
+            hint="Run `chatvault-mcp sync` to decrypt SQLCipher shards locally.",
             details={"exists": False, "message_shards": 0},
         )
 
@@ -687,7 +688,7 @@ def _check_decrypted_snapshots(dec_dir: Path) -> Dict[str, Any]:
             "Decrypted Snapshots",
             "warn",
             "No decrypted message or contact databases found",
-            hint="Run `wechat-mcp sync` after extracting keys.json.",
+            hint="Run `chatvault-mcp sync` after extracting keys.json.",
             details={"exists": True, **presence},
         )
 
@@ -739,7 +740,7 @@ def _check_media_decoders(cfg: Optional[Config]) -> Dict[str, Any]:
             "Media Decoders",
             "warn",
             f"pilk and local OCR unavailable (libopus={opus_label})",
-            hint="Install `popcornnn-wechat-mcp[media]` for SILK voice decode; Apple Vision OCR requires macOS /usr/bin/swift.",
+            hint="Install `popcornnn-chatvault-mcp[media]` for SILK voice decode; Apple Vision OCR requires macOS /usr/bin/swift.",
             details=details,
         )
     if not pilk_avail:
@@ -748,7 +749,7 @@ def _check_media_decoders(cfg: Optional[Config]) -> Dict[str, Any]:
             "Media Decoders",
             "warn",
             f"OCR={ocr.name}, pilk=missing (voice SILK->WAV disabled), libopus={opus_label}, STT={stt.name}",
-            hint="Upgrade via Homebrew (v0.2.1+ bundles pilk) or install `popcornnn-wechat-mcp[media]`.",
+            hint="Upgrade via Homebrew (v0.2.1+ bundles pilk) or install `popcornnn-chatvault-mcp[media]`.",
             details=details,
         )
     return _make_check(
@@ -794,7 +795,7 @@ def _check_imported_archive(
                 rt_dir = (
                     Path(raw_rt).expanduser().resolve()
                     if raw_rt
-                    else (base_home / ".local/share/wechat-mcp/runtime").resolve()
+                    else (base_home / ".local/share/chatvault-mcp/runtime").resolve()
                 )
                 imported_dir = rt_dir / "imported"
                 if imported_dir.is_symlink():
@@ -831,7 +832,7 @@ def _check_imported_archive(
             "Imported ZIP Archive",
             "info",
             "No imported forward-ZIP archive initialized yet",
-            hint="Import exported WeChat ZIP chats with `wechat-mcp import-zip <zip_path>`.",
+            hint="Import exported WeChat ZIP chats with `chatvault-mcp import-zip <zip_path>`.",
             details={"exists": False},
         )
 
@@ -874,7 +875,7 @@ def _check_multimodal_index(dec_dir: Path) -> Dict[str, Any]:
             "Multimodal Index",
             "info",
             "Multimodal FTS5 index not built yet",
-            hint="Run `wechat-mcp index --images` (or add `--voice` when Whisper is configured).",
+            hint="Run `chatvault-mcp index --images` (or add `--voice` when Whisper is configured).",
             details={"exists": False, "total": 0},
         )
     return _make_check(
@@ -1033,7 +1034,7 @@ def _check_outbound_send(
             "Outbound Send Adapter",
             "warn",
             f"Outbound queue paused ({reason})",
-            hint="Inspect queue with `wechat-mcp send-queue status` and run `wechat-mcp send-queue resume` after fixing the adapter.",
+            hint="Inspect queue with `chatvault-mcp send-queue status` and run `chatvault-mcp send-queue resume` after fixing the adapter.",
             details=details,
         )
 
@@ -1045,7 +1046,7 @@ def _check_outbound_send(
                 "Outbound Send Adapter",
                 "warn",
                 "Loopback bridge uses GUI `wxsend` while WeChat 4.2+ enables NSWindowSharingNone and risks forced re-login",
-                hint="Switch `wechat-send-bridge` to official iLink Bot (`BRIDGE_TRANSPORT=ilink`) and configure `wechat-mcp setup --outbound --outbound-mode ilink`.",
+                hint="Switch `wechat-send-bridge` to official iLink Bot (`BRIDGE_TRANSPORT=ilink`) and configure `chatvault-mcp setup --outbound --outbound-mode ilink`.",
                 details=details,
             )
         if transport == "ilink" and not bridge_status.get("ilink_authenticated"):
@@ -1064,7 +1065,7 @@ def _check_outbound_send(
                 "Outbound Send Adapter",
                 "warn",
                 f"Loopback bridge guard is paused ({b_reason})",
-                hint="Inspect with `wechat-mcp send-queue bridge-status` or the bridge localhost dashboard.",
+                hint="Inspect with `chatvault-mcp send-queue bridge-status` or the bridge localhost dashboard.",
                 details=details,
             )
 
@@ -1131,7 +1132,7 @@ def _check_external_key_sources(home: Path) -> Dict[str, Any]:
             "External BYOK Sources",
             "ok",
             f"{len(available)} external BYOK source(s) detected ({desc})",
-            hint="Import into keys.json with `wechat-mcp keys --import <path>`.",
+            hint="Import into keys.json with `chatvault-mcp keys --import <path>`.",
             details=details,
         )
     return _make_check(
@@ -1169,12 +1170,12 @@ def _check_privacy_policy(cfg: Optional[Config]) -> Dict[str, Any]:
 
 
 def _check_agent_skill(home: Path) -> Dict[str, Any]:
-    """Check whether wechat-mcp agent SKILL.md is present in repo or local agent skill dirs."""
-    repo_skill = Path(__file__).resolve().parents[2] / "skills" / "wechat-mcp" / "SKILL.md"
+    """Check whether chatvault-mcp agent SKILL.md is present in repo or local agent skill dirs."""
+    repo_skill = Path(__file__).resolve().parents[2] / "skills" / "chatvault-mcp" / "SKILL.md"
     installed_candidates = (
-        home / ".agents" / "skills" / "wechat-mcp" / "SKILL.md",
-        home / ".claude" / "skills" / "wechat-mcp" / "SKILL.md",
-        home / ".codex" / "skills" / "wechat-mcp" / "SKILL.md",
+        home / ".agents" / "skills" / "chatvault-mcp" / "SKILL.md",
+        home / ".claude" / "skills" / "chatvault-mcp" / "SKILL.md",
+        home / ".codex" / "skills" / "chatvault-mcp" / "SKILL.md",
     )
     repo_present = repo_skill.is_file()
     installed_count = sum(1 for p in installed_candidates if p.is_file())
@@ -1197,7 +1198,7 @@ def _check_agent_skill(home: Path) -> Dict[str, Any]:
         "Agent Skill (SKILL.md)",
         "info",
         "Agent SKILL.md not installed locally",
-        hint="Install via `npx skills add Popcornnnnnnnn/wechat-mcp`.",
+        hint="Install via `npx skills add Popcornnnnnnnn/chatvault-mcp`.",
         details=details,
     )
 
@@ -1230,8 +1231,9 @@ def run_doctor(
 ) -> Dict[str, Any]:
     """Run all read-only environment, permission, key, and decoder checks."""
     home = get_user_home()
+    dirs = get_app_dirs(home=home)
     explicit_cfg = config_file or get_env("CHATVAULT_CONFIG_FILE")
-    default_cfg = home / ".config/wechat-mcp/config.json"
+    default_cfg = dirs.config_file
     pre_checks: List[Dict[str, Any]] = []
     json_cfg: Dict[str, Any] = {}
     config_invalid = False
@@ -1367,7 +1369,7 @@ def run_doctor(
     keys_path = (
         Path(raw_keys).expanduser().resolve()
         if raw_keys
-        else (home / ".config/wechat-mcp/keys.json").resolve()
+        else dirs.keys_file.resolve()
     )
     raw_cfg_dec = json_cfg.get("decrypted_dir")
     cfg_dec_str = raw_cfg_dec.strip() if isinstance(raw_cfg_dec, str) and raw_cfg_dec.strip() else None
@@ -1379,7 +1381,7 @@ def run_doctor(
     dec_dir = (
         Path(raw_dec).expanduser().resolve()
         if raw_dec
-        else (home / ".local/share/wechat-mcp/decrypted").resolve()
+        else dirs.decrypted_dir.resolve()
     )
     wechat_base_dir: Optional[Path] = cfg.wechat_base_dir if cfg is not None else None
     if wechat_base_dir is None:
@@ -1436,7 +1438,7 @@ def run_doctor(
 def format_doctor_report(report: Dict[str, Any]) -> str:
     """Format doctor report as a clean, human-readable terminal checklist."""
     lines = [
-        f"wechat-mcp doctor (v{report.get('version', __version__)}) — overall: {str(report.get('overall', 'ok')).upper()}",
+        f"chatvault-mcp doctor (v{report.get('version', __version__)}) — overall: {str(report.get('overall', 'ok')).upper()}",
         "=" * 60,
     ]
     for chk in report.get("checks", []):

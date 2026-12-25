@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -18,7 +18,7 @@
 WeChat only refreshes the Moments timeline when the Moments view is opened.
 Its URL schemes and background menu actions are ignored, whereas pressing
 ``Cmd+4`` (``Window > Moments``) while WeChat is frontmost triggers a fetch.
-This adapter is opt-in (used only when ``wechat-mcp sync --refresh`` is
+This adapter is opt-in (used only when ``chatvault-mcp sync --refresh`` is
 explicitly passed) and requires macOS Accessibility permission.
 """
 from __future__ import annotations

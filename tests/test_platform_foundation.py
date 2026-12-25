@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -361,17 +361,17 @@ def test_platform_paths_notifier_fs_kdf_and_service_manager(
 
     # AppDirs per platform
     dirs_mac = get_app_dirs(home=fake_home, platform="darwin")
-    assert dirs_mac.config_dir == fake_home / ".config" / "wechat-mcp"
-    assert dirs_mac.data_dir == fake_home / ".local" / "share" / "wechat-mcp"
-    assert dirs_mac.runtime_dir == fake_home / ".local" / "share" / "wechat-mcp" / "runtime"
-    assert dirs_mac.cache_dir == fake_home / "Library" / "Caches" / "wechat-mcp"
+    assert dirs_mac.config_dir == fake_home / ".config" / "chatvault-mcp"
+    assert dirs_mac.data_dir == fake_home / ".local" / "share" / "chatvault-mcp"
+    assert dirs_mac.runtime_dir == fake_home / ".local" / "share" / "chatvault-mcp" / "runtime"
+    assert dirs_mac.cache_dir == fake_home / "Library" / "Caches" / "chatvault-mcp"
 
     dirs_linux = AppDirs.resolve(home=fake_home, platform="linux")
-    assert dirs_linux.cache_dir == fake_home / ".cache" / "wechat-mcp"
+    assert dirs_linux.cache_dir == fake_home / ".cache" / "chatvault-mcp"
 
     dirs_win = AppDirs.resolve(home=fake_home, platform="win32")
-    assert dirs_win.config_dir == fake_home / ".config" / "wechat-mcp"
-    assert dirs_win.cache_dir == fake_home / "AppData" / "Local" / "wechat-mcp" / "cache"
+    assert dirs_win.config_dir == fake_home / ".config" / "chatvault-mcp"
+    assert dirs_win.cache_dir == fake_home / "AppData" / "Local" / "chatvault-mcp" / "cache"
 
     # Windows WeChat 4.x search roots (registry override + Documents + APPDATA)
     monkeypatch.setenv("APPDATA", str(appdata_root))

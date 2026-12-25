@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -305,7 +305,7 @@ def test_verify_setup_query_demo_archive_and_cold_start_zero_write(
             "Alice/chat.txt",
             "Alice 2026-03-01 10:00:00\nhello setup verify\n",
         )
-    arch_db = blank_home / ".local/share/wechat-mcp/runtime/imported/imported.sqlite"
+    arch_db = blank_home / ".local/share/chatvault-mcp/runtime/imported/imported.sqlite"
     import_forward_zip(zip_path, archive_db_path=arch_db)
     res_arch = verify_setup_query()
     assert res_arch["ok"] is True
@@ -323,7 +323,7 @@ def test_write_outbound_config_cli_and_interactive_wizard(
     fake_home.mkdir()
     monkeypatch.setenv("HOME", str(fake_home))
 
-    cfg_file = fake_home / ".config/wechat-mcp/config.json"
+    cfg_file = fake_home / ".config/chatvault-mcp/config.json"
     cfg_file.parent.mkdir(parents=True, exist_ok=True)
     cfg_file.write_text(json.dumps({"send_allowed_targets": ["filehelper", "wxid_alice"]}), encoding="utf-8")
 

@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Group Link Summary Pipeline module for wechat-mcp."""
+"""Group Link Summary Pipeline module for chatvault-mcp."""
 from chatvault_mcp.summary.pipeline import (
     MAX_INPUT_CHARS,
     ReferenceSummaryPipeline,

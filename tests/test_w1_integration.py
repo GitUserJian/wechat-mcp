@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -793,8 +793,8 @@ def test_doctor_w1_diagnostics_keep_overall_ready_and_redact_secrets(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     home = tmp_path / "home"
-    cfg_dir = home / ".config" / "wechat-mcp"
-    dec_dir = home / ".local" / "share" / "wechat-mcp" / "decrypted"
+    cfg_dir = home / ".config" / "chatvault-mcp"
+    dec_dir = home / ".local" / "share" / "chatvault-mcp" / "decrypted"
     cfg_dir.mkdir(parents=True)
     (dec_dir / "message").mkdir(parents=True)
     (dec_dir / "contact").mkdir(parents=True)
@@ -1457,7 +1457,7 @@ def test_p1_p2_cli_keys_timeline_redaction_and_docs(
         assert merged["message/message_0.db"]["enc_key"] == k_msg.hex()
 
     # P2 #3: SKILL.md no longer labels --shadow-bootstrap/--import as v0.4.0 on rule 3
-    skill_md = (Path(__file__).resolve().parents[1] / "skills" / "wechat-mcp" / "SKILL.md").read_text(
+    skill_md = (Path(__file__).resolve().parents[1] / "skills" / "chatvault-mcp" / "SKILL.md").read_text(
         encoding="utf-8"
     )
     assert "v0.4.0 `--shadow-bootstrap`" not in skill_md

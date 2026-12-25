@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Dynamic configuration and path discovery for wechat-mcp."""
+"""Dynamic configuration and path discovery for chatvault-mcp."""
 from __future__ import annotations
 
 import json
@@ -61,7 +61,7 @@ class AccountInfo:
 
 @dataclass
 class Config:
-    """Consolidated configuration for wechat-mcp."""
+    """Consolidated configuration for chatvault-mcp."""
     db_dir: Path
     wechat_base_dir: Path
     keys_file: Path

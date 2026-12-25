@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Automatic daily update check and `wechat-mcp upgrade` command (stdlib only)."""
+"""Automatic daily update check and `chatvault-mcp upgrade` command (stdlib only)."""
 from __future__ import annotations
 
 import argparse
@@ -55,7 +55,12 @@ class ReleaseInfo:
 
 def default_cache_path(env: Mapping[str, str] | None = None) -> Path:
     env_map = os.environ if env is None else env
-    base = Path(get_env("CHATVAULT_MCP_CACHE_DIR", default="~/.config/wechat-mcp", env=env_map) or "~/.config/wechat-mcp").expanduser()
+    raw = get_env("CHATVAULT_MCP_CACHE_DIR", default="~/.config/chatvault-mcp", env=env_map)
+    base = Path(raw or "~/.config/chatvault-mcp").expanduser()
+    if "CHATVAULT_MCP_CACHE_DIR" not in env_map and "WECHAT_MCP_CACHE_DIR" not in env_map:
+        legacy = Path("~/.config/wechat-mcp").expanduser()
+        if not base.exists() and legacy.exists():
+            base = legacy
     return base / "update-check.json"
 
 

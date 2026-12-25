@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -27,7 +27,7 @@ MAX_HELPER = 16 * 1024 * 1024
 
 def _path(kind: str) -> Path:
     if kind == "release":
-        expected = Path.home() / ".config" / "wechat-mcp" / "update-check.json"
+        expected = Path.home() / ".config" / "chatvault-mcp" / "update-check.json"
         # The CLI's optional custom update location never grants permission to delete there.
         require(expected == update.default_cache_path(), "protected")
         return expected

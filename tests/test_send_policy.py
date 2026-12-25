@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -797,7 +797,7 @@ def test_cli_send_queue_and_doctor_warnings(
     assert res_reject.exit_code == 0
     assert json.loads(res_reject.output)["status"] == "rejected"
 
-    # Typed exception on `wechat-mcp send` raises ClickException
+    # Typed exception on `chatvault-mcp send` raises ClickException
     res_xml = runner.invoke(
         main,
         ["send", "-t", "filehelper", "-b", "<msg><appmsg/></msg>", "-k", "cli_xml", "--ledger", str(ledger_path)],
@@ -1014,7 +1014,7 @@ def test_p1_1_config_fallback_preserves_guardrails_and_fails_closed(
     assert runner.invoke(main, ["reply", "--once", "--config", str(bad_policy_cfg)]).exit_code != 0
 
     # Direct create_mcp_server() startup fails closed on invalid default config.json
-    default_cfg_dir = home / ".config" / "wechat-mcp"
+    default_cfg_dir = home / ".config" / "chatvault-mcp"
     default_cfg_dir.mkdir(parents=True)
     (default_cfg_dir / "config.json").write_text("{bad json", encoding="utf-8")
     with pytest.raises(WeChatConfigError):
@@ -1059,7 +1059,7 @@ def test_p1_2_mcp_send_text_cold_start_zero_write_when_unconfigured(
     )
     assert res2["error_type"] == "SendAdapterNotConfiguredError"
     assert not (dec_dir / "outbound.sqlite").exists()
-    assert not (tmp_path / "home" / ".local/share/wechat-mcp/runtime/outbound.sqlite").exists()
+    assert not (tmp_path / "home" / ".local/share/chatvault-mcp/runtime/outbound.sqlite").exists()
 
 
 def test_p1_3_concurrent_legacy_sqlite_migration(tmp_path: Path):

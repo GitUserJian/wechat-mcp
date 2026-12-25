@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -30,7 +30,7 @@ except ImportError:  # pragma: no cover
 
 @dataclass(frozen=True)
 class AppDirs:
-    """Resolved per-user application directories for wechat-mcp."""
+    """Resolved per-user application directories for chatvault-mcp."""
 
     config_dir: Path
     data_dir: Path
@@ -72,24 +72,46 @@ class AppDirs:
         base_home = Path(home) if home is not None else get_user_home()
         plat = platform or sys.platform
 
-        config_dir = base_home / ".config" / "wechat-mcp"
-        data_dir = base_home / ".local" / "share" / "wechat-mcp"
+        def prefer(primary: Path, legacy: Path) -> Path:
+            if not primary.exists() and legacy.exists():
+                return legacy
+            return primary
+
+        config_dir = prefer(
+            base_home / ".config" / "chatvault-mcp",
+            base_home / ".config" / "wechat-mcp",
+        )
+        data_dir = prefer(
+            base_home / ".local" / "share" / "chatvault-mcp",
+            base_home / ".local" / "share" / "wechat-mcp",
+        )
         runtime_dir = data_dir / "runtime"
 
         if plat == "darwin":
-            cache_dir = base_home / "Library" / "Caches" / "wechat-mcp"
+            cache_dir = prefer(
+                base_home / "Library" / "Caches" / "chatvault-mcp",
+                base_home / "Library" / "Caches" / "wechat-mcp",
+            )
         elif plat == "win32":
             local_app_data = os.environ.get("LOCALAPPDATA") if home is None else None
             if local_app_data:
-                cache_dir = Path(local_app_data) / "wechat-mcp" / "cache"
+                root = Path(local_app_data)
+                cache_dir = prefer(root / "chatvault-mcp" / "cache", root / "wechat-mcp" / "cache")
             else:
-                cache_dir = base_home / "AppData" / "Local" / "wechat-mcp" / "cache"
+                cache_dir = prefer(
+                    base_home / "AppData" / "Local" / "chatvault-mcp" / "cache",
+                    base_home / "AppData" / "Local" / "wechat-mcp" / "cache",
+                )
         else:
             xdg_cache = os.environ.get("XDG_CACHE_HOME") if home is None else None
             if xdg_cache:
-                cache_dir = Path(xdg_cache) / "wechat-mcp"
+                root = Path(xdg_cache)
+                cache_dir = prefer(root / "chatvault-mcp", root / "wechat-mcp")
             else:
-                cache_dir = base_home / ".cache" / "wechat-mcp"
+                cache_dir = prefer(
+                    base_home / ".cache" / "chatvault-mcp",
+                    base_home / ".cache" / "wechat-mcp",
+                )
 
         return cls(
             config_dir=config_dir,

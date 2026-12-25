@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Command-line interface entrypoints for wechat-mcp."""
+"""Command-line interface entrypoints for chatvault-mcp."""
 from __future__ import annotations
 
 import datetime
@@ -139,7 +139,7 @@ def info(ctx: click.Context, config: str | None, db_dir: str | None, wxid: str |
     """Display discovered WeChat configuration, accounts, and storage paths."""
     config_file = _resolve_config_path(ctx, config)
     click.echo("=" * 60)
-    click.echo("wechat-mcp Configuration & Discovery")
+    click.echo("chatvault-mcp Configuration & Discovery")
     click.echo("=" * 60)
 
     try:
@@ -400,7 +400,7 @@ def keys(
 
     def _require_db_dir() -> Path:
         if target_db_dir is None or not target_db_dir.is_dir():
-            msg = "Error: WeChat db_storage directory not found. Pass --db-dir or configure wechat-mcp."
+            msg = "Error: WeChat db_storage directory not found. Pass --db-dir or configure chatvault-mcp."
             if as_json:
                 click.echo(json.dumps({"schema": "wechat.core.error.v1", "error": msg}))
             else:
@@ -633,7 +633,7 @@ def keys(
             empty_msg=(
                 f"Shadow bootstrap failed [{res.get('diagnostic_code', 'unverified')}]. "
                 "No database keys were verified. Keep macOS protections enabled. "
-                "For exported conversations, use wechat-mcp import-zip <archive.zip>."
+                "For exported conversations, use chatvault-mcp import-zip <archive.zip>."
             ),
         )
         if not as_json:
@@ -714,7 +714,7 @@ def keys(
         else:
             click.secho("Key extraction completed but no matching database keys were found.", fg="yellow")
             click.echo(
-                "Hint: On WeChat 4.1+/4.2+ with SIP enabled, try 'wechat-mcp keys --shadow-bootstrap' or 'wechat-mcp keys --discover-external'."
+                "Hint: On WeChat 4.1+/4.2+ with SIP enabled, try 'chatvault-mcp keys --shadow-bootstrap' or 'chatvault-mcp keys --discover-external'."
             )
         if derived_img:
             click.secho(
@@ -810,7 +810,7 @@ def sync(
             rule_src = (
                 Path(triggers_file).expanduser()
                 if triggers_file
-                else (cfg.config_file or (Path.home() / ".config/wechat-mcp/config.json"))
+                else (cfg.config_file or (Path.home() / ".config/chatvault-mcp/config.json"))
             )
             try:
                 loaded_rules = load_trigger_rules(rule_src)
@@ -2113,7 +2113,7 @@ def serve(ctx: click.Context, host: str | None, port: int | None, mcp_port: int 
         bind_host = _loopback_api_host(bind_host)
 
         click.echo("=" * 60)
-        click.echo("Starting unified wechat-mcp services:")
+        click.echo("Starting unified chatvault-mcp services:")
         click.echo(f"  REST API:    http://{bind_host}:{api_p}")
         click.echo(f"  FastMCP SSE: http://{bind_host}:{sse_p}/sse")
         click.echo("=" * 60)
@@ -2135,7 +2135,7 @@ def serve(ctx: click.Context, host: str | None, port: int | None, mcp_port: int 
 @click.option("--check", is_flag=True, default=False, help="Check for updates without installing")
 @click.option("--json", "as_json", is_flag=True, default=False, help="Print update check result as JSON")
 def upgrade(check: bool, as_json: bool) -> None:
-    """Check for new wechat-mcp releases and upgrade the installed tool."""
+    """Check for new chatvault-mcp releases and upgrade the installed tool."""
     code = run_upgrade(check_only=check, as_json=as_json)
     if code != 0:
         sys.exit(code)
@@ -2200,7 +2200,7 @@ def reply(
 
     target_db_dir = Path(db_dir) if db_dir else (cfg.decrypted_dir if cfg else None)
     if target_db_dir is None:
-        raise click.ClickException("No database directory. Pass --db-dir or configure wechat-mcp.")
+        raise click.ClickException("No database directory. Pass --db-dir or configure chatvault-mcp.")
     resolved_self_wxid = (self_wxid or (cfg.wxid if cfg else "") or "").strip()
     if not resolved_self_wxid and not allow_empty_self:
         raise click.ClickException(
@@ -2319,7 +2319,7 @@ def _load_reader_context(
     )
     if target_db_dir is None:
         raise click.ClickException(
-            "No decrypted database directory found. Pass --db-dir or configure wechat-mcp."
+            "No decrypted database directory found. Pass --db-dir or configure chatvault-mcp."
         )
     if not target_db_dir.is_dir():
         raise click.ClickException(
@@ -2528,7 +2528,7 @@ def timeline_cmd(
     )
     if target_db_dir is None:
         raise click.ClickException(
-            "No decrypted database directory found. Pass --db-dir or configure wechat-mcp."
+            "No decrypted database directory found. Pass --db-dir or configure chatvault-mcp."
         )
     if not target_db_dir.is_dir():
         raise click.ClickException(
@@ -2767,7 +2767,7 @@ def index_cmd(
         report["chats"] = idx.index_chats(reader, session=session, limit=chat_limit)
 
     if images or voice or files:
-        with tempfile.TemporaryDirectory(prefix="wechat-mcp-idx-") as tmp_dir:
+        with tempfile.TemporaryDirectory(prefix="chatvault-mcp-idx-") as tmp_dir:
             tmp_path = Path(tmp_dir)
             mgr = MediaManager(
                 reader=reader,
@@ -3337,10 +3337,10 @@ def demo_cmd(demo_dir: Optional[str], reset: bool, clean: bool, as_json: bool) -
     click.echo(f"  Sessions: {', '.join(ws.sessions)}")
     click.echo(
         f"  Decrypted: {ws.decrypted_dir}\n"
-        f"  Try CLI:   wechat-mcp dossier wxid_alice --db-dir {ws.decrypted_dir}\n"
-        f"             wechat-mcp find Coffee --db-dir {ws.decrypted_dir}\n"
-        f"  Try MCP:   wechat-mcp mcp --demo --core-only\n"
-        f"  Client:    wechat-mcp setup --client claude-desktop --demo --print"
+        f"  Try CLI:   chatvault-mcp dossier wxid_alice --db-dir {ws.decrypted_dir}\n"
+        f"             chatvault-mcp find Coffee --db-dir {ws.decrypted_dir}\n"
+        f"  Try MCP:   chatvault-mcp mcp --demo --core-only\n"
+        f"  Client:    chatvault-mcp setup --client claude-desktop --demo --print"
     )
 
 
@@ -3375,7 +3375,7 @@ def demo_cmd(demo_dir: Optional[str], reset: bool, clean: bool, as_json: bool) -
     show_default=True,
     help="Local outbound human-approval guardrail mode",
 )
-@click.option("--config", "-c", "config_file", type=click.Path(dir_okay=False), default=None, help="Path to wechat-mcp config.json")
+@click.option("--config", "-c", "config_file", type=click.Path(dir_okay=False), default=None, help="Path to chatvault-mcp config.json")
 @click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON")
 @click.pass_context
 def setup_cmd(
@@ -3424,7 +3424,7 @@ def setup_cmd(
         report = run_doctor(config_file=resolved_cfg)
         rec = recommend_onboarding_path(report)
         by_id = {c.get("id"): c for c in report.get("checks", [])}
-        click.secho("wechat-mcp interactive setup wizard", fg="cyan", bold=True)
+        click.secho("chatvault-mcp interactive setup wizard", fg="cyan", bold=True)
         click.echo("=" * 60)
         click.echo(f"WeChat version : {rec['wechat_version'] or 'not detected'} (series: {rec['wechat_series']})")
         click.echo(f"Key path       : {rec['key_strategy']} — {rec['key_reason']}")
@@ -3448,7 +3448,7 @@ def setup_cmd(
                 click.echo(f"    $ {cmd}")
         elif snaps_status in ("fail", "warn"):
             click.echo("\n[2] Encryption keys exist, but decrypted snapshots need a sync.")
-            if click.confirm("Run `wechat-mcp sync` now?", default=True):
+            if click.confirm("Run `chatvault-mcp sync` now?", default=True):
                 ctx.invoke(sync, force=False, refresh=False, db_dir=None, keys=None, output=None, config=resolved_cfg)
 
         click.echo("\n[3] Read-only query verification...")
@@ -3547,8 +3547,8 @@ def setup_cmd(
             if chosen_mode == "ilink":
                 click.echo(
                     "    Next (in wechat-send-bridge):\n"
-                    "      ILINK_TOKEN_FILE=~/.config/wechat-mcp/ilink-token.json python3 src/ilink.py qr-login --open\n"
-                    "      BRIDGE_TRANSPORT=ilink ILINK_TOKEN_FILE=~/.config/wechat-mcp/ilink-token.json python3 src/bridge.py"
+                    "      ILINK_TOKEN_FILE=~/.config/chatvault-mcp/ilink-token.json python3 src/ilink.py qr-login --open\n"
+                    "      BRIDGE_TRANSPORT=ilink ILINK_TOKEN_FILE=~/.config/chatvault-mcp/ilink-token.json python3 src/bridge.py"
                 )
         return
 
@@ -3600,9 +3600,9 @@ def setup_cmd(
             if outbound_mode == "ilink":
                 click.echo(
                     "Next steps in `wechat-send-bridge`:\n"
-                    "  ILINK_TOKEN_FILE=~/.config/wechat-mcp/ilink-token.json python3 src/ilink.py qr-login --open\n"
-                    "  BRIDGE_TRANSPORT=ilink ILINK_TOKEN_FILE=~/.config/wechat-mcp/ilink-token.json python3 src/bridge.py\n"
-                    "  wechat-mcp send-queue bridge-status"
+                    "  ILINK_TOKEN_FILE=~/.config/chatvault-mcp/ilink-token.json python3 src/ilink.py qr-login --open\n"
+                    "  BRIDGE_TRANSPORT=ilink ILINK_TOKEN_FILE=~/.config/chatvault-mcp/ilink-token.json python3 src/bridge.py\n"
+                    "  chatvault-mcp send-queue bridge-status"
                 )
             return
 
@@ -3666,7 +3666,7 @@ def setup_cmd(
         click.echo(json.dumps(payload, ensure_ascii=False, indent=2))
         return
 
-    click.echo(f"wechat-mcp setup — environment status: {str(payload['overall']).upper()}")
+    click.echo(f"chatvault-mcp setup — environment status: {str(payload['overall']).upper()}")
     click.echo(
         f"WeChat series: {rec['wechat_series']} | Key path: {rec['key_strategy']} | Outbound: {rec['outbound_strategy']}"
     )
@@ -3680,12 +3680,12 @@ def setup_cmd(
         mode = "auto-write (--write)" if item["writable"] else "snippet (--print)"
         click.echo(f"  - {item['client']:<15} [{mark:<9}] {mode}")
     click.echo("\nExamples:")
-    click.echo("  wechat-mcp setup --interactive")
-    click.echo("  wechat-mcp setup --verify")
-    click.echo("  wechat-mcp setup --outbound --outbound-mode ilink")
-    click.echo("  wechat-mcp setup --client claude-desktop --core-only --write")
-    click.echo("  wechat-mcp setup --client claude-desktop --demo --write")
-    click.echo("  wechat-mcp setup --client codex --print")
+    click.echo("  chatvault-mcp setup --interactive")
+    click.echo("  chatvault-mcp setup --verify")
+    click.echo("  chatvault-mcp setup --outbound --outbound-mode ilink")
+    click.echo("  chatvault-mcp setup --client claude-desktop --core-only --write")
+    click.echo("  chatvault-mcp setup --client claude-desktop --demo --write")
+    click.echo("  chatvault-mcp setup --client codex --print")
 
 
 # ---------------------------------------------------------------------------
@@ -4996,7 +4996,7 @@ def daemon_group() -> None:
 
 
 @daemon_group.command("install")
-@click.option("--label", default="io.github.popcornnnnnnnn.wechat-mcp.sync", show_default=True, help="launchd job label")
+@click.option("--label", default="io.github.popcornnnnnnnn.chatvault-mcp.sync", show_default=True, help="launchd job label")
 @click.option("--plist-dir", type=click.Path(file_okay=False), default=None, help="Directory for LaunchAgent plist (default: ~/Library/LaunchAgents)")
 @click.option("--core-only", is_flag=True, default=False, help="Sync only core query databases (session, contact, message shards)")
 @click.option("--debounce-ms", type=int, default=300, show_default=True, help="Coalesce window (ms) for WAL write bursts")
@@ -5022,7 +5022,7 @@ def daemon_install(
     no_load: bool,
     as_json: bool,
 ) -> None:
-    """Install (and start) a macOS LaunchAgent running `wechat-mcp sync --watch`."""
+    """Install (and start) a macOS LaunchAgent running `chatvault-mcp sync --watch`."""
     from chatvault_mcp.daemon import install_launchagent
 
     resolved_cfg = _resolve_config_path(ctx, config_file)
@@ -5053,7 +5053,7 @@ def daemon_install(
 
 
 @daemon_group.command("uninstall")
-@click.option("--label", default="io.github.popcornnnnnnnn.wechat-mcp.sync", show_default=True, help="launchd job label")
+@click.option("--label", default="io.github.popcornnnnnnnn.chatvault-mcp.sync", show_default=True, help="launchd job label")
 @click.option("--plist-dir", type=click.Path(file_okay=False), default=None, help="Directory containing LaunchAgent plist")
 @click.option("--no-unload", is_flag=True, default=False, help="Remove plist file without calling launchctl bootout")
 @click.option("--keep-plist", is_flag=True, default=False, help="Unload launchd job but keep plist file on disk")
@@ -5087,7 +5087,7 @@ def daemon_uninstall(
 
 
 @daemon_group.command("status")
-@click.option("--label", default="io.github.popcornnnnnnnn.wechat-mcp.sync", show_default=True, help="launchd job label")
+@click.option("--label", default="io.github.popcornnnnnnnn.chatvault-mcp.sync", show_default=True, help="launchd job label")
 @click.option("--plist-dir", type=click.Path(file_okay=False), default=None, help="Directory containing LaunchAgent plist")
 @click.option("--status-file", type=click.Path(dir_okay=False), default=None, help="Aggregate sync status file path")
 @click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON")
@@ -5205,7 +5205,7 @@ def triggers_check_cmd(
         src = (
             Path(rules_file).expanduser()
             if rules_file
-            else ((cfg.config_file if cfg else None) or (Path.home() / ".config/wechat-mcp/config.json"))
+            else ((cfg.config_file if cfg else None) or (Path.home() / ".config/chatvault-mcp/config.json"))
         )
         rules = load_trigger_rules(src)
         policy = PrivacyPolicy.from_env_and_config(cfg)

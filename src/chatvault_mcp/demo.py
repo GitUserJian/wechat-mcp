@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -76,7 +76,7 @@ class DemoWorkspace:
 
 def default_demo_dir() -> Path:
     """Return the default private location for the local demo sandbox."""
-    return get_user_home() / ".local/share/wechat-mcp/demo"
+    return get_user_home() / ".local/share/chatvault-mcp/demo"
 
 
 def _md5_table(username: str) -> str:

@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -37,9 +37,9 @@ def _infer_recovery_hint(
         if "locked" in low or "busy" in low:
             return "SQLite database is temporarily locked or syncing; retry in a moment."
         if "no such table" in low or "no such column" in low:
-            return "Run `wechat-mcp sync` to refresh the decrypted database snapshot."
+            return "Run `chatvault-mcp sync` to refresh the decrypted database snapshot."
     if isinstance(error, FileNotFoundError) or err_name == "FileNotFoundError":
-        return "Verify decrypted DB path (`wechat-mcp doctor`) or run `wechat-mcp sync`."
+        return "Verify decrypted DB path (`chatvault-mcp doctor`) or run `chatvault-mcp sync`."
     if isinstance(error, PermissionError) or err_name == "PermissionError":
         return "Check file permissions or Full Disk Access for WeChat container paths."
     if err_name in ("TimeoutError", "TimeoutExpired"):

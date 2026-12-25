@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -101,7 +101,7 @@ async def test_two_stdio_workers_cannot_exchange_identically_named_exports(tmp_p
         "WECHAT_MCP_AUTO_SYNC": "0",
         "WECHAT_MCP_NO_UPDATE_CHECK": "1",
     }
-    shared = tmp_path / "shared" if override else tmp_path / ".local/share/wechat-mcp/media_export"
+    shared = tmp_path / "shared" if override else tmp_path / ".local/share/chatvault-mcp/media_export"
     if override:
         env["WECHAT_MEDIA_EXPORT_DIR"] = str(shared)
     workers, expected = {}, {}

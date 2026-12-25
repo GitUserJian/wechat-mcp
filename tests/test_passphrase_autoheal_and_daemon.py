@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -96,7 +96,7 @@ def test_private_file_passphrase_save_load_clear_and_symlink_rejection(
     """Private 0600 file fallback stores, reads, clears, and refuses symlink paths safely."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("WECHAT_MCP_DISABLE_KEYCHAIN", "1")
-    keys_file = tmp_path / "home" / ".config" / "wechat-mcp" / "keys.json"
+    keys_file = tmp_path / "home" / ".config" / "chatvault-mcp" / "keys.json"
     pp = bytes(range(32, 64))
 
     store = passphrase_keys.save_saved_passphrase(pp, wxid="wxid_test_file", keys_file=keys_file)
@@ -128,7 +128,7 @@ def test_sync_manager_auto_heals_rotated_salt_end_to_end(
 
     db_dir = tmp_path / "db_storage"
     dec_dir = tmp_path / "decrypted"
-    cfg_dir = tmp_path / "home" / ".config" / "wechat-mcp"
+    cfg_dir = tmp_path / "home" / ".config" / "chatvault-mcp"
     keys_file = cfg_dir / "keys.json"
     cfg_dir.mkdir(parents=True)
 
@@ -214,7 +214,7 @@ def test_cli_keys_save_and_clear_passphrase_modes(
     pp_in = tmp_path / "pp_input.key"
     pp_in.write_text(f"{passphrase.hex()}\n", encoding="utf-8")
     pp_in.chmod(0o600)
-    keys_out = home / ".config" / "wechat-mcp" / "keys.json"
+    keys_out = home / ".config" / "chatvault-mcp" / "keys.json"
 
     runner = CliRunner()
     res_save = runner.invoke(
@@ -288,7 +288,7 @@ def test_daemon_install_status_uninstall_and_security_guards(
     home = tmp_path / "home"
     monkeypatch.setenv("HOME", str(home))
     plist_dir = home / "Library" / "LaunchAgents"
-    status_file = home / ".local" / "share" / "wechat-mcp" / "scheduled-sync.status"
+    status_file = home / ".local" / "share" / "chatvault-mcp" / "scheduled-sync.status"
     runner = CliRunner()
 
     # 1. --print-only produces valid XML without touching filesystem
@@ -405,7 +405,7 @@ def test_review_regressions_guards_and_sudo_launchctl(
     home = tmp_path / "home"
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("WECHAT_MCP_DISABLE_KEYCHAIN", "1")
-    keys_out = home / ".config" / "wechat-mcp" / "keys.json"
+    keys_out = home / ".config" / "chatvault-mcp" / "keys.json"
     pp = bytes(range(10, 42))
 
     # P1-3: store='keychain' must fail closed when _keychain_allowed is False (never hit real keychain)

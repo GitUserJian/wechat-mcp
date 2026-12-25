@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -26,7 +26,7 @@ from chatvault_mcp.companion.profile import ConnectionProblem, Profile, checked_
 from chatvault_mcp.maintenance.common import MaintenanceError, document, require
 from chatvault_mcp.media_jobs.model import Login
 
-DIST = "popcornnn-wechat-mcp"
+DIST = "popcornnn-chatvault-mcp"
 DESKTOP_PROTOCOL = 1
 SCHEMA = "wechat.maintenance.v1"
 PRODUCTS = {"wechat-companion": PROTOCOL, "wechat-desk": DESKTOP_PROTOCOL}

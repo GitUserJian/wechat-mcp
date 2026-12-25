@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -653,11 +653,11 @@ def test_shadow_prepare_home_fallback_copy_when_apfs_clone_fails(
 def test_shadow_cleanup_and_app_safety_boundaries(tmp_path: Path):
     default_bootstrap = ShadowWeChatBootstrap()
     assert default_bootstrap.shadow_app_path.parts[-3:] == (
-        "wechat-mcp",
+        "chatvault-mcp",
         "shadow-app",
         "WeChat.app",
     )
-    assert default_bootstrap.shadow_home_path.parts[-2:] == ("wechat-mcp", "shadow-home")
+    assert default_bootstrap.shadow_home_path.parts[-2:] == ("chatvault-mcp", "shadow-home")
 
     work_root = tmp_path / "work"
     work_root.mkdir()

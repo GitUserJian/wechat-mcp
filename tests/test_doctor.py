@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -55,8 +55,8 @@ def test_derive_image_keys_separates_logged_out_from_missing_samples(tmp_path: P
 def test_doctor_cold_start_read_only_and_redacts_secrets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """doctor never creates missing files and never echoes secrets, keys, or raw wxids."""
     home = tmp_path / "home"
-    cfg_dir = home / ".config" / "wechat-mcp"
-    dec_dir = home / ".local" / "share" / "wechat-mcp" / "decrypted"
+    cfg_dir = home / ".config" / "chatvault-mcp"
+    dec_dir = home / ".local" / "share" / "chatvault-mcp" / "decrypted"
     cfg_dir.mkdir(parents=True)
     (dec_dir / "message").mkdir(parents=True)
     (dec_dir / "message" / "message_0.db").write_bytes(b"SQLite format 3\x00")
@@ -104,7 +104,7 @@ def test_doctor_cold_start_read_only_and_redacts_secrets(tmp_path: Path, monkeyp
 
 
 def test_doctor_cli_json_and_strict_exit_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """CLI `wechat-mcp doctor --json` and `--strict` honor fail status."""
+    """CLI `chatvault-mcp doctor --json` and `--strict` honor fail status."""
     monkeypatch.setattr(
         "chatvault_mcp.doctor.run_doctor",
         lambda config_file=None, db_dir=None: {
@@ -287,8 +287,8 @@ def test_doctor_invalid_config_and_offline_keys_without_keys_json(
     assert rep_typed_bad["overall"] == "fail"
     assert {c["id"]: c for c in rep_typed_bad["checks"]}["config_file"]["status"] == "fail"
 
-    # Default ~/.config/wechat-mcp/config.json with invalid types also fails cleanly when --config is omitted
-    default_cfg_dir = home / ".config" / "wechat-mcp"
+    # Default ~/.config/chatvault-mcp/config.json with invalid types also fails cleanly when --config is omitted
+    default_cfg_dir = home / ".config" / "chatvault-mcp"
     default_cfg_dir.mkdir(parents=True, exist_ok=True)
     (default_cfg_dir / "config.json").write_text(json.dumps({"keys_file": 999}), encoding="utf-8")
     rep_default_bad = run_doctor(wechat_app_path=tmp_path / "NoApp.app")
@@ -322,8 +322,8 @@ def test_doctor_verifies_per_db_page1_hmac_pass_and_mismatch(
 ):
     """doctor performs fast read-only Page 1 HMAC checks across keyed DBs and flags mismatches cleanly."""
     home = tmp_path / "home"
-    cfg_dir = home / ".config" / "wechat-mcp"
-    dec_dir = home / ".local" / "share" / "wechat-mcp" / "decrypted"
+    cfg_dir = home / ".config" / "chatvault-mcp"
+    dec_dir = home / ".local" / "share" / "chatvault-mcp" / "decrypted"
     db_dir = home / "db_storage"
     cfg_dir.mkdir(parents=True)
     dec_dir.mkdir(parents=True)
@@ -399,7 +399,7 @@ def test_doctor_verifies_per_db_page1_hmac_pass_and_mismatch(
     assert kf_bad["details"]["verified_db_count"] == 1
     assert kf_bad["details"]["mismatched_dbs"] == ["message/message_0.db"]
     assert "message/message_0.db" in kf_bad["summary"]
-    assert "wechat-mcp keys" in (kf_bad.get("hint") or "")
+    assert "chatvault-mcp keys" in (kf_bad.get("hint") or "")
     assert k_msg.hex() not in json.dumps(rep_bad)
     assert passphrase.hex() not in json.dumps(rep_bad)
 
@@ -423,7 +423,7 @@ def test_doctor_verifies_per_db_page1_hmac_pass_and_mismatch(
 def test_media_decoder_install_hints_use_published_package_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Doctor media_decoders hints and decode_silk_to_wav error cite popcornnn-wechat-mcp[media]."""
+    """Doctor media_decoders hints and decode_silk_to_wav error cite popcornnn-chatvault-mcp[media]."""
     from chatvault_mcp.doctor import _check_media_decoders
 
     class _FakeBackend:
@@ -449,21 +449,21 @@ def test_media_decoder_install_hints_use_published_package_name(
         lambda: _FakeBackend("none", False),
     )
     chk_both_missing = _check_media_decoders(None)
-    assert "popcornnn-wechat-mcp[media]" in (chk_both_missing.get("hint") or "")
-    assert "`wechat-mcp[media]`" not in (chk_both_missing.get("hint") or "")
+    assert "popcornnn-chatvault-mcp[media]" in (chk_both_missing.get("hint") or "")
+    assert "`chatvault-mcp[media]`" not in (chk_both_missing.get("hint") or "")
 
     monkeypatch.setattr(
         "chatvault_mcp.doctor.select_ocr_backend",
         lambda: _FakeBackend("apple_vision", True),
     )
     chk_pilk_missing = _check_media_decoders(None)
-    assert "popcornnn-wechat-mcp[media]" in (chk_pilk_missing.get("hint") or "")
-    assert "`wechat-mcp[media]`" not in (chk_pilk_missing.get("hint") or "")
+    assert "popcornnn-chatvault-mcp[media]" in (chk_pilk_missing.get("hint") or "")
+    assert "`chatvault-mcp[media]`" not in (chk_pilk_missing.get("hint") or "")
 
     monkeypatch.setattr(media_crypto, "pilk", None)
     with pytest.raises(
         media_crypto.AudioDecoderUnavailableError,
-        match=r"popcornnn-wechat-mcp\[media\]",
+        match=r"popcornnn-chatvault-mcp\[media\]",
     ):
         media_crypto.decode_silk_to_wav(
             b"\x02#!SILK_V3" + (b"\x00" * 32), tmp_path / "out.wav"

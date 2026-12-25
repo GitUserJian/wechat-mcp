@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -121,7 +121,7 @@ def test_cli_info_command_with_accounts(cli_runner: CliRunner, tmp_path: Path):
         with patch("chatvault_mcp.cli.discover_accounts", return_value=[acc]):
             result = cli_runner.invoke(main, ["info"])
             assert result.exit_code == 0
-            assert "wechat-mcp Configuration & Discovery" in result.output
+            assert "chatvault-mcp Configuration & Discovery" in result.output
             assert "wxid_dummy" in result.output
             assert "[1]* wxid_dummy" in result.output
 
@@ -383,7 +383,7 @@ def test_cli_serve_modes(cli_runner: CliRunner):
 
                 result = cli_runner.invoke(main, ["serve", "--mode", "all", "--port", "8300", "--mcp-port", "8301"])
                 assert result.exit_code == 0
-                assert "Starting unified wechat-mcp services" in result.output
+                assert "Starting unified chatvault-mcp services" in result.output
                 assert "REST API:    http://127.0.0.1:8300" in result.output
                 assert "FastMCP SSE: http://127.0.0.1:8301/sse" in result.output
                 assert mock_thread.start.called

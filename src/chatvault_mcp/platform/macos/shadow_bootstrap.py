@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -325,7 +325,7 @@ class ShadowWeChatBootstrap:
     """No-SIP APFS shadow WeChat bootstrap and LLDB passphrase capture."""
 
     def __init__(self, work_root: Optional[Path] = None) -> None:
-        default_root = get_user_home() / "Library" / "Application Support" / "wechat-mcp"
+        default_root = get_user_home() / "Library" / "Application Support" / "chatvault-mcp"
         self.work_root = Path(work_root).expanduser() if work_root is not None else default_root
         self.shadow_app_path = self.work_root / "shadow-app" / "WeChat.app"
         self.shadow_home_path = self.work_root / "shadow-home"

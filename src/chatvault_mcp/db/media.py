@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -238,7 +238,7 @@ class MediaManager:
             self.wechat_base_dir = None
 
         self._output_scope = MediaScope(self.wechat_base_dir, self._db_dir, account_id)
-        base_share = Path.home() / ".local/share/wechat-mcp"
+        base_share = Path.home() / ".local/share/chatvault-mcp"
         self.media_export_dir = Path(media_export_dir).expanduser() if media_export_dir else base_share / "media_export"
         self.decoded_image_dir = Path(decoded_image_dir).expanduser() if decoded_image_dir else base_share / "decoded_images"
         self.audio_export_dir = Path(audio_export_dir).expanduser() if audio_export_dir else base_share / "decoded_audio"

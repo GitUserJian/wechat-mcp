@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -108,7 +108,7 @@ def create_api_app(
             reader = HistoryReader(config.decrypted_dir)
 
     if api_token is None:
-        default_runtime = get_user_home() / ".local/share/wechat-mcp/runtime"
+        default_runtime = get_user_home() / ".local/share/chatvault-mcp/runtime"
         runtime_dir = config.runtime_dir if config else Path(
             get_env("CHATVAULT_RUNTIME_DIR") or default_runtime
         ).expanduser()

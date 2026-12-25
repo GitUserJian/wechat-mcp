@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -36,7 +36,7 @@ from chatvault_mcp.env import get_env
 from chatvault_mcp.platform.paths import get_app_dirs, get_user_home
 from chatvault_mcp.private_files import invoking_user_owner, open_private_input, private_output
 
-PASSPHRASE_KEYCHAIN_SERVICE = "wechat-mcp-passphrase"
+PASSPHRASE_KEYCHAIN_SERVICE = "chatvault-mcp-passphrase"
 _SAFE_PASSPHRASE_ACCOUNT_RE = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
 
 

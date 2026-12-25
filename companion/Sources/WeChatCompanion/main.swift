@@ -1,4 +1,4 @@
-// Copyright (C) 2026 wechat-mcp contributors
+// Copyright (C) 2026 chatvault-mcp contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Darwin
@@ -146,7 +146,7 @@ func serve(_ directory: Int32) throws {
 }
 
 if Array(CommandLine.arguments.dropFirst()) == ["--build-info"] {
-    let info = ["product": "wechat-companion", "version": "0.7.0", "protocol": String(version)]
+    let info = ["product": "wechat-companion", "version": "0.8.0", "protocol": String(version)]
     FileHandle.standardOutput.write(try encoder.encode(info))
     exit(0)
 }

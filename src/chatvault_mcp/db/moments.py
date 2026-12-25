@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -621,7 +621,7 @@ class MomentsReader:
                 "note": "Payload is not a recognised image and could not be decrypted.",
             }
         suffix = ".jpg" if fmt == "jpg" else f".{fmt}"
-        raw_out = Path(output_dir or (Path.home() / ".local/share/wechat-mcp/moments_export"))
+        raw_out = Path(output_dir or (Path.home() / ".local/share/chatvault-mcp/moments_export"))
         if raw_out.is_symlink():
             raise ValueError("Symlink Moments media export directory not permitted")
         out = reject_path_symlinks(raw_out)

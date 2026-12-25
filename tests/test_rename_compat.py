@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -27,6 +27,7 @@ from chatvault_mcp import __version__
 from chatvault_mcp.cli import main
 from chatvault_mcp.config import load_config
 from chatvault_mcp.env import click_envvars, env_names, get_env, get_env_raw, get_env_with_source
+from chatvault_mcp.platform.paths import get_app_dirs
 from chatvault_mcp.privacy import PrivacyPolicy
 from chatvault_mcp.send_policy import SendSafetyPolicy
 
@@ -136,3 +137,15 @@ def test_cli_version_reports_chatvault_mcp() -> None:
     res = runner.invoke(main, ["--version"])
     assert res.exit_code == 0
     assert f"chatvault-mcp, version {__version__}" in res.output
+
+
+def test_app_dirs_use_legacy_directories_only_when_new_missing(tmp_path: Path) -> None:
+    legacy_cfg = tmp_path / ".config" / "wechat-mcp"
+    legacy_cfg.mkdir(parents=True)
+    dirs = get_app_dirs(home=tmp_path, platform="darwin")
+    assert dirs.config_dir == legacy_cfg
+
+    new_cfg = tmp_path / ".config" / "chatvault-mcp"
+    new_cfg.mkdir(parents=True)
+    dirs_new = get_app_dirs(home=tmp_path, platform="darwin")
+    assert dirs_new.config_dir == new_cfg

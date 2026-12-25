@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -646,7 +646,7 @@ def test_mcp_zip_import_and_imported_search_privacy_and_doctor(
     by_id_before = {c["id"]: c for c in doc_before["checks"]}
     assert by_id_before["media_decoders"]["details"]["libopus_available"] is True
     assert by_id_before["imported_archive"]["status"] == "info"
-    assert not (home / ".local/share/wechat-mcp/runtime/imported/imported.sqlite").exists()
+    assert not (home / ".local/share/chatvault-mcp/runtime/imported/imported.sqlite").exists()
 
     # Missing required arg validation
     err_req = server.call_tool_sync("wechat_core_import_zip", {})

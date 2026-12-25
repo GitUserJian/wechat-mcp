@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Built-in macOS launchd LaunchAgent manager for continuous sync (`wechat-mcp daemon`)."""
+"""Built-in macOS launchd LaunchAgent manager for continuous sync (`chatvault-mcp daemon`)."""
 from __future__ import annotations
 
 import os
@@ -28,8 +28,8 @@ from typing import Any, Dict, List, Optional, Protocol
 from chatvault_mcp.config import get_user_home
 from chatvault_mcp.private_files import _reject_path_symlinks, invoking_user_owner, private_output
 
-DEFAULT_DAEMON_LABEL = "io.github.popcornnnnnnnn.wechat-mcp.sync"
-DEFAULT_STATUS_REL = Path(".local") / "share" / "wechat-mcp" / "scheduled-sync.status"
+DEFAULT_DAEMON_LABEL = "io.github.popcornnnnnnnn.chatvault-mcp.sync"
+DEFAULT_STATUS_REL = Path(".local") / "share" / "chatvault-mcp" / "scheduled-sync.status"
 _SAFE_LABEL_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 _LAUNCHCTL_PID_RE = re.compile(r'"PID"\s*=\s*(\d+)\s*;')
 _LAUNCHCTL_EXIT_RE = re.compile(r'"LastExitStatus"\s*=\s*(-?\d+)\s*;')
@@ -71,11 +71,11 @@ def _target_uid() -> int:
 def resolve_daemon_command() -> List[str]:
     """Resolve the safest CLI invocation for the active Python / Homebrew / venv install."""
     exe = Path(sys.executable)
-    for name in ("wechat-mcp", "popcornnn-wechat-mcp"):
+    for name in ("chatvault-mcp", "popcornnn-chatvault-mcp"):
         sibling = exe.parent / name
         if sibling.is_file() and os.access(sibling, os.X_OK):
             return [str(sibling)]
-    which_cli = shutil.which("wechat-mcp")
+    which_cli = shutil.which("chatvault-mcp")
     if which_cli:
         cand = Path(which_cli)
         if cand.is_file() and os.access(cand, os.X_OK):
@@ -94,7 +94,7 @@ def build_launchagent_plist(
     config_file: Optional[Path] = None,
     command: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
-    """Construct a LaunchAgent property list dictionary for `wechat-mcp sync --watch`."""
+    """Construct a LaunchAgent property list dictionary for `chatvault-mcp sync --watch`."""
     valid_label = _validate_label(label)
     if debounce_ms < 50:
         raise ValueError("debounce_ms must be >= 50")

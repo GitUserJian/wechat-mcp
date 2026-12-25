@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -358,7 +358,7 @@ def decode_silk_to_wav(
         raise MediaDecodeError("Audio payload does not carry a valid SILK_V3 header")
     if pilk is None:
         raise AudioDecoderUnavailableError(
-            "SILK decoder (pilk) is not installed; install optional dependency popcornnn-wechat-mcp[media]"
+            "SILK decoder (pilk) is not installed; install optional dependency popcornnn-chatvault-mcp[media]"
         )
 
     if isinstance(sample_rate, bool):

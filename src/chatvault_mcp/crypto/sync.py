@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -977,7 +977,7 @@ def sync_database_file(
                             and not verify_page1_hmac(snap_page1, key_bytes)
                         ):
                             raise RuntimeError(
-                                "HMAC verification failed (key mismatch or inconsistent snapshot; re-run 'wechat-mcp keys' if persistent)"
+                                "HMAC verification failed (key mismatch or inconsistent snapshot; re-run 'chatvault-mcp keys' if persistent)"
                             )
                         raise RuntimeError("HMAC verification failed (inconsistent snapshot or key mismatch)")
 
@@ -1331,7 +1331,7 @@ class SyncManager:
                     ordered_results[idx] = SyncResult(
                         entry.rel_path,
                         SyncStatus.FAILED,
-                        error="Skipped during key-mismatch cooldown (re-run 'wechat-mcp keys' to retry immediately)",
+                        error="Skipped during key-mismatch cooldown (re-run 'chatvault-mcp keys' to retry immediately)",
                     )
                     continue
             to_sync.append((idx, entry, dst_path, keys[entry.rel_path]))

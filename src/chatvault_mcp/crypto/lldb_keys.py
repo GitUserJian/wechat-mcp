@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -1063,7 +1063,7 @@ def run_until(timeout_s):
             has_output=staged_keys.is_file(),
             restricted_msg=(
                 "LLDB reported a permission error. "
-                "Try 'wechat-mcp keys --shadow-bootstrap' or 'wechat-mcp keys --discover-external'."
+                "Try 'chatvault-mcp keys --shadow-bootstrap' or 'chatvault-mcp keys --discover-external'."
             ),
             exit_prefix="LLDB exited with code %s without extracting keys",
         )

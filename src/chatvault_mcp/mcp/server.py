@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -2759,7 +2759,7 @@ def create_mcp_server(
             output = (
                 config.media_export_dir / "moments"
                 if (config is not None and config.media_export_dir is not None)
-                else Path.home() / ".local/share/wechat-mcp/moments_export"
+                else Path.home() / ".local/share/chatvault-mcp/moments_export"
             )
             policy = _get_privacy_policy()
             if policy.is_empty:
@@ -3075,10 +3075,10 @@ def create_mcp_server(
     def wechat_core_download_original(
         session: str, source_server_id: str
     ) -> dict:
-        """Not implemented in local-only wechat-mcp; remote downloads require the WeChat client."""
+        """Not implemented in local-only chatvault-mcp; remote downloads require the WeChat client."""
         return safe_error(
             NotImplementedError(
-                "Remote original media download is not implemented in local-only wechat-mcp; "
+                "Remote original media download is not implemented in local-only chatvault-mcp; "
                 "open the media in WeChat to cache it locally, then use wechat_core_media_export "
                 "or wechat_core_image_derive."
             ),
@@ -3089,10 +3089,10 @@ def create_mcp_server(
     def wechat_core_media_operation(
         operation_id: str, refresh: bool = False
     ) -> dict:
-        """Not implemented in local-only wechat-mcp."""
+        """Not implemented in local-only chatvault-mcp."""
         return safe_error(
             NotImplementedError(
-                "Remote media download operation tracking is not implemented in local-only wechat-mcp."
+                "Remote media download operation tracking is not implemented in local-only chatvault-mcp."
             ),
             error_type="NotImplementedError",
         )

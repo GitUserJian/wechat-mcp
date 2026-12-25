@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -197,7 +197,7 @@ def resolve_outbound_ledger_path(
         return Path(env_override).expanduser().resolve()
     if config is not None:
         return (config.runtime_dir / "outbound.sqlite").resolve()
-    return (Path.home() / ".local/share/wechat-mcp/runtime/outbound.sqlite").resolve()
+    return (Path.home() / ".local/share/chatvault-mcp/runtime/outbound.sqlite").resolve()
 
 
 def _raise_policy_error(status: str, info: Optional[Dict[str, Any]], target: str) -> None:

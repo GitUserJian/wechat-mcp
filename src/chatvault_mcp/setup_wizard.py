@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Client config snippet generator and safe merger (`wechat-mcp setup`)."""
+"""Client config snippet generator and safe merger (`chatvault-mcp setup`)."""
 from __future__ import annotations
 
 import json
@@ -45,7 +45,7 @@ _WRITABLE_JSON_CLIENTS = frozenset({"claude-desktop", "cursor", "antigravity"})
 
 def resolve_cli_command() -> str:
     """Resolve the installed `chatvault-mcp` executable for client configs."""
-    for name in ("chatvault-mcp", "wechat-mcp"):
+    for name in ("chatvault-mcp", "chatvault-mcp"):
         brew_bin = Path(f"/opt/homebrew/bin/{name}")
         if brew_bin.is_file() and os.access(brew_bin, os.X_OK):
             return str(brew_bin)
@@ -287,23 +287,23 @@ def recommend_onboarding_path(doctor_report: Dict[str, Any]) -> Dict[str, Any]:
     if keys_ok and snaps_ok:
         key_strategy = "already_ready"
         key_reason = "Verified encryption keys and decrypted snapshots are already present."
-        key_commands = ["wechat-mcp setup --verify"]
+        key_commands = ["chatvault-mcp setup --verify"]
     elif keys_ok:
         key_strategy = "sync_existing_keys"
         key_reason = "Encryption keys already exist; run sync to create/refresh decrypted snapshots."
-        key_commands = ["wechat-mcp sync", "wechat-mcp setup --verify"]
+        key_commands = ["chatvault-mcp sync", "chatvault-mcp setup --verify"]
     elif archive_ok:
         key_strategy = "forward_zip"
         key_reason = "Your imported conversations are ready for read-only search."
-        key_commands = ["wechat-mcp setup --verify"]
+        key_commands = ["chatvault-mcp setup --verify"]
     elif has_byok:
         key_strategy = "byok_import"
         key_reason = "External BYOK key sources were detected on disk; import them without LLDB or disabling SIP."
-        key_commands = ["wechat-mcp keys --discover-external", "wechat-mcp sync"]
+        key_commands = ["chatvault-mcp keys --discover-external", "chatvault-mcp sync"]
     elif sip_ok:
         key_strategy = "lldb_direct"
         key_reason = "SIP debugging is relaxed and LLDB is available for direct key extraction."
-        key_commands = ["wechat-mcp keys", "wechat-mcp sync"]
+        key_commands = ["chatvault-mcp keys", "chatvault-mcp sync"]
     elif fda_ok:
         key_strategy = "shadow_bootstrap"
         key_reason = (
@@ -311,14 +311,14 @@ def recommend_onboarding_path(doctor_report: Dict[str, Any]) -> Dict[str, Any]:
             "keep macOS protections enabled and import exported conversations with import-zip."
         )
         key_commands = [
-            "wechat-mcp keys --shadow-bootstrap",
-            "wechat-mcp sync",
-            "wechat-mcp import-zip <export.zip>",
+            "chatvault-mcp keys --shadow-bootstrap",
+            "chatvault-mcp sync",
+            "chatvault-mcp import-zip <export.zip>",
         ]
     else:
         key_strategy = "forward_zip"
         key_reason = "Import a forwarded chat ZIP to search the exported conversations without changing system settings."
-        key_commands = ["wechat-mcp import-zip <export.zip>"]
+        key_commands = ["chatvault-mcp import-zip <export.zip>"]
 
     if wechat_series in ("4.2+", "unknown"):
         outbound_strategy = "ilink_bot"
@@ -333,9 +333,9 @@ def recommend_onboarding_path(doctor_report: Dict[str, Any]) -> Dict[str, Any]:
                 "WeChat 4.2+ sets NSWindowSharingNone and risks forced logout under GUI automation."
             )
         outbound_commands = [
-            "ILINK_TOKEN_FILE=~/.config/wechat-mcp/ilink-token.json python3 src/ilink.py qr-login --open",
-            "BRIDGE_TRANSPORT=ilink ILINK_TOKEN_FILE=~/.config/wechat-mcp/ilink-token.json python3 src/bridge.py",
-            "wechat-mcp setup --outbound --outbound-mode ilink",
+            "ILINK_TOKEN_FILE=~/.config/chatvault-mcp/ilink-token.json python3 src/ilink.py qr-login --open",
+            "BRIDGE_TRANSPORT=ilink ILINK_TOKEN_FILE=~/.config/chatvault-mcp/ilink-token.json python3 src/bridge.py",
+            "chatvault-mcp setup --outbound --outbound-mode ilink",
         ]
     else:
         outbound_strategy = "ilink_or_wxsend_stage"
@@ -345,7 +345,7 @@ def recommend_onboarding_path(doctor_report: Dict[str, Any]) -> Dict[str, Any]:
         )
         outbound_commands = [
             "BRIDGE_TRANSPORT=ilink python3 src/bridge.py  # or BRIDGE_TRANSPORT=wxsend BRIDGE_SEND_MODE=stage",
-            "wechat-mcp setup --outbound --outbound-mode ilink",
+            "chatvault-mcp setup --outbound --outbound-mode ilink",
         ]
 
     return {
@@ -383,7 +383,7 @@ def verify_setup_query(
                 "source": "demo",
                 "sessions_found": 0,
                 "sample_count": 0,
-                "error": "Demo workspace not initialized yet; run `wechat-mcp demo` or `wechat-mcp mcp --demo`.",
+                "error": "Demo workspace not initialized yet; run `chatvault-mcp demo` or `chatvault-mcp mcp --demo`.",
             }
         reader = HistoryReader(dec_dir)
         try:
@@ -536,7 +536,7 @@ def write_outbound_config(
         raw_target = Path(config_path).expanduser()
     else:
         user_home = Path(home).expanduser() if home is not None else get_user_home()
-        raw_target = user_home / ".config/wechat-mcp/config.json"
+        raw_target = user_home / ".config/chatvault-mcp/config.json"
 
     if raw_target.is_symlink():
         raise ValueError(f"Refusing to follow symlink config path: {raw_target}")
@@ -612,7 +612,7 @@ def build_onboarding_steps(doctor_report: Dict[str, Any]) -> List[str]:
     by_id = _index_doctor_checks(doctor_report)
     rec = recommend_onboarding_path(doctor_report)
     if rec["key_strategy"] == "forward_zip" and by_id.get("imported_archive", {}).get("status") == "ok":
-        return ["Search the imported conversations with wechat_core_imported_search or run wechat-mcp setup --verify."]
+        return ["Search the imported conversations with wechat_core_imported_search or run chatvault-mcp setup --verify."]
     raw_steps: List[str] = []
 
     fda = by_id.get("full_disk_access", {})
@@ -626,29 +626,29 @@ def build_onboarding_steps(doctor_report: Dict[str, Any]) -> List[str]:
         strategy = rec["key_strategy"]
         if strategy == "byok_import":
             raw_steps.append(
-                "Import detected external BYOK keys without disabling SIP: `wechat-mcp keys --discover-external` (or `wechat-mcp keys --import <keys.json>`)."
+                "Import detected external BYOK keys without disabling SIP: `chatvault-mcp keys --discover-external` (or `chatvault-mcp keys --import <keys.json>`)."
             )
         elif strategy == "forward_zip":
-            raw_steps.append("Import exported conversations with `wechat-mcp import-zip <export.zip>` and search with `wechat_core_imported_search`.")
+            raw_steps.append("Import exported conversations with `chatvault-mcp import-zip <export.zip>` and search with `wechat_core_imported_search`.")
         elif strategy == "lldb_direct":
             raw_steps.append(
-                "Extract database & V2 image keys while WeChat is open: `wechat-mcp keys`."
+                "Extract database & V2 image keys while WeChat is open: `chatvault-mcp keys`."
             )
         else:
             raw_steps.append(
-                "If `--shadow-bootstrap` is blocked, keep macOS protections enabled. Use `wechat-mcp import-zip <export.zip>` and `wechat_core_imported_search` for the exported conversations only."
+                "If `--shadow-bootstrap` is blocked, keep macOS protections enabled. Use `chatvault-mcp import-zip <export.zip>` and `wechat_core_imported_search` for the exported conversations only."
             )
 
     snaps = by_id.get("decrypted_snapshots", {})
     if snaps.get("status") in ("fail", "warn") and rec["key_strategy"] != "forward_zip":
-        raw_steps.append("For full history only, run `wechat-mcp sync` after keys have been verified. ZIP imports need no sync.")
+        raw_steps.append("For full history only, run `chatvault-mcp sync` after keys have been verified. ZIP imports need no sync.")
 
     if raw_steps:
         numbered = [f"{idx}. {text}" for idx, text in enumerate(raw_steps, start=1)]
         numbered.append(
-            "Shortcut (30s zero-risk trial): run `wechat-mcp mcp --demo` or `wechat-mcp setup --client claude-desktop --demo --write` to test every tool on synthetic data first."
+            "Shortcut (30s zero-risk trial): run `chatvault-mcp mcp --demo` or `chatvault-mcp setup --client claude-desktop --demo --write` to test every tool on synthetic data first."
         )
         return numbered
     return [
-        "All prerequisites look ready. Connect your AI client with `wechat-mcp setup --client <client> --write` (or `--print`)."
+        "All prerequisites look ready. Connect your AI client with `chatvault-mcp setup --client <client> --write` (or `--print`)."
     ]

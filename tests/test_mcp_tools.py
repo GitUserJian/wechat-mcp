@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -59,7 +59,7 @@ def test_mcp_startup_with_send_fallback_config_is_zero_write(
     monkeypatch.setattr("chatvault_mcp.mcp.server.load_config", no_accounts)
     server = create_mcp_server(core_only=True)
 
-    share_dir = home / ".local" / "share" / "wechat-mcp"
+    share_dir = home / ".local" / "share" / "chatvault-mcp"
     assert not share_dir.exists()
     assert server.recall_archive is not None
 

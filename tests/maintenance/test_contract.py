@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -46,7 +46,7 @@ def test_guide_matches_owner_commands_and_does_not_advertise_mcp_maintenance():
     guide = (DOCS / "MAINTENANCE.md").read_text(encoding="utf-8")
     commands = main.commands["maintenance"].commands
     assert set(commands) == {"about", "diagnose", "isolation", "updates", "cache", "preview", "clear"}
-    assert all(f"wechat-mcp maintenance {name}" in guide for name in commands)
+    assert all(f"chatvault-mcp maintenance {name}" in guide for name in commands)
     assert set(KINDS) == {"release", "vision"}
     assert all(f"| `{name}` |" in guide for name in KINDS)
     assert all(f"wechat_{action}" not in (DOCS / "TOOLS.md").read_text(encoding="utf-8") for action in ACTIONS)

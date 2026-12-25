@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -144,7 +144,7 @@ def test_demo_reset_marker_guard_reseed_and_send_isolation(
     fake_home = tmp_path / "home"
     fake_home.mkdir()
     monkeypatch.setenv("HOME", str(fake_home))
-    unmarked_default = fake_home / ".local" / "share" / "wechat-mcp" / "demo"
+    unmarked_default = fake_home / ".local" / "share" / "chatvault-mcp" / "demo"
     unmarked_default.mkdir(parents=True)
     (unmarked_default / "note.txt").write_text("keep", encoding="utf-8")
     with pytest.raises(ValueError):
