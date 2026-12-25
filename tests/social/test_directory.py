@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -9,9 +9,9 @@ from contextlib import closing
 import pytest
 
 from tests.social.conftest import LOGIN
-from wechat_mcp.companion.profile import ConnectionProblem
-from wechat_mcp.social.demo import ALICE, BOB, EMPTY, GUEST, PEER, TEAM
-from wechat_mcp.social.directory import Directory
+from chatvault_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.social.demo import ALICE, BOB, EMPTY, GUEST, PEER, TEAM
+from chatvault_mcp.social.directory import Directory
 
 
 def test_contact_sections_duplicate_names_and_explicit_fields(social):

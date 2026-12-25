@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from wechat_mcp.companion.manager import ConnectionManager
-from wechat_mcp.mcp.connection import Snapshot, create_connection_server
+from chatvault_mcp.companion.manager import ConnectionManager
+from chatvault_mcp.mcp.connection import Snapshot, create_connection_server
 
 DOCS = Path(__file__).resolve().parents[2] / "docs"
 

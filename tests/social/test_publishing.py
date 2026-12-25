@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -7,10 +7,10 @@ from pydantic import ValidationError
 
 from tests.social.conftest import LOGIN, change
 from tests.social.helpers import approve, request, run
-from wechat_mcp.companion.profile import ConnectionProblem
-from wechat_mcp.social.actions import Actions
-from wechat_mcp.social.demo import ALICE, BOB, GUEST, PEER, TEAM
-from wechat_mcp.social.feed import Feed
+from chatvault_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.social.actions import Actions
+from chatvault_mcp.social.demo import ALICE, BOB, GUEST, PEER, TEAM
+from chatvault_mcp.social.feed import Feed
 
 
 def test_like_as_self_and_reply_to_one_visible_comment(social):

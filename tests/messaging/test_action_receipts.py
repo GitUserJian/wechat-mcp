@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -15,13 +15,13 @@ from unittest.mock import Mock
 import pytest
 
 from tests.messaging.test_actions import ALICE, BOB, ROOM, apply, intent
-from wechat_mcp.companion.manager import ConnectionManager
-from wechat_mcp.companion.profile import ConnectionProblem, Profile, initialize_demo, read_json, write_json
-from wechat_mcp.mcp.connection import Snapshot
-from wechat_mcp.messaging import fixture
-from wechat_mcp.messaging.model import Intent, Target
-from wechat_mcp.messaging.sandbox import ActionSandbox
-from wechat_mcp.messaging.workspace import initialize_workspace
+from chatvault_mcp.companion.manager import ConnectionManager
+from chatvault_mcp.companion.profile import ConnectionProblem, Profile, initialize_demo, read_json, write_json
+from chatvault_mcp.mcp.connection import Snapshot
+from chatvault_mcp.messaging import fixture
+from chatvault_mcp.messaging.model import Intent, Target
+from chatvault_mcp.messaging.sandbox import ActionSandbox
+from chatvault_mcp.messaging.workspace import initialize_workspace
 
 
 def test_concurrent_preview_and_simulate_are_idempotent(sandbox, monkeypatch):
@@ -288,7 +288,7 @@ def test_backward_clock_never_revives_a_lease(sandbox):
 
 @pytest.mark.asyncio
 async def test_malformed_reader_result_returns_safe_envelope(sandbox, monkeypatch):
-    from wechat_mcp.mcp.sandbox import _call
+    from chatvault_mcp.mcp.sandbox import _call
 
     monkeypatch.setattr(sandbox.snapshot, "call", lambda *a, **kw: {"private": "sensitive sample"})
     result = await _call(sandbox.state, ROOM)

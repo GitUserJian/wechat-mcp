@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -23,9 +23,9 @@ import sys
 
 import pytest
 
-from wechat_mcp.db.favorites import FavoritesReader
-from wechat_mcp.db.media_crypto import AudioDecoderUnavailableError, ImageKeyRequiredError
-from wechat_mcp.db.multimodal_index import (
+from chatvault_mcp.db.favorites import FavoritesReader
+from chatvault_mcp.db.media_crypto import AudioDecoderUnavailableError, ImageKeyRequiredError
+from chatvault_mcp.db.multimodal_index import (
     INDEX_FILENAME,
     CommandTranscriber,
     MultimodalIndex,
@@ -248,7 +248,7 @@ def test_multimodal_index_files_extracts_and_retries_missing(tmp_path: Path):
 
         def extract_file_text(self, _rid: str, _sess: str, sid: str, **_kw):
             if sid == "101":
-                from wechat_mcp.db.doc_parser import extract_document_text
+                from chatvault_mcp.db.doc_parser import extract_document_text
 
                 return {
                     "schema": "wechat.core.media.document-text.v1",

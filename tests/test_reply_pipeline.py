@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify it under
 # the terms of the GNU General Public License, version 3 or later.
 
@@ -13,7 +13,7 @@ import urllib.request
 
 import pytest
 
-from wechat_mcp.reply import (
+from chatvault_mcp.reply import (
     CommandTransport,
     DeliveryState,
     HttpSendTransport,

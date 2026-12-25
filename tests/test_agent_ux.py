@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -22,14 +22,14 @@ import sqlite3
 
 import pytest
 
-from wechat_mcp.db.message_format import (
+from chatvault_mcp.db.message_format import (
     extract_match_snippet,
     format_message_for_agent,
     strip_group_sender_prefix,
 )
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.mcp.errors import ERROR_SCHEMA, safe_error
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.mcp.errors import ERROR_SCHEMA, safe_error
 
 
 def _create_msg_table(db: sqlite3.Connection, tname: str) -> None:
@@ -479,8 +479,8 @@ def test_p2_redaction_and_edge_cases(tmp_path: Path):
 def test_phase_b_mcp_agent_ux_tools_and_privacy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Phase B MCP wiring: upgraded existing tools, 5 new tools, zero-write startup, and PrivacyPolicy."""
     import json
-    from wechat_mcp.config import Config
-    from wechat_mcp.mcp.server import create_mcp_server
+    from chatvault_mcp.config import Config
+    from chatvault_mcp.mcp.server import create_mcp_server
 
     reader = _setup_multi_shard_db(tmp_path)
     dec_dir = reader.db_dir
@@ -702,8 +702,8 @@ def test_phase_b_rest_api_and_cli_agent_ux(tmp_path: Path, monkeypatch: pytest.M
     import json
     from click.testing import CliRunner
     from fastapi.testclient import TestClient
-    from wechat_mcp.api.server import create_api_app
-    from wechat_mcp.cli import main
+    from chatvault_mcp.api.server import create_api_app
+    from chatvault_mcp.cli import main
 
     reader = _setup_multi_shard_db(tmp_path)
     dec_dir = reader.db_dir
@@ -770,8 +770,8 @@ def test_p1_excluded_quoted_sender_scrubbed_across_surfaces(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Excluded quoted senders and nested media brackets must be redacted across all read surfaces."""
-    from wechat_mcp.db.shards import md5_table
-    from wechat_mcp.mcp.server import create_mcp_server
+    from chatvault_mcp.db.shards import md5_table
+    from chatvault_mcp.mcp.server import create_mcp_server
 
     reader = _setup_multi_shard_db(tmp_path)
     tbl = md5_table("room1@chatroom")
@@ -869,7 +869,7 @@ def test_p2_mcp_privacy_ordering_and_pagination(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Verify exact has_more on sessions, desc max_chars keeping newest head, and excluded sender empty page."""
-    from wechat_mcp.mcp.server import create_mcp_server
+    from chatvault_mcp.mcp.server import create_mcp_server
 
     monkeypatch.delenv("WECHAT_EXCLUDED_CONTACTS", raising=False)
     monkeypatch.delenv("WECHAT_EXCLUDED_GROUPS", raising=False)
@@ -919,10 +919,10 @@ def test_p2_cli_find_privacy_filtering(
 
     from click.testing import CliRunner
 
-    from wechat_mcp.cli import main
-    from wechat_mcp.db.favorites import FavoritesReader
-    from wechat_mcp.db.multimodal_index import MultimodalIndex
-    from wechat_mcp.db.shards import md5_table
+    from chatvault_mcp.cli import main
+    from chatvault_mcp.db.favorites import FavoritesReader
+    from chatvault_mcp.db.multimodal_index import MultimodalIndex
+    from chatvault_mcp.db.shards import md5_table
 
     monkeypatch.delenv("WECHAT_EXCLUDED_CONTACTS", raising=False)
     monkeypatch.delenv("WECHAT_EXCLUDED_GROUPS", raising=False)
@@ -981,7 +981,7 @@ def test_p2_search_minimal_mock_without_offset_pagination(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Minimal readers without offset kwarg still paginate page 2 cleanly across core search tools."""
-    from wechat_mcp.mcp.server import create_mcp_server
+    from chatvault_mcp.mcp.server import create_mcp_server
 
     monkeypatch.delenv("WECHAT_EXCLUDED_CONTACTS", raising=False)
 
@@ -1025,7 +1025,7 @@ def test_p2_favorites_name_fallback_exclusion_and_total(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Favorites exclude matches via display-name fallback when from_user is empty and keep underlying total when unfiltered."""
-    from wechat_mcp.mcp.server import create_mcp_server
+    from chatvault_mcp.mcp.server import create_mcp_server
 
     reader = _setup_multi_shard_db(tmp_path)
 
@@ -1069,7 +1069,7 @@ def test_p2_favorites_name_fallback_exclusion_and_total(
         def search_favorites(self, query: str, **kwargs):
             return self.list_favorites(**kwargs)
 
-    monkeypatch.setattr("wechat_mcp.mcp.server.FavoritesReader", _FakeFavoritesReader)
+    monkeypatch.setattr("chatvault_mcp.mcp.server.FavoritesReader", _FakeFavoritesReader)
     server = create_mcp_server(reader=reader)
 
     monkeypatch.delenv("WECHAT_EXCLUDED_CONTACTS", raising=False)
@@ -1089,8 +1089,8 @@ def test_r2_p1_timeline_excludes_sender_and_scrubs_quoted_refermsg(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """P1-A: wechat_core_timeline hides excluded group senders and scrubs excluded <refermsg> blocks."""
-    from wechat_mcp.db.shards import md5_table
-    from wechat_mcp.mcp.server import create_mcp_server
+    from chatvault_mcp.db.shards import md5_table
+    from chatvault_mcp.mcp.server import create_mcp_server
 
     reader = _setup_multi_shard_db(tmp_path)
     room_tbl = md5_table("room1@chatroom")
@@ -1141,9 +1141,9 @@ def test_r2_p1_dossier_scrubs_quoted_dms_and_recalls(
     import asyncio
     import json
 
-    from wechat_mcp.db.shards import md5_table
-    from wechat_mcp.mcp.server import create_mcp_server
-    from wechat_mcp.watcher.recall import RecallArchive
+    from chatvault_mcp.db.shards import md5_table
+    from chatvault_mcp.mcp.server import create_mcp_server
+    from chatvault_mcp.watcher.recall import RecallArchive
 
     reader = _setup_multi_shard_db(tmp_path)
     alice_tbl = md5_table("wxid_alice01")
@@ -1242,8 +1242,8 @@ def test_r2_p1_compact_quote_no_displayname_and_snippet_truncate_oracle(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """P1-D & P1-E: Quote without <displayname> and truncated long-quote search snippets never leak excluded content."""
-    from wechat_mcp.db.shards import md5_table
-    from wechat_mcp.mcp.server import create_mcp_server
+    from chatvault_mcp.db.shards import md5_table
+    from chatvault_mcp.mcp.server import create_mcp_server
 
     reader = _setup_multi_shard_db(tmp_path)
     room_tbl = md5_table("room1@chatroom")
@@ -1326,7 +1326,7 @@ def test_r2_p2_search_minimal_filters_messages_total_and_session_summary(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """P2-A, P2-B, P2-C, P2-F: minimal reader filter/offset pagination, exact visible total, and session summary scrubbing."""
-    from wechat_mcp.mcp.server import create_mcp_server
+    from chatvault_mcp.mcp.server import create_mcp_server
 
     # 1. P2-A & P2-B: reader supports sender & compact, but NOT offset
     class _MinimalSenderReader:

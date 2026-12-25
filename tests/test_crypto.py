@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -30,8 +30,8 @@ import pytest
 
 from tests.conftest import create_empty_sqlite_db_with_reserve
 from tests.fixtures.crypto_generator import generate_synthetic_encrypted_db
-from wechat_mcp.config import Config, WeChatConfig, discover_wechat_db_dir, load_config
-from wechat_mcp.crypto.decrypt import (
+from chatvault_mcp.config import Config, WeChatConfig, discover_wechat_db_dir, load_config
+from chatvault_mcp.crypto.decrypt import (
     PAGE_SZ,
     decrypt_database,
     decrypt_page,
@@ -40,11 +40,11 @@ from wechat_mcp.crypto.decrypt import (
     verify_page1_hmac,
     verify_page_hmac,
 )
-from wechat_mcp.crypto import vm_scan
-from wechat_mcp.crypto.lldb_keys import get_key_registers, grab_key_from_frame, run_lldb_extraction, verify_keys_file
-from wechat_mcp.crypto.vm_scan import _recover_codec_key_candidates, scan_process_keys
-from wechat_mcp.private_files import invoking_user_owner
-from wechat_mcp.crypto.sync import (
+from chatvault_mcp.crypto import vm_scan
+from chatvault_mcp.crypto.lldb_keys import get_key_registers, grab_key_from_frame, run_lldb_extraction, verify_keys_file
+from chatvault_mcp.crypto.vm_scan import _recover_codec_key_candidates, scan_process_keys
+from chatvault_mcp.private_files import invoking_user_owner
+from chatvault_mcp.crypto.sync import (
     DatabaseCatalog,
     DatabaseCategory,
     SyncManager,
@@ -256,7 +256,7 @@ def test_database_catalog_and_sync(synthetic_storage_tree, tmp_path: Path):
 
 def test_wal_checkpoint_pure_python(tmp_path: Path, synthetic_key: bytes):
     """Test pure-Python WAL frame replaying into base database file."""
-    from wechat_mcp.crypto.sync import _wal_checksum_bytes
+    from chatvault_mcp.crypto.sync import _wal_checksum_bytes
 
     base_db = tmp_path / "test_wal.db"
     wal_file = tmp_path / "test_wal.db-wal"
@@ -405,7 +405,7 @@ def test_invalid_key_types_safe_rejection(synthetic_contact_db: Path, tmp_path: 
 def test_sqlcipher_checkpoint_keeps_key_out_of_arguments(tmp_path: Path, synthetic_key: bytes):
     database = tmp_path / "chat.db"
     key = synthetic_key.hex()
-    with patch("wechat_mcp.crypto.sync.subprocess.run", return_value=MagicMock(returncode=0)) as run:
+    with patch("chatvault_mcp.crypto.sync.subprocess.run", return_value=MagicMock(returncode=0)) as run:
         assert checkpoint_wal_cli(Path("/usr/local/bin/sqlcipher"), database, key)
     args, kwargs = run.call_args
     assert all(key not in arg for arg in args[0])
@@ -422,7 +422,7 @@ def test_vm_match_does_not_log_key(tmp_path: Path, synthetic_key: bytes, caplog)
         output_path=encrypted,
         salt=salt,
     )
-    with patch("wechat_mcp.crypto.vm_scan.MachVMScanner") as scanner:
+    with patch("chatvault_mcp.crypto.vm_scan.MachVMScanner") as scanner:
         scanner.return_value.scan_for_raw_keys.return_value = [(synthetic_key.hex(), salt.hex())]
         with caplog.at_level("INFO"):
             assert scan_process_keys(1234, tmp_path) == {"chat.db": synthetic_key.hex()}
@@ -438,8 +438,8 @@ def test_lldb_keys_publish_private_output(tmp_path: Path, synthetic_key: bytes):
         staged_keys.write_text(json.dumps(values), encoding="utf-8")
 
     with (
-        patch("wechat_mcp.crypto.lldb_keys.collect_target_databases", return_value={"chat.db": b""}),
-        patch("wechat_mcp.crypto.lldb_keys._capture_lldb_keys", side_effect=write_capture),
+        patch("chatvault_mcp.crypto.lldb_keys.collect_target_databases", return_value={"chat.db": b""}),
+        patch("chatvault_mcp.crypto.lldb_keys._capture_lldb_keys", side_effect=write_capture),
     ):
         assert run_lldb_extraction(tmp_path, output, pid=1234) == {"chat.db": synthetic_key.hex()}
     assert json.loads(output.read_text()) == values
@@ -451,8 +451,8 @@ def test_lldb_keys_publish_private_output(tmp_path: Path, synthetic_key: bytes):
 def test_sudo_key_default_owner(monkeypatch):
     monkeypatch.setenv("SUDO_UID", "501")
     with (
-        patch("wechat_mcp.private_files.os.geteuid", return_value=0),
-        patch("wechat_mcp.private_files.pwd.getpwuid") as lookup,
+        patch("chatvault_mcp.private_files.os.geteuid", return_value=0),
+        patch("chatvault_mcp.private_files.pwd.getpwuid") as lookup,
     ):
         lookup.return_value.pw_uid = 501
         lookup.return_value.pw_gid = 20
@@ -554,8 +554,8 @@ def test_vm_scan_codec_contexts_handles_submaps_and_xor_mask(synthetic_key: byte
     fake_libc.mach_vm_read.side_effect = fake_vm_read
 
     with (
-        patch("wechat_mcp.crypto.vm_scan.sys.platform", "darwin"),
-        patch("wechat_mcp.crypto.vm_scan.ctypes.CDLL", return_value=fake_libc),
+        patch("chatvault_mcp.crypto.vm_scan.sys.platform", "darwin"),
+        patch("chatvault_mcp.crypto.vm_scan.ctypes.CDLL", return_value=fake_libc),
     ):
         with vm_scan.MachVMScanner(1234) as scanner:
             found = scanner.scan_codec_contexts({salt})
@@ -578,7 +578,7 @@ def test_scan_process_keys_falls_back_to_codec_contexts_without_logging_key(
         output_path=encrypted,
         salt=salt,
     )
-    with patch("wechat_mcp.crypto.vm_scan.MachVMScanner") as scanner:
+    with patch("chatvault_mcp.crypto.vm_scan.MachVMScanner") as scanner:
         scanner.return_value.scan_for_raw_keys.return_value = []
         scanner.return_value.scan_codec_contexts.return_value = [
             (synthetic_key.hex(), salt.hex())
@@ -648,8 +648,8 @@ def test_vm_scan_codec_contexts_handles_shifted_42_offsets(synthetic_key: bytes)
     fake_libc.mach_vm_read.side_effect = fake_vm_read
 
     with (
-        patch("wechat_mcp.crypto.vm_scan.sys.platform", "darwin"),
-        patch("wechat_mcp.crypto.vm_scan.ctypes.CDLL", return_value=fake_libc),
+        patch("chatvault_mcp.crypto.vm_scan.sys.platform", "darwin"),
+        patch("chatvault_mcp.crypto.vm_scan.ctypes.CDLL", return_value=fake_libc),
     ):
         with vm_scan.MachVMScanner(1234) as scanner:
             found = scanner.scan_codec_contexts({salt})
@@ -661,7 +661,7 @@ def test_lldb_initial_memory_scan_recovers_masked_codec_key(tmp_path: Path, synt
     """Generated LLDB script scans RW regions for WCDB XOR-masked codec_ctx structs before breakpoints."""
     import sys
     import types
-    from wechat_mcp.crypto import lldb_keys
+    from chatvault_mcp.crypto import lldb_keys
 
     db_dir = tmp_path / "db_storage"
     (db_dir / "session").mkdir(parents=True)
@@ -707,7 +707,7 @@ def test_lldb_initial_memory_scan_recovers_masked_codec_key(tmp_path: Path, synt
         return MagicMock(returncode=0, stdout="", stderr="")
 
     target_dbs = lldb_keys.collect_target_databases(db_dir)
-    with patch("wechat_mcp.crypto.lldb_keys.subprocess.run", side_effect=fake_run):
+    with patch("chatvault_mcp.crypto.lldb_keys.subprocess.run", side_effect=fake_run):
         lldb_keys._capture_lldb_keys(1234, db_dir, target_dbs, staged_keys, 5)
 
     assert "code" in captured_source

@@ -1,4 +1,4 @@
-// Copyright (C) 2026 wechat-mcp contributors
+// Copyright (C) 2026 chatvault-mcp contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import AppKit
@@ -150,7 +150,7 @@ final class DeskModel: ObservableObject {
         error = ""
         note = ""
         focusedRule = ""
-        updateMenu?("WeChat MCP")
+        updateMenu?("ChatVault MCP")
         refreshID = UUID()
     }
 

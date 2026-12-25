@@ -1,10 +1,10 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
 from tests.social.conftest import LOGIN
-from wechat_mcp.social.actions import Actions
-from wechat_mcp.social.intents import Approval, Request
+from chatvault_mcp.social.actions import Actions
+from chatvault_mcp.social.intents import Approval, Request
 
 
 def request(kind, subject=None, revision=1, *, key=None, **kwargs):

@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -13,11 +13,11 @@ from tests.desk.helpers import update
 from tests.messaging.test_action_stdio import client
 from tests.social.conftest import LOGIN
 from tests.social.test_stdio import cli, config
-from wechat_mcp.cli import main
-from wechat_mcp.companion.profile import ConnectionProblem
-from wechat_mcp.desk.api import READ, Local
-from wechat_mcp.desk.window import Windows
-from wechat_mcp.social.demo import ALICE, TEAM
+from chatvault_mcp.cli import main
+from chatvault_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.desk.api import READ, Local
+from chatvault_mcp.desk.window import Windows
+from chatvault_mcp.social.demo import ALICE, TEAM
 
 
 def args(root, binary):
@@ -107,7 +107,7 @@ def initialize_copy(registered, binary):
     import sqlite3
     from contextlib import closing
 
-    from wechat_mcp.reply.receipts import account_scope
+    from chatvault_mcp.reply.receipts import account_scope
 
     with closing(sqlite3.connect(profile.snapshot() / "decrypted/contact/contact.db")) as db:
         actor = next(i[0] for i in db.execute("SELECT username FROM contact") if account_scope(i[0]) == profile.account)
@@ -158,8 +158,8 @@ def test_registered_roster_uses_published_sequence_across_restarts(registered, b
     import sqlite3
     from contextlib import closing
 
-    from wechat_mcp.desk.api import connect
-    from wechat_mcp.social.demo import BOB
+    from chatvault_mcp.desk.api import connect
+    from chatvault_mcp.social.demo import BOB
 
     profile = initialize_copy(registered, binary)
     (item,) = rows(profile)

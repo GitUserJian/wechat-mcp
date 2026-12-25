@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -23,7 +23,7 @@ import re
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PYPROJECT_PATH = PROJECT_ROOT / "pyproject.toml"
 MARKETPLACE_PATH = PROJECT_ROOT / ".claude-plugin" / "marketplace.json"
-PLUGIN_DIR = PROJECT_ROOT / "plugins" / "wechat-mcp"
+PLUGIN_DIR = PROJECT_ROOT / "plugins" / "chatvault-mcp"
 CLAUDE_PLUGIN_PATH = PLUGIN_DIR / ".claude-plugin" / "plugin.json"
 AGY_PLUGIN_PATH = PLUGIN_DIR / "plugin.json"
 MCP_CONFIG_PATH = PLUGIN_DIR / "mcp_config.json"
@@ -77,21 +77,21 @@ def test_plugin_manifests_version_and_license_parity():
     claude_plugin = _load_json(CLAUDE_PLUGIN_PATH)
     agy_plugin = _load_json(AGY_PLUGIN_PATH)
 
-    assert marketplace["name"] == "wechat-mcp"
+    assert marketplace["name"] == "chatvault-mcp"
     assert marketplace["metadata"]["version"] == expected_version
 
     plugins = marketplace["plugins"]
     assert isinstance(plugins, list) and len(plugins) == 1
     entry = plugins[0]
-    assert entry["name"] == "wechat-mcp"
-    assert entry["source"] == "./plugins/wechat-mcp"
+    assert entry["name"] == "chatvault-mcp"
+    assert entry["source"] == "./plugins/chatvault-mcp"
     assert entry["version"] == expected_version
     assert entry["license"] == expected_license
     assert entry["repository"] == expected_repo
     assert entry["homepage"] == expected_repo
 
     for label, manifest in (("claude", claude_plugin), ("agy", agy_plugin)):
-        assert manifest["name"] == "wechat-mcp", f"{label} plugin name mismatch"
+        assert manifest["name"] == "chatvault-mcp", f"{label} plugin name mismatch"
         assert manifest["version"] == expected_version, f"{label} plugin version mismatch"
         assert manifest["license"] == expected_license, f"{label} plugin license mismatch"
         assert manifest["repository"] == expected_repo, f"{label} plugin repository mismatch"
@@ -112,7 +112,7 @@ def test_plugin_mcp_config_matches_expected_uvx_command():
     assert server["args"] == [
         "--from",
         project["name"],
-        "wechat-mcp",
+        "chatvault-mcp",
         "mcp",
         "--transport",
         "stdio",
@@ -121,7 +121,7 @@ def test_plugin_mcp_config_matches_expected_uvx_command():
 
 
 def test_plugin_skills_byte_for_byte_parity_with_root_skills():
-    """Assert plugins/wechat-mcp/skills mirrors skills/ byte-for-byte with no extra files."""
+    """Assert plugins/chatvault-mcp/skills mirrors skills/ byte-for-byte with no extra files."""
     assert SOURCE_SKILLS_DIR.is_dir(), "Root skills/ directory missing"
     assert PLUGIN_SKILLS_DIR.is_dir(), "Plugin skills/ directory missing"
 

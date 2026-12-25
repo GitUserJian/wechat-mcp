@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -25,9 +25,9 @@ import sys
 from click.testing import CliRunner
 import pytest
 
-from wechat_mcp.cli import main
-from wechat_mcp.maintenance.common import MaintenanceError
-from wechat_mcp.maintenance.isolation import compare_storage
+from chatvault_mcp.cli import main
+from chatvault_mcp.maintenance.common import MaintenanceError
+from chatvault_mcp.maintenance.isolation import compare_storage
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="Private POSIX configuration files")
 FIELDS = ("decrypted_dir", "runtime_dir", "keys_file", "decoded_image_dir", "audio_export_dir", "media_export_dir")
@@ -44,7 +44,7 @@ def private_env(tmp_path, monkeypatch):
     def no_discovery():
         pytest.fail("An isolation check must not discover accounts")
 
-    monkeypatch.setattr("wechat_mcp.config.discover_accounts", no_discovery)
+    monkeypatch.setattr("chatvault_mcp.config.discover_accounts", no_discovery)
 
 
 def config(root: Path, label: str, *, scoped=True, **overrides) -> Path:
@@ -143,7 +143,7 @@ def test_missing_source_unsafe_file_and_implicit_lookup_cannot_pass(tmp_path, mo
 
 @pytest.mark.parametrize("change", ["storage", "config"])
 def test_replaced_config_or_storage_during_check_is_refused(tmp_path, monkeypatch, change):
-    from wechat_mcp.maintenance import isolation
+    from chatvault_mcp.maintenance import isolation
 
     a, b = [config(tmp_path, name) for name in ("alpha", "bravo")]
     original = isolation.private_bytes

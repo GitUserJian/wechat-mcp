@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -7,9 +7,9 @@ from contextlib import closing
 
 import pytest
 
-from wechat_mcp.companion.profile import ConnectionProblem
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.media_jobs.model import Login
+from chatvault_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.media_jobs.model import Login
 
 LOGIN = Login(instance="demo-alpha", generation=1)
 
@@ -69,7 +69,7 @@ def test_tied_time_pages_have_no_gaps(sources, profile, target):
 
 def test_export_cursor_keeps_sparse_overflow_shards_and_rejects_unordered_ties(tmp_path):
     from tests.messaging.test_history import CHAT, STAMP, TABLE, shard
-    from wechat_mcp.db.reader import HistoryReader
+    from chatvault_mcp.db.reader import HistoryReader
 
     for n in range(15):
         shard(tmp_path, n * 3 + 2, [(1, 9014 - n, 1, 1, 1, STAMP, "same time")])
@@ -93,7 +93,7 @@ def test_export_cursor_keeps_sparse_overflow_shards_and_rejects_unordered_ties(t
 
 def test_mixed_optional_columns_and_null_sort_values_maintain_cursor_order(tmp_path):
     from tests.messaging.test_history import CHAT, STAMP, TABLE, shard
-    from wechat_mcp.db.reader import HistoryReader
+    from chatvault_mcp.db.reader import HistoryReader
 
     for index in (1, 2):
         shard(tmp_path, index, [(index, 100 + index, 1, None, 1, STAMP, f"text-{index}")])

@@ -1,5 +1,5 @@
 // swift-tools-version: 5.9
-// Copyright (C) 2026 wechat-mcp contributors
+// Copyright (C) 2026 chatvault-mcp contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import PackageDescription

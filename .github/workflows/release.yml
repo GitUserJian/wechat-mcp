@@ -17,7 +17,7 @@ permissions:
 
 # NOTE: Homebrew tap/bottle updates (Popcornnnnnnnn/homebrew-tap) are synced separately
 # from the tap repository using the released tag artifacts and SHA256SUMS.txt.
-# NOTE: PyPI publishing targets the unclaimed distribution `popcornnn-wechat-mcp` via OIDC
+# NOTE: PyPI publishing targets the distribution `popcornnn-chatvault-mcp` via OIDC
 # Trusted Publishing (`publish-pypi` job), gated on `vars.PYPI_TRUSTED_PUBLISHING_ENABLED == 'true'`
 # for tagged releases or explicit `workflow_dispatch` opt-in (`publish_pypi: true`).
 
@@ -47,10 +47,10 @@ jobs:
         run: |
           python -c '
           import json, os, pathlib, tomllib
-          import wechat_mcp
+          import chatvault_mcp
           with pathlib.Path("pyproject.toml").open("rb") as fh:
               pkg_ver = tomllib.load(fh)["project"]["version"]
-          init_ver = wechat_mcp.__version__
+          init_ver = chatvault_mcp.__version__
           srv = json.loads(pathlib.Path("server.json").read_text(encoding="utf-8"))
           srv_ver = srv["version"]
           srv_pkg_ver = srv["packages"][0]["version"]
@@ -79,21 +79,22 @@ jobs:
           "$SMOKE_DIR/venv/bin/pip" install --upgrade pip
           WHL_PATH="$(ls dist/*.whl | head -n 1)"
           "$SMOKE_DIR/venv/bin/pip" install "$WHL_PATH"
+          HOME="$BLANK_HOME" "$SMOKE_DIR/venv/bin/chatvault-mcp" --version
           HOME="$BLANK_HOME" "$SMOKE_DIR/venv/bin/wechat-mcp" --version
           HOME="$BLANK_HOME" "$SMOKE_DIR/venv/bin/popcornnn-wechat-mcp" --version
-          HOME="$BLANK_HOME" "$SMOKE_DIR/venv/bin/wechat-mcp" doctor --json > "$SMOKE_DIR/doctor.json"
+          HOME="$BLANK_HOME" "$SMOKE_DIR/venv/bin/chatvault-mcp" doctor --json > "$SMOKE_DIR/doctor.json"
           python -c '
           import json, pathlib, sys
           data = json.load(open(sys.argv[1], encoding="utf-8"))
-          assert data["schema"] == "wechat.core.doctor.v1"
+          assert data["schema"] in ("wechat.core.doctor.v1", "chatvault.core.doctor.v1")
           entries = list(pathlib.Path(sys.argv[2]).iterdir())
           assert entries == [], f"Unexpected files written to blank HOME: {entries}"
           ' "$SMOKE_DIR/doctor.json" "$BLANK_HOME"
-          HOME="$BLANK_HOME" "$SMOKE_DIR/venv/bin/wechat-mcp" demo --dir "$TMPDEMO" --json > "$SMOKE_DIR/demo.json"
+          HOME="$BLANK_HOME" "$SMOKE_DIR/venv/bin/chatvault-mcp" demo --dir "$TMPDEMO" --json > "$SMOKE_DIR/demo.json"
           python -c '
           import json, pathlib, sys
           data = json.load(open(sys.argv[1], encoding="utf-8"))
-          assert data["schema"] == "wechat.core.demo.v1"
+          assert data["schema"] in ("wechat.core.demo.v1", "chatvault.core.demo.v1")
           assert pathlib.Path(data["decrypted_dir"]).is_dir()
           ' "$SMOKE_DIR/demo.json"
 
@@ -143,7 +144,7 @@ jobs:
     needs: [build-and-verify, github-release]
     environment:
       name: pypi
-      url: https://pypi.org/p/popcornnn-wechat-mcp
+      url: https://pypi.org/p/popcornnn-chatvault-mcp
     permissions:
       id-token: write
     runs-on: ubuntu-latest

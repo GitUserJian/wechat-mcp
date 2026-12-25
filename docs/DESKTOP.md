@@ -1,6 +1,6 @@
 # Private desktop workspace
 
-Use the independent macOS window to edit reply rules, test a message, compare group rosters and review local alerts. Each workspace belongs to one explicitly registered instance and login generation. **Nothing connects to the WeChat app, sends a message, collects money or publishes a notification.** No credentials, client installation or listening service are needed.
+Use the independent macOS window to edit reply rules, test a message, compare group rosters and review local alerts. Each workspace belongs to one explicitly registered instance and login generation. **Nothing connects to the Weixin app, sends a message, collects money or publishes a notification.** No credentials, client installation or listening service are needed.
 
 ## Try the demo
 
@@ -14,22 +14,22 @@ swift build --package-path companion --scratch-path "$work/helper" -c release
 helper="$(swift build --package-path companion --scratch-path "$work/helper" -c release --show-bin-path)/wechat-companion"
 swift build --package-path desktop --scratch-path "$work/app" -c release
 desk="$(swift build --package-path desktop --scratch-path "$work/app" -c release --show-bin-path)/wechat-desk"
-wechat-mcp companion init-demo --with-desktop --name alpha --profile "$profile"
-wechat-mcp companion init-demo --with-desktop --name bravo --profile "$other"
+chatvault-mcp companion init-demo --with-desktop --name alpha --profile "$profile"
+chatvault-mcp companion init-demo --with-desktop --name bravo --profile "$other"
 ```
 
 The demo has synthetic contacts, group roles, a local timeline, three **disabled** rules and a private database. Load observations into the first profile only. Repeating this command will not create duplicate observations.
 
 ```sh
 desktop_demo() {
-  wechat-mcp companion desk --profile "$profile" --companion "$helper" "$1"
+  chatvault-mcp companion desk --profile "$profile" --companion "$helper" "$1"
 }
 printf '%s\n' '{"login":{"instance":"demo-alpha","generation":1}}' | desktop_demo examples
 printf '%s\n' '{"login":{"instance":"demo-alpha","generation":1}}' | desktop_demo status
-wechat-mcp companion client-config --profile "$profile" --companion "$helper" --desktop-tools
+chatvault-mcp companion client-config --profile "$profile" --companion "$helper" --desktop-tools
 ```
 
-The last command prints a client entry. It leaves existing client settings untouched. Start the window interactively with `wechat-mcp companion desktop --profile "$profile" --profile "$other" --companion "$helper" --app "$desk"`. Closing the main window ends this local session. One profile opens directly. Two to eight profiles require a choice. Compare the instance, account tag and generation even if the names look identical. This selector never starts a second WeChat client.
+The last command prints a client entry. It leaves existing client settings untouched. Start the window interactively with `chatvault-mcp companion desktop --profile "$profile" --profile "$other" --companion "$helper" --app "$desk"`. Closing the main window ends this local session. One profile opens directly. Two to eight profiles require a choice. Compare the instance, account tag and generation even if the names look identical. This selector never starts a second Weixin client.
 
 1. Choose **demo-alpha**, then **Reply rules → Launch checklist**. Enter `checklist` for the sample group. **Test rule** previews the selected rule while it is off and leaves the cursor unchanged.
 2. Select **Enable**. Inspect the audience and the file attachment before confirming. Enter the sample again. **Rehearse** uses active rules in priority order and records one synthetic observation. Advance the text and file separately in the receipt. Return through **Decisions → Receipts** after a restart.
@@ -55,7 +55,7 @@ The window defaults to Chinese for the China region and English elsewhere. Choos
 
 ## Owner commands
 
-`companion desk` reads one strict JSON object of up to 64 KiB from stdin. Include `login` from initialization in every request. Private responses can contain text or approval values. Keep them local. The [owner command registry](../src/wechat_mcp/desk/api.py) includes the eight reads below and the following local operations.
+`companion desk` reads one strict JSON object of up to 64 KiB from stdin. Include `login` from initialization in every request. Private responses can contain text or approval values. Keep them local. The [owner command registry](../src/chatvault_mcp/desk/api.py) includes the eight reads below and the following local operations.
 
 | Operation | Arguments and result |
 | --- | --- |
@@ -71,7 +71,7 @@ The window defaults to Chinese for the China region and English elsewhere. Choos
 | `visit` | Supply `url` and `kind` to increment a local domain counter. Does not open the link |
 | `examples`, `video` | Synthetic profiles only. Load the demo observations, or read the authorized silent sample for an exact `record` in `area` of `chat` or `moments` |
 
-The [change schema](../src/wechat_mcp/desk/changes.py) accepts these discriminators in `change.kind`.
+The [change schema](../src/chatvault_mcp/desk/changes.py) accepts these discriminators in `change.kind`.
 
 - Rule changes use `create`, `edit`, `assign`, `share`, `clone`, `split`, `enable`, `reorder`, `remove` and `undo`.
 - `settings` replaces the supplied sections. Start with the current section to preserve other values. `reset_appearance` restores appearance defaults. `hide` and `unhide` control a recall record. `clear` requires a collection of `decisions`, `recalls`, `payments` or `departures`. The default is the current grant. Select a chat or one eligible archive or payment record, or explicitly request `all_epochs` across this profile's earlier grants.
@@ -93,7 +93,7 @@ The message list and recalls share a private archive. Masking conceals content i
 
 A packet or transfer arrival carries no amount. A documented outcome requires a distinct evidence ID. Only a documented receipt with a positive integer amount contributes to totals, grouped by currency. A category override replaces the default alert settings and a chat override replaces the category. The account pause always wins. Quiet time suppresses new reminders while retaining eligible local history. The only alerts are rows in the private workspace.
 
-The sidebar and Discover filters apply here only. Games uses visible mini program titles containing `game` or `游戏`. The Moments filter acts on explicit labels. Unknown posts remain visible. The demo players accept only the original [silent sample](../src/wechat_mcp/desk/preview.mp4) built by [MakeClip.swift](../desktop/Fixtures/MakeClip.swift). Unmasking the chat sample requires an explicit settings review. Independent mute preferences are applied when each player opens.
+The sidebar and Discover filters apply here only. Games uses visible mini program titles containing `game` or `游戏`. The Moments filter acts on explicit labels. Unknown posts remain visible. The demo players accept only the original [silent sample](../src/chatvault_mcp/desk/preview.mp4) built by [MakeClip.swift](../desktop/Fixtures/MakeClip.swift). Unmasking the chat sample requires an explicit settings review. Independent mute preferences are applied when each player opens.
 
 The local link router validates HTTP or HTTPS and exact normalized domains. Import one domain and route per line, for example `reading.invalid side`. Choices are `side`, `window` and `browser`. The first two display supplied plain text. Browser handoff is manual. No network request, browser launch, download or automatic redirect occurs. Only an explicit selection increments a host count. Paths, queries and pasted text stay out of the database.
 
@@ -126,7 +126,7 @@ Use the fresh demo profiles above. This command creates a new private directory,
 
 ```sh
 swift test --package-path desktop --scratch-path "$work/app" -c release -Xswiftc -warnings-as-errors
-wechat-mcp companion desktop --profile "$profile" --profile "$other" \
+chatvault-mcp companion desktop --profile "$profile" --profile "$other" \
   --companion "$helper" --app "$desk" --verify-ui "$work/check"
 ```
 

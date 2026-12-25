@@ -1,6 +1,6 @@
 # Offline acceptance
 
-These checks cover P0 through P7. They authorize no real client, account, external send, deployment or release. Run in a disposable home with no inherited credentials, no real WeChat data or configuration, and only fixture-owned loopback services. Never point a test at a daily bridge, account, client, runtime directory or ledger.
+These checks cover P0 through P7. They authorize no real client, account, external send, deployment or release. Run in a disposable home with no inherited credentials, no real Weixin data or configuration, and only fixture-owned loopback services. Never point a test at a daily bridge, account, client, runtime directory or ledger.
 
 ## P0 — research gates
 
@@ -230,7 +230,7 @@ python -m tools.offline_kit build
 
 On macOS the P2 suite builds the local dependency-free Swift package under the pytest scratch directory. It uses temporary owner-only profiles and OS-assigned loopback ports. The [quick start](COMPANION.md#try-it-without-a-wechat-account) also covers a separate optimized build. With the helper absent, check a local conversation and verify that instance discovery remains unavailable. Native cases require the macOS toolchain. A platform skip is never acceptance for that platform.
 
-On macOS, follow the [project verification map](../.agents/skills/verify-wechat-mcp/features/README.md) in isolated mode. Run `launch`, `doctor`, `drive --feature all` and `cleanup` with one unique run ID, including cleanup on failure. Keep the separate host audit disabled. Confirm the ephemeral processes stopped, and keep only scrubbed proof outside the checkout. For packaging, verify all receipt modules load from the built wheel and the CLI leaves a blank home empty. The macOS kit check needs a clean Git checkout. The source archive carries the local Swift programs, tests, guides, build scripts and dependency lock. Rechecking a saved kit needs only the [readback command](MAINTENANCE.md#verify-a-local-build).
+On macOS, follow the [project verification map](../.agents/skills/verify-chatvault-mcp/features/README.md) in isolated mode. Run `launch`, `doctor`, `drive --feature all` and `cleanup` with one unique run ID, including cleanup on failure. Keep the separate host audit disabled. Confirm the ephemeral processes stopped, and keep only scrubbed proof outside the checkout. For packaging, verify all receipt modules load from the built wheel and the CLI leaves a blank home empty. The macOS kit check needs a clean Git checkout. The source archive carries the local Swift programs, tests, guides, build scripts and dependency lock. Rechecking a saved kit needs only the [readback command](MAINTENANCE.md#verify-a-local-build).
 
 ## What a pass means
 

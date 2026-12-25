@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -7,9 +7,9 @@ import json
 import pytest
 
 from tests.desk.helpers import LOGIN, approve, intent, message, update
-from wechat_mcp.companion.profile import ConnectionProblem
-from wechat_mcp.desk.events import KINDS, Recall
-from wechat_mcp.social.demo import ALICE, BOB, TEAM
+from chatvault_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.desk.events import KINDS, Recall
+from chatvault_mcp.social.demo import ALICE, BOB, TEAM
 
 
 def tip(clock, n, kind="text", sender=ALICE, event="recall", peer=TEAM):

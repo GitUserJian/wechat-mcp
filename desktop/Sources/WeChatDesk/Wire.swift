@@ -1,4 +1,4 @@
-// Copyright (C) 2026 wechat-mcp contributors
+// Copyright (C) 2026 chatvault-mcp contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Foundation
@@ -93,7 +93,7 @@ enum Value: Equatable, Sendable, Codable, ExpressibleByStringLiteral, Expressibl
 }
 
 enum DeskBuild {
-    static let version = "0.7.0"
+    static let version = "0.8.0"
     static let wire = "1"
     static let info: Value = ["product": "wechat-desk", "version": .text(version), "protocol": .text(wire)]
 }

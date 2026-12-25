@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -80,6 +80,7 @@ def environment(work: Path, uv: str) -> dict[str, str]:
         "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
         "PYTHONNOUSERSITE": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
+        "CHATVAULT_MCP_NO_UPDATE_CHECK": "1",
         "WECHAT_MCP_NO_UPDATE_CHECK": "1",
         "UV_OFFLINE": "1",
         "UV_PYTHON_DOWNLOADS": "never",
@@ -245,7 +246,7 @@ def build(output: Path | None, isolated: bool = False) -> dict:
             not output.is_relative_to(ROOT) or output.is_relative_to(ROOT / "dist"),
             "Keep kit output outside the source tree or under dist/",
         )
-    with tempfile.TemporaryDirectory(prefix="wechat-kit-") as temp:
+    with tempfile.TemporaryDirectory(prefix="chatvault-kit-") as temp:
         work = Path(temp).resolve()
         source, members = checkout(work, commit)
         version = version_of(source)

@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -23,14 +23,14 @@ from pathlib import Path
 import subprocess
 import sys
 
-from wechat_mcp.crypto import byok_import, kdf, lldb_keys, passphrase_keys
-from wechat_mcp import platform as platform_pkg
-from wechat_mcp.platform import macos as macos_platform
-from wechat_mcp.platform import process as platform_process
-from wechat_mcp.platform.macos import shadow_bootstrap
+from chatvault_mcp.crypto import byok_import, kdf, lldb_keys, passphrase_keys
+from chatvault_mcp import platform as platform_pkg
+from chatvault_mcp.platform import macos as macos_platform
+from chatvault_mcp.platform import process as platform_process
+from chatvault_mcp.platform.macos import shadow_bootstrap
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SRC_ROOT = REPO_ROOT / "src" / "wechat_mcp"
+SRC_ROOT = REPO_ROOT / "src" / "chatvault_mcp"
 
 
 def _run_import_probe(module_name: str) -> set[str]:
@@ -39,7 +39,7 @@ def _run_import_probe(module_name: str) -> set[str]:
     env["PYTHONPATH"] = src_dir + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     probe = (
         f"import json, sys, {module_name}; "
-        "loaded = sorted(m for m in sys.modules if m.startswith('wechat_mcp.')); "
+        "loaded = sorted(m for m in sys.modules if m.startswith('chatvault_mcp.')); "
         "print(json.dumps(loaded))"
     )
     res = subprocess.run(
@@ -70,22 +70,22 @@ def test_decomposed_module_line_budgets() -> None:
 
 def test_byok_import_isolates_lldb_and_shadow_bootstrap() -> None:
     """Importing crypto.byok_import never loads lldb_keys or macOS shadow_bootstrap."""
-    loaded = _run_import_probe("wechat_mcp.crypto.byok_import")
-    assert "wechat_mcp.crypto.byok_import" in loaded
-    assert "wechat_mcp.crypto.kdf" in loaded
-    assert "wechat_mcp.crypto.lldb_keys" not in loaded
-    assert "wechat_mcp.platform.macos" not in loaded
-    assert "wechat_mcp.platform.macos.shadow_bootstrap" not in loaded
+    loaded = _run_import_probe("chatvault_mcp.crypto.byok_import")
+    assert "chatvault_mcp.crypto.byok_import" in loaded
+    assert "chatvault_mcp.crypto.kdf" in loaded
+    assert "chatvault_mcp.crypto.lldb_keys" not in loaded
+    assert "chatvault_mcp.platform.macos" not in loaded
+    assert "chatvault_mcp.platform.macos.shadow_bootstrap" not in loaded
 
 
 def test_doctor_imports_without_shadow_bootstrap_or_lldb_keys() -> None:
-    """Importing wechat_mcp.doctor uses platform.process + byok_import without shadow_bootstrap or lldb_keys."""
-    loaded = _run_import_probe("wechat_mcp.doctor")
-    assert "wechat_mcp.crypto.byok_import" in loaded
-    assert "wechat_mcp.platform.process" in loaded
-    assert "wechat_mcp.crypto.lldb_keys" not in loaded
-    assert "wechat_mcp.platform.macos" not in loaded
-    assert "wechat_mcp.platform.macos.shadow_bootstrap" not in loaded
+    """Importing chatvault_mcp.doctor uses platform.process + byok_import without shadow_bootstrap or lldb_keys."""
+    loaded = _run_import_probe("chatvault_mcp.doctor")
+    assert "chatvault_mcp.crypto.byok_import" in loaded
+    assert "chatvault_mcp.platform.process" in loaded
+    assert "chatvault_mcp.crypto.lldb_keys" not in loaded
+    assert "chatvault_mcp.platform.macos" not in loaded
+    assert "chatvault_mcp.platform.macos.shadow_bootstrap" not in loaded
 
 
 def test_lldb_shadow_script_parses_and_renders_all_hooks(tmp_path: Path) -> None:

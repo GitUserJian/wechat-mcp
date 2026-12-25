@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -15,15 +15,15 @@ import pytest
 
 from tests.media_jobs.conftest import connect
 from tests.media_jobs.test_sources import add_rows
-from wechat_mcp.companion.profile import ConnectionProblem, write_json
-from wechat_mcp.db import media_crypto
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.demo import _make_demo_png
-from wechat_mcp.media_jobs.catalog import Catalog
-from wechat_mcp.media_jobs.demo import _clip, _two_frames
-from wechat_mcp.media_jobs.gif import frames
-from wechat_mcp.media_jobs.model import Reference, Request
-from wechat_mcp.media_jobs.service import Jobs
+from chatvault_mcp.companion.profile import ConnectionProblem, write_json
+from chatvault_mcp.db import media_crypto
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.demo import _make_demo_png
+from chatvault_mcp.media_jobs.catalog import Catalog
+from chatvault_mcp.media_jobs.demo import _clip, _two_frames
+from chatvault_mcp.media_jobs.gif import frames
+from chatvault_mcp.media_jobs.model import Reference, Request
+from chatvault_mcp.media_jobs.service import Jobs
 
 
 def start(jobs, target, method, *, key=None, sid=None, **kwargs):

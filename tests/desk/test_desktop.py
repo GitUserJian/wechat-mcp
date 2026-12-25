@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -14,13 +14,13 @@ from pydantic import ValidationError
 from tests.desk.helpers import LOGIN, approve, intent, update
 from tests.social.conftest import change
 from tests.social.test_stdio import cli
-from wechat_mcp.companion.profile import ConnectionProblem
-from wechat_mcp.desk.api import Local, connect
-from wechat_mcp.desk.demo import preview_clip
-from wechat_mcp.desk.routing import Routes
-from wechat_mcp.desk.window import Windows
-from wechat_mcp.messaging.assets import media_type
-from wechat_mcp.social.demo import ALICE, TEAM
+from chatvault_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.desk.api import Local, connect
+from chatvault_mcp.desk.demo import preview_clip
+from chatvault_mcp.desk.routing import Routes
+from chatvault_mcp.desk.window import Windows
+from chatvault_mcp.messaging.assets import media_type
+from chatvault_mcp.social.demo import ALICE, TEAM
 
 
 def init(path, name):

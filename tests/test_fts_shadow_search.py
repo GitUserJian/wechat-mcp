@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -32,10 +32,10 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 import pytest
 
 from tests.fixtures.wechat_generator import TYPE_TEXT, SyntheticWeChatFixture
-from wechat_mcp.config import Config
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.mcp.server import create_mcp_server
-from wechat_mcp.privacy_scope import SessionMetaIndex
+from chatvault_mcp.config import Config
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.mcp.server import create_mcp_server
+from chatvault_mcp.privacy_scope import SessionMetaIndex
 
 ALICE = "wxid_alice111111"
 BOB = "wxid_bob2222222"
@@ -314,7 +314,7 @@ def test_sender_and_time_filters_apply_on_shadow_path(tmp_path: Path) -> None:
 
 
 def test_verified_search_skips_unrelated_shards_and_invalidates_both_sources(tmp_path: Path) -> None:
-    from wechat_mcp.db.shards import md5_table
+    from chatvault_mcp.db.shards import md5_table
 
     _build_environment(tmp_path)
     with HistoryReader(tmp_path) as reader:
@@ -403,7 +403,7 @@ def test_shadow_never_overrides_authoritative_content(tmp_path: Path, case: str)
         if case == "bad_column":
             conn.execute("UPDATE message_fts_v4_0_content SET c6='unknown'")
         if case == "unicode":
-            from wechat_mcp.db.shards import md5_table
+            from chatvault_mcp.db.shards import md5_table
 
             query = "école_%"
             with contextlib.closing(sqlite3.connect(tmp_path / "message/message_0.db")) as shard, shard:
@@ -432,7 +432,7 @@ def test_deep_page_with_all_matches_in_one_shadow_table(tmp_path: Path) -> None:
 
 
 def test_warm_unicode_paging_and_wal_updates(tmp_path: Path) -> None:
-    from wechat_mcp.db.shards import md5_table
+    from chatvault_mcp.db.shards import md5_table
 
     _build_environment(tmp_path)
     shard_path = tmp_path / "message/message_0.db"

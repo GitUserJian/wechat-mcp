@@ -1,13 +1,13 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
 import secrets
 
 from tests.social.conftest import LOGIN
-from wechat_mcp.desk.changes import Approval, Intent
-from wechat_mcp.desk.events import Message
-from wechat_mcp.social.demo import ALICE, TEAM
+from chatvault_mcp.desk.changes import Approval, Intent
+from chatvault_mcp.desk.events import Message
+from chatvault_mcp.social.demo import ALICE, TEAM
 
 
 def message(clock, n=1, peer=TEAM, sender=ALICE, text="Checklist", **fields):

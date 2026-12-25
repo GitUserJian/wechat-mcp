@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -12,12 +12,12 @@ from tests.companion.test_connections import publish, rows
 from tests.media_jobs.conftest import connect
 from tests.media_jobs.test_acquisition import intent
 from tests.media_jobs.test_exports import collect, start
-from wechat_mcp.companion.profile import ConnectionProblem, initialize_registered
-from wechat_mcp.demo import _build_demo_config
-from wechat_mcp.media_jobs.model import Login, Reference, Rule
-from wechat_mcp.media_jobs.service import Jobs
-from wechat_mcp.media_jobs.store import Store, initialize
-from wechat_mcp.messaging.workspace import synthetic_actor
+from chatvault_mcp.companion.profile import ConnectionProblem, initialize_registered
+from chatvault_mcp.demo import _build_demo_config
+from chatvault_mcp.media_jobs.model import Login, Reference, Rule
+from chatvault_mcp.media_jobs.service import Jobs
+from chatvault_mcp.media_jobs.store import Store, initialize
+from chatvault_mcp.messaging.workspace import synthetic_actor
 
 
 def test_registered_copy_can_export_existing_files_but_cannot_acquire_or_invent_transcripts(
@@ -144,7 +144,7 @@ def test_cancellation_between_read_and_commit_from_another_worker(jobs, target, 
 def test_policy_command_discards_staged_work_without_a_worker(jobs, target, profile):
     from click.testing import CliRunner
 
-    from wechat_mcp.cli import main
+    from chatvault_mcp.cli import main
 
     job = start(jobs, target, "chat", include_media=True)
     assert jobs.run(job)["state"] == "running"
@@ -165,7 +165,7 @@ def test_redacted_quote_stays_counted_and_has_no_hidden_text(jobs, target, profi
     import sqlite3
     from contextlib import closing
 
-    from wechat_mcp.db.shards import md5_table
+    from chatvault_mcp.db.shards import md5_table
 
     team = target.model_copy(update={"session": "demo_team@chatroom"})
     body = (
@@ -250,9 +250,9 @@ def test_only_its_own_interrupted_save_is_reclaimed(jobs, target, profile, repla
     script = """
 import os,sys
 from pathlib import Path
-from wechat_mcp.companion.profile import Profile
-from wechat_mcp.media_jobs.store import Store
-from wechat_mcp.media_jobs.materialize import destination
+from chatvault_mcp.companion.profile import Profile
+from chatvault_mcp.media_jobs.store import Store
+from chatvault_mcp.media_jobs.materialize import destination
 
 store=Store(Profile(Path(sys.argv[1])))
 with destination(store,store.get(sys.argv[2])) as (stage,dest):

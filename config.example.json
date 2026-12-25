@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "comment": "Template configuration for wechat-mcp. Copy to ~/.config/wechat-mcp/config.json",
+  "comment": "Template configuration for ChatVault MCP (chatvault-mcp). Copy to ~/.config/wechat-mcp/config.json",
   "wxid": "",
   "db_dir": "",
   "decrypted_dir": "~/.local/share/wechat-mcp/decrypted",

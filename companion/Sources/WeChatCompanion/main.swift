@@ -1,4 +1,4 @@
-// Copyright (C) 2026 wechat-mcp contributors
+// Copyright (C) 2026 chatvault-mcp contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Darwin
@@ -146,14 +146,14 @@ func serve(_ directory: Int32) throws {
 }
 
 if Array(CommandLine.arguments.dropFirst()) == ["--build-info"] {
-    let info = ["product": "wechat-companion", "version": "0.7.0", "protocol": String(version)]
+    let info = ["product": "wechat-companion", "version": "0.8.0", "protocol": String(version)]
     FileHandle.standardOutput.write(try encoder.encode(info))
     exit(0)
 }
 
 guard CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--directory-fd",
       let directory = Int32(CommandLine.arguments[2]), directory > 2 else {
-    FileHandle.standardError.write(Data("Use wechat-mcp companion status with an explicit profile.\n".utf8))
+    FileHandle.standardError.write(Data("Use chatvault-mcp companion status with an explicit profile.\n".utf8))
     exit(64)
 }
 do {

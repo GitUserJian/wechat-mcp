@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -18,15 +18,15 @@ import pytest
 from click.testing import CliRunner
 from mcp import StdioServerParameters
 
-import wechat_mcp
+import chatvault_mcp
 from tests.companion.test_transports import isolated_env
 from tests.messaging.test_action_stdio import client
 from tests.social.conftest import LOGIN
 from tests.social.helpers import approve, request
-from wechat_mcp.cli import main
-from wechat_mcp.social.api import ACTIONS, ARCHIVE, DEMO, READ
-from wechat_mcp.social.demo import ALICE, BOB, GUEST, PEER, TEAM
-from wechat_mcp.social.intents import Request
+from chatvault_mcp.cli import main
+from chatvault_mcp.social.api import ACTIONS, ARCHIVE, DEMO, READ
+from chatvault_mcp.social.demo import ALICE, BOB, GUEST, PEER, TEAM
+from chatvault_mcp.social.intents import Request
 
 
 def cli(*args, payload=None):
@@ -46,7 +46,7 @@ def config(root, binary, *opts):
     entry = cli("companion", "client-config", "--profile", root, "--companion", binary, *opts)
     assert (root / "http-token").read_text().strip() not in json.dumps(entry)
     env = isolated_env(root.parent)
-    env["PYTHONPATH"] = str(Path(wechat_mcp.__file__).resolve().parents[1])
+    env["PYTHONPATH"] = str(Path(chatvault_mcp.__file__).resolve().parents[1])
     return StdioServerParameters(**next(iter(entry["mcpServers"].values())), env=env)
 
 

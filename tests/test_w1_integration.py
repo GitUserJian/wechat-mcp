@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -32,17 +32,17 @@ import pytest
 from click.testing import CliRunner
 
 from tests.conftest import create_empty_sqlite_db_with_reserve
-from wechat_mcp.cli import main
-from wechat_mcp.config import Config, WeChatConfigError, load_config, load_send_config_fallback
-from wechat_mcp.crypto.decrypt import PAGE_SZ, derive_mac_key, encrypt_page
-from wechat_mcp.crypto.passphrase_keys import derive_db_key_from_passphrase
-from wechat_mcp.db.favorites import FavoritesReader
-from wechat_mcp.db.multimodal_index import MultimodalIndex
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.doctor import format_doctor_report, run_doctor
-from wechat_mcp.mcp.server import TOOL_REQUIRED, create_mcp_server
-from wechat_mcp.watcher.recall import RecallArchive
+from chatvault_mcp.cli import main
+from chatvault_mcp.config import Config, WeChatConfigError, load_config, load_send_config_fallback
+from chatvault_mcp.crypto.decrypt import PAGE_SZ, derive_mac_key, encrypt_page
+from chatvault_mcp.crypto.passphrase_keys import derive_db_key_from_passphrase
+from chatvault_mcp.db.favorites import FavoritesReader
+from chatvault_mcp.db.multimodal_index import MultimodalIndex
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.doctor import format_doctor_report, run_doctor
+from chatvault_mcp.mcp.server import TOOL_REQUIRED, create_mcp_server
+from chatvault_mcp.watcher.recall import RecallArchive
 
 
 def _make_sample_token() -> str:
@@ -489,7 +489,7 @@ def test_cli_keys_shadow_bootstrap_mocked_subprocess(
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     runner = CliRunner()
-    with patch("wechat_mcp.crypto.passphrase_keys.subprocess.run", side_effect=fake_subprocess_run):
+    with patch("chatvault_mcp.crypto.passphrase_keys.subprocess.run", side_effect=fake_subprocess_run):
         res = runner.invoke(
             main,
             [
@@ -518,7 +518,7 @@ def test_cli_keys_shadow_bootstrap_mocked_subprocess(
 
     # Error path must never leak hex secrets
     with patch(
-        "wechat_mcp.crypto.passphrase_keys.ShadowWeChatBootstrap.run_shadow_passphrase_capture",
+        "chatvault_mcp.crypto.passphrase_keys.ShadowWeChatBootstrap.run_shadow_passphrase_capture",
         side_effect=RuntimeError(f"boom {passphrase.hex()} {k_msg.hex()}"),
     ):
         res_err = runner.invoke(
@@ -551,7 +551,7 @@ def test_cli_timeline_json_redact_pagination_and_privacy(
         ),
         encoding="utf-8",
     )
-    monkeypatch.setattr("wechat_mcp.config.discover_accounts", lambda: [])
+    monkeypatch.setattr("chatvault_mcp.config.discover_accounts", lambda: [])
     monkeypatch.delenv("WECHAT_EXCLUDED_CONTACTS", raising=False)
     monkeypatch.delenv("WECHAT_EXCLUDED_GROUPS", raising=False)
     monkeypatch.delenv("WECHAT_EXCLUDED_TAGS", raising=False)
@@ -793,8 +793,8 @@ def test_doctor_w1_diagnostics_keep_overall_ready_and_redact_secrets(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     home = tmp_path / "home"
-    cfg_dir = home / ".config" / "wechat-mcp"
-    dec_dir = home / ".local" / "share" / "wechat-mcp" / "decrypted"
+    cfg_dir = home / ".config" / "chatvault-mcp"
+    dec_dir = home / ".local" / "share" / "chatvault-mcp" / "decrypted"
     cfg_dir.mkdir(parents=True)
     (dec_dir / "message").mkdir(parents=True)
     (dec_dir / "contact").mkdir(parents=True)
@@ -851,13 +851,13 @@ def test_doctor_w1_diagnostics_keep_overall_ready_and_redact_secrets(
     monkeypatch.delenv("WECHAT_EXCLUDED_CONTACTS", raising=False)
     monkeypatch.delenv("WECHAT_EXCLUDED_GROUPS", raising=False)
     monkeypatch.delenv("WECHAT_EXCLUDED_TAGS", raising=False)
-    monkeypatch.setattr("wechat_mcp.doctor.discover_accounts", lambda: [fake_acc])
+    monkeypatch.setattr("chatvault_mcp.doctor.discover_accounts", lambda: [fake_acc])
     monkeypatch.setattr(
-        "wechat_mcp.doctor._check_sip_and_lldb",
+        "chatvault_mcp.doctor._check_sip_and_lldb",
         lambda: {"id": "sip_and_lldb", "title": "SIP & LLDB", "status": "ok", "summary": "ready"},
     )
     monkeypatch.setattr(
-        "wechat_mcp.doctor._check_media_decoders",
+        "chatvault_mcp.doctor._check_media_decoders",
         lambda _cfg: {"id": "media_decoders", "title": "Media Decoders", "status": "ok", "summary": "ready"},
     )
 
@@ -995,7 +995,7 @@ def test_p1_group_members_and_meta_map_msg_md5_and_pagination(
 def test_p1_dossier_and_prompts_privacy_enforcement(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from wechat_mcp.db.favorites import FavoritesReader as _FavReader
+    from chatvault_mcp.db.favorites import FavoritesReader as _FavReader
 
     dec_dir = _build_rich_decrypted_db(tmp_path / "decrypted")
     with contextlib.closing(sqlite3.connect(dec_dir / "contact" / "contact.db")) as db, db:
@@ -1177,7 +1177,7 @@ def test_p1_moments_media_events_and_p2_search_all_enforcement(
     )
 
     # Mock Moments data inside the server closure by patching MomentsReader methods before create_mcp_server
-    from wechat_mcp.db.moments import MomentsReader as _MomentsReader
+    from chatvault_mcp.db.moments import MomentsReader as _MomentsReader
 
     fake_posts = [
         {"tid": 1, "user_name": "wxid_bob", "nickname": "Bob", "text": "Bob secret moment", "create_time": 100},
@@ -1307,8 +1307,8 @@ def test_p1_moments_media_events_and_p2_search_all_enforcement(
             ]
 
     # Verify index & favorite starvation directly on MultimodalIndex / FavoritesReader mocks
-    with patch("wechat_mcp.mcp.server.MultimodalIndex", return_value=_StarvedIdx()), patch(
-        "wechat_mcp.mcp.server.FavoritesReader", return_value=_StarvedFavs()
+    with patch("chatvault_mcp.mcp.server.MultimodalIndex", return_value=_StarvedIdx()), patch(
+        "chatvault_mcp.mcp.server.FavoritesReader", return_value=_StarvedFavs()
     ):
         s2 = create_mcp_server(config=cfg, reader=_MockStarvedReader(reader))
         s2_res = s2.call_tool_sync("wechat_core_search_all", {"query": "hit", "limit": 2, "include_index": True})
@@ -1324,7 +1324,7 @@ def test_p1_moments_media_events_and_p2_search_all_enforcement(
 def test_p1_p2_cli_keys_timeline_redaction_and_docs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from wechat_mcp.cli import _redact_key_cli_error
+    from chatvault_mcp.cli import _redact_key_cli_error
 
     # P2 #2: hex redaction across underscore boundaries
     raw_hex = "ab" * 32
@@ -1428,7 +1428,7 @@ def test_p1_p2_cli_keys_timeline_redaction_and_docs(
     keys_vm_out = tmp_path / "keys_vm.json"
     keys_vm_out.write_text(json.dumps({"_existing": "keep_me"}), encoding="utf-8")
     with patch(
-        "wechat_mcp.crypto.image_keys.derive_v2_image_keys",
+        "chatvault_mcp.crypto.image_keys.derive_v2_image_keys",
         return_value={"image_aes_key": fake_img_key, "image_xor_key": fake_xor_key, "verified_samples": 2},
     ):
         r_img = runner.invoke(
@@ -1440,9 +1440,9 @@ def test_p1_p2_cli_keys_timeline_redaction_and_docs(
         assert json.loads(r_img.output)["verified_samples"] == 2
 
     with (
-        patch("wechat_mcp.crypto.lldb_keys.find_wechat_pid", return_value=4321),
-        patch("wechat_mcp.crypto.vm_scan.scan_process_keys", return_value={"message/message_0.db": k_msg.hex()}),
-        patch("wechat_mcp.crypto.image_keys.derive_v2_image_keys", return_value=None),
+        patch("chatvault_mcp.crypto.lldb_keys.find_wechat_pid", return_value=4321),
+        patch("chatvault_mcp.crypto.vm_scan.scan_process_keys", return_value={"message/message_0.db": k_msg.hex()}),
+        patch("chatvault_mcp.crypto.image_keys.derive_v2_image_keys", return_value=None),
     ):
         r_vm = runner.invoke(
             main,
@@ -1457,7 +1457,7 @@ def test_p1_p2_cli_keys_timeline_redaction_and_docs(
         assert merged["message/message_0.db"]["enc_key"] == k_msg.hex()
 
     # P2 #3: SKILL.md no longer labels --shadow-bootstrap/--import as v0.4.0 on rule 3
-    skill_md = (Path(__file__).resolve().parents[1] / "skills" / "wechat-mcp" / "SKILL.md").read_text(
+    skill_md = (Path(__file__).resolve().parents[1] / "skills" / "chatvault-mcp" / "SKILL.md").read_text(
         encoding="utf-8"
     )
     assert "v0.4.0 `--shadow-bootstrap`" not in skill_md
@@ -1467,8 +1467,8 @@ def test_p1_p2_cli_keys_timeline_redaction_and_docs(
 def test_p1_dossier_recall_sender_wxid_chatroom_id_moments_and_strict_cli_config(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from wechat_mcp.db.dossier import DossierBuilder
-    from wechat_mcp.privacy import PrivacyPolicy
+    from chatvault_mcp.db.dossier import DossierBuilder
+    from chatvault_mcp.privacy import PrivacyPolicy
 
     dec_dir = _build_rich_decrypted_db(tmp_path / "decrypted")
     with contextlib.closing(sqlite3.connect(dec_dir / "contact" / "contact.db")) as db, db:
@@ -1569,7 +1569,7 @@ def test_p1_dossier_recall_sender_wxid_chatroom_id_moments_and_strict_cli_config
         "relationship": {"shared_group_count": 0},
     }
     server = create_mcp_server(config=cfg, reader=reader, recall_archive=_MockRecallArchive())
-    with patch("wechat_mcp.db.dossier.DossierBuilder.build", return_value=unfiltered_mock_dossier):
+    with patch("chatvault_mcp.db.dossier.DossierBuilder.build", return_value=unfiltered_mock_dossier):
         async def _read_team_dossier() -> dict:
             res = await server.read_resource("wechat-core://dossier/team_work@chatroom")
             return json.loads(res[0].content)
@@ -1601,7 +1601,7 @@ def test_p1_dossier_recall_sender_wxid_chatroom_id_moments_and_strict_cli_config
         encoding="utf-8",
     )
     monkeypatch.setenv("HOME", str(tmp_path))
-    with patch("wechat_mcp.config.discover_accounts", return_value=[]):
+    with patch("chatvault_mcp.config.discover_accounts", return_value=[]):
         r_snap_hidden = runner.invoke(
             main, ["dossier", "wxid_bob", "--config", str(snap_cfg), "--json"]
         )
@@ -1632,7 +1632,7 @@ def test_shadow_failure_reports_only_a_safe_category(tmp_path, monkeypatch, capl
     target = tmp_path / "unused.json"
     args = ["keys", "--shadow-bootstrap", "--pid", "1234", "--db-dir", str(db_dir), "--output", str(target)]
     failure = SimpleNamespace(returncode=1, stdout="", stderr=message + " private-marker-123")
-    with patch("wechat_mcp.crypto.passphrase_keys.subprocess.run", return_value=failure):
+    with patch("chatvault_mcp.crypto.passphrase_keys.subprocess.run", return_value=failure):
         plain = CliRunner().invoke(main, args)
         structured = CliRunner().invoke(main, [*args, "--json"])
     assert plain.exit_code == structured.exit_code == 1

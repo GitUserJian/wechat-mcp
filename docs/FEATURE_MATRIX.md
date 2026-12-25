@@ -2,7 +2,7 @@
 
 We target independently observable outcomes. A method name, a mock returning success or an existing report does not establish client parity. No reference binaries, protocol internals or client modifications are required by this plan.
 
-This inventory freezes the public **2.18.0** scope using the [feature list and build table](https://github.com/X1a0He/X1a0HeWeChatPlugin/blob/2.18.0/README.md), [version history](https://github.com/X1a0He/X1a0HeWeChatPlugin/blob/2.18.0/change-log.md) and [release notes](https://github.com/X1a0He/X1a0HeWeChatPlugin/releases/tag/2.18.0). Each section names its source. Related settings with one acceptance scenario share an ID. Additional project requirements are identified separately. Private flags and undocumented version-specific behavior fall outside this inventory.
+This inventory freezes the public **2.18.0** scope using the [feature list and build table](https://github.com/X1a0He/X1a0HeWeixinPlugin/blob/2.18.0/README.md), [version history](https://github.com/X1a0He/X1a0HeWeixinPlugin/blob/2.18.0/change-log.md) and [release notes](https://github.com/X1a0He/X1a0HeWeixinPlugin/releases/tag/2.18.0). Each section names its source. Related settings with one acceptance scenario share an ID. Additional project requirements are identified separately. Private flags and undocumented version-specific behavior fall outside this inventory.
 
 **How to read it.** The baseline is the source before this project. Local means an independent local path exists, Partial means a subset or a different workflow exists, Gap means no validated equivalent, and Boundary means an explicit product limit. P1–P7 refer to the [roadmap](ROADMAP.md). The final column proposes an acceptance test. See [progress](PROGRESS.md) for actual results. The codes in the Path column specify prerequisites.
 
@@ -13,7 +13,7 @@ This inventory freezes the public **2.18.0** scope using the [feature list and b
 
 ## Connectivity and operations
 
-Source — 2.14, 2.15.2, 2.18 and static behavior of the 2.18 release. Local evidence — [MCP server](../src/wechat_mcp/mcp/server.py), [ledger](../src/wechat_mcp/reply/ledger.py), [guardrails](REPLY.md).
+Source — 2.14, 2.15.2, 2.18 and static behavior of the 2.18 release. Local evidence — [MCP server](../src/chatvault_mcp/mcp/server.py), [ledger](../src/chatvault_mcp/reply/ledger.py), [guardrails](REPLY.md).
 
 | ID | Outcome | Baseline | Path | Acceptance scenario |
 | --- | --- | --- | --- | --- |
@@ -33,7 +33,7 @@ Source — 2.14, 2.15.2, 2.18 and static behavior of the 2.18 release. Local evi
 
 ## Search and history
 
-Source — 2.14 to 2.18. Local evidence — [tool contracts](TOOLS.md), [reader](../src/wechat_mcp/db/reader.py) and [tests](../tests/test_mcp_tools.py).
+Source — 2.14 to 2.18. Local evidence — [tool contracts](TOOLS.md), [reader](../src/chatvault_mcp/db/reader.py) and [tests](../tests/test_mcp_tools.py).
 
 | ID | Outcome | Baseline | Path | Acceptance scenario |
 | --- | --- | --- | --- | --- |
@@ -48,7 +48,7 @@ Source — 2.14 to 2.18. Local evidence — [tool contracts](TOOLS.md), [reader]
 
 ## Messages
 
-Source — 2.14, 2.15 and 2.18. Local evidence — [sender](../src/wechat_mcp/send.py), [transports](../src/wechat_mcp/reply/transport.py) and [reply engine](../src/wechat_mcp/reply/engine.py).
+Source — 2.14, 2.15 and 2.18. Local evidence — [sender](../src/chatvault_mcp/send.py), [transports](../src/chatvault_mcp/reply/transport.py) and [reply engine](../src/chatvault_mcp/reply/engine.py).
 
 | ID | Outcome | Baseline | Path | Acceptance scenario |
 | --- | --- | --- | --- | --- |
@@ -71,7 +71,7 @@ Source — 2.14, 2.15 and 2.18. Local evidence — [sender](../src/wechat_mcp/se
 
 ## Media and stickers
 
-Source — 2.11 to 2.18. Local evidence — [media manager](../src/wechat_mcp/db/media.py), [media tests](../tests/test_media.py), [scoped media jobs](MEDIA_JOBS.md) and [the tool catalog](TOOLS.md).
+Source — 2.11 to 2.18. Local evidence — [media manager](../src/chatvault_mcp/db/media.py), [media tests](../tests/test_media.py), [scoped media jobs](MEDIA_JOBS.md) and [the tool catalog](TOOLS.md).
 
 | ID | Outcome | Baseline | Path | Acceptance scenario |
 | --- | --- | --- | --- | --- |
@@ -135,7 +135,7 @@ Source — 2.14 and 2.18. Local evidence — [Moments and favorites tools](TOOLS
 
 ## Rules, recall history and alerts
 
-Source — 2.11 to 2.18 and the feature list. Local evidence — [rules](../src/wechat_mcp/reply/rules.py), [recall archive](../src/wechat_mcp/watcher/recall.py) and [triggers](../tests/test_open_loops_and_triggers.py).
+Source — 2.11 to 2.18 and the feature list. Local evidence — [rules](../src/chatvault_mcp/reply/rules.py), [recall archive](../src/chatvault_mcp/watcher/recall.py) and [triggers](../tests/test_open_loops_and_triggers.py).
 
 | ID | Outcome | Baseline | Path | Acceptance scenario |
 | --- | --- | --- | --- | --- |
@@ -161,15 +161,15 @@ Source — 2.11 to 2.18 and the feature list. Local evidence — [rules](../src/
 
 ## Desktop, links and maintenance
 
-Source — feature list and 2.10 to 2.18. Local evidence — [configuration](CONFIG.md) and [CLI](../src/wechat_mcp/cli.py). UI work here means independent companion views unless explicitly marked as a client capability.
+Source — feature list and 2.10 to 2.18. Local evidence — [configuration](CONFIG.md) and [CLI](../src/chatvault_mcp/cli.py). UI work here means independent companion views unless explicitly marked as a client capability.
 
 | ID | Outcome | Baseline | Path | Acceptance scenario |
 | --- | --- | --- | --- | --- |
 | UI01 | Menu title, localized settings, status prefix, templates, preview and reset | Gap | P6 U | Review Chinese and English separately with long and missing names |
 | UI02 | Avatar shape, message times and pinned section placement | Gap | P6 U | Preferences apply immediately in companion lists |
-| UI03 | Sidebar and Discover visibility for search, games, channels and mini programs | Boundary | P6 U/X | Filter our navigation only. Do not patch WeChat |
+| UI03 | Sidebar and Discover visibility for search, games, channels and mini programs | Boundary | P6 U/X | Filter our navigation only. Do not patch Weixin |
 | UI04 | Hide ads and enterprise posts, separate chat and Moments video mute defaults | Gap | P6 U | Apply only in our own viewers. Preserve unclassified items |
-| UI05 | Disable long-press voice input inside WeChat | Boundary | X | Leave system input and client gestures unchanged |
+| UI05 | Disable long-press voice input inside Weixin | Boundary | X | Leave system input and client gestures unchanged |
 | UI06 | Link routing for articles and websites, default browser, side or separate window | Partial | P6 U | Validate schemes, retain a user choice, support per-site import, toggles and counts in companion |
 | UI07 | Update checks, about view, cache cleanup and startup diagnostics | Partial | P7 U | Scope checks and cleanup to this project, preserve ledger and user assets |
 | UI08 | Change client reporting, safe mode or update enforcement | Boundary | X | Keep client protections and client lifecycle intact |
@@ -182,7 +182,7 @@ The following extend the comparison. Retain all existing [tool contracts](TOOLS.
 
 ## MCP implementation cross-reference
 
-The left column uses public vocabulary and static names from the [2.18 release](https://github.com/X1a0He/X1a0HeWeChatPlugin/releases/tag/2.18.0). Some names describe permissions or internal routing groups. The index makes no claim about which names are externally callable. The right column uses our own public API, with the `wechat_core_` prefix omitted. The baseline columns above stay frozen. The [social workspace](SOCIAL.md) implements scoped reads and private rehearsal records. The [desktop guide](DESKTOP.md) covers the optional local views and the [25 acceptance cases](ACCEPTANCE.md#p6--desktop-workspace). Native W and C capabilities remain open even when an offline check passes.
+The left column uses public vocabulary and static names from the [2.18 release](https://github.com/X1a0He/X1a0HeWeixinPlugin/releases/tag/2.18.0). Some names describe permissions or internal routing groups. The index makes no claim about which names are externally callable. The right column uses our own public API, with the `wechat_core_` prefix omitted. The baseline columns above stay frozen. The [social workspace](SOCIAL.md) implements scoped reads and private rehearsal records. The [desktop guide](DESKTOP.md) covers the optional local views and the [25 acceptance cases](ACCEPTANCE.md#p6--desktop-workspace). Native W and C capabilities remain open even when an offline check passes.
 
 | Reference feature or observed label | Matrix | Current implementation and gap |
 | --- | --- | --- |

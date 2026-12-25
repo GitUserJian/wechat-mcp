@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -29,12 +29,12 @@ from click.testing import CliRunner
 import pytest
 
 from tests.conftest import create_empty_sqlite_db_with_reserve
-from wechat_mcp.cli import main
-from wechat_mcp.config import Config
-from wechat_mcp import daemon as daemon_mod
-from wechat_mcp.crypto import lldb_keys, passphrase_keys
-from wechat_mcp.crypto.decrypt import PAGE_SZ, derive_mac_key, encrypt_page
-from wechat_mcp.crypto.sync import SyncManager, SyncStatus
+from chatvault_mcp.cli import main
+from chatvault_mcp.config import Config
+from chatvault_mcp import daemon as daemon_mod
+from chatvault_mcp.crypto import lldb_keys, passphrase_keys
+from chatvault_mcp.crypto.decrypt import PAGE_SZ, derive_mac_key, encrypt_page
+from chatvault_mcp.crypto.sync import SyncManager, SyncStatus
 
 
 def _write_encrypted_shard(db_path: Path, passphrase: bytes, salt: bytes, sql_script: str) -> bytes:
@@ -62,8 +62,8 @@ def _write_encrypted_shard(db_path: Path, passphrase: bytes, salt: bytes, sql_sc
 
 def test_keychain_passphrase_uses_stdin_pipe_never_argv(monkeypatch: pytest.MonkeyPatch) -> None:
     """macOS Keychain writes pass the passphrase strictly via stdin (-i), never in process argv."""
-    monkeypatch.setattr("wechat_mcp.crypto.passphrase_keys.sys.platform", "darwin")
-    monkeypatch.setattr("wechat_mcp.crypto.passphrase_keys.invoking_user_owner", lambda: None)
+    monkeypatch.setattr("chatvault_mcp.crypto.passphrase_keys.sys.platform", "darwin")
+    monkeypatch.setattr("chatvault_mcp.crypto.passphrase_keys.invoking_user_owner", lambda: None)
     pp = bytes(range(1, 33))
     seen_calls: list[dict[str, object]] = []
 
@@ -73,7 +73,7 @@ def test_keychain_passphrase_uses_stdin_pipe_never_argv(monkeypatch: pytest.Monk
             return SimpleNamespace(returncode=0, stdout=f"{pp.hex()}\n", stderr="")
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
-    with patch("wechat_mcp.crypto.passphrase_keys.subprocess.run", side_effect=fake_run):
+    with patch("chatvault_mcp.crypto.passphrase_keys.subprocess.run", side_effect=fake_run):
         assert passphrase_keys.save_passphrase_keychain(pp, wxid="wxid_test_kc") is True
         assert passphrase_keys.has_passphrase_keychain(wxid="wxid_test_kc") is True
         loaded = passphrase_keys.load_passphrase_keychain(wxid="wxid_test_kc")
@@ -96,7 +96,7 @@ def test_private_file_passphrase_save_load_clear_and_symlink_rejection(
     """Private 0600 file fallback stores, reads, clears, and refuses symlink paths safely."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("WECHAT_MCP_DISABLE_KEYCHAIN", "1")
-    keys_file = tmp_path / "home" / ".config" / "wechat-mcp" / "keys.json"
+    keys_file = tmp_path / "home" / ".config" / "chatvault-mcp" / "keys.json"
     pp = bytes(range(32, 64))
 
     store = passphrase_keys.save_saved_passphrase(pp, wxid="wxid_test_file", keys_file=keys_file)
@@ -128,7 +128,7 @@ def test_sync_manager_auto_heals_rotated_salt_end_to_end(
 
     db_dir = tmp_path / "db_storage"
     dec_dir = tmp_path / "decrypted"
-    cfg_dir = tmp_path / "home" / ".config" / "wechat-mcp"
+    cfg_dir = tmp_path / "home" / ".config" / "chatvault-mcp"
     keys_file = cfg_dir / "keys.json"
     cfg_dir.mkdir(parents=True)
 
@@ -214,7 +214,7 @@ def test_cli_keys_save_and_clear_passphrase_modes(
     pp_in = tmp_path / "pp_input.key"
     pp_in.write_text(f"{passphrase.hex()}\n", encoding="utf-8")
     pp_in.chmod(0o600)
-    keys_out = home / ".config" / "wechat-mcp" / "keys.json"
+    keys_out = home / ".config" / "chatvault-mcp" / "keys.json"
 
     runner = CliRunner()
     res_save = runner.invoke(
@@ -270,7 +270,7 @@ def test_cli_keys_save_and_clear_passphrase_modes(
         staged_passphrase.write_text(passphrase.hex(), encoding="utf-8")
         staged_passphrase.chmod(0o600)
 
-    with patch("wechat_mcp.crypto.lldb_keys._capture_lldb_keys", side_effect=fake_capture):
+    with patch("chatvault_mcp.crypto.lldb_keys._capture_lldb_keys", side_effect=fake_capture):
         extracted = lldb_keys.run_lldb_extraction(
             db_dir,
             keys_out,
@@ -288,7 +288,7 @@ def test_daemon_install_status_uninstall_and_security_guards(
     home = tmp_path / "home"
     monkeypatch.setenv("HOME", str(home))
     plist_dir = home / "Library" / "LaunchAgents"
-    status_file = home / ".local" / "share" / "wechat-mcp" / "scheduled-sync.status"
+    status_file = home / ".local" / "share" / "chatvault-mcp" / "scheduled-sync.status"
     runner = CliRunner()
 
     # 1. --print-only produces valid XML without touching filesystem
@@ -354,8 +354,8 @@ def test_daemon_install_status_uninstall_and_security_guards(
         stdout='{\n\t"Label" = "io.github.popcornnnnnnnn.wechat-mcp.sync";\n\t"PID" = 4242;\n\t"LastExitStatus" = 0;\n};\n',
         stderr="",
     )
-    monkeypatch.setattr("wechat_mcp.daemon.sys.platform", "darwin")
-    with patch("wechat_mcp.daemon._run_launchctl", return_value=fake_launchctl):
+    monkeypatch.setattr("chatvault_mcp.daemon.sys.platform", "darwin")
+    with patch("chatvault_mcp.daemon._run_launchctl", return_value=fake_launchctl):
         res_status = runner.invoke(
             main,
             [
@@ -405,7 +405,7 @@ def test_review_regressions_guards_and_sudo_launchctl(
     home = tmp_path / "home"
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("WECHAT_MCP_DISABLE_KEYCHAIN", "1")
-    keys_out = home / ".config" / "wechat-mcp" / "keys.json"
+    keys_out = home / ".config" / "chatvault-mcp" / "keys.json"
     pp = bytes(range(10, 42))
 
     # P1-3: store='keychain' must fail closed when _keychain_allowed is False (never hit real keychain)
@@ -461,9 +461,9 @@ def test_review_regressions_guards_and_sudo_launchctl(
     decoy.write_text("preserve", encoding="utf-8")
     bad_pp.symlink_to(decoy)
     kc_called: list[str] = []
-    monkeypatch.setattr("wechat_mcp.crypto.passphrase_keys._keychain_allowed", lambda _kf=None: True)
+    monkeypatch.setattr("chatvault_mcp.crypto.passphrase_keys._keychain_allowed", lambda _kf=None: True)
     monkeypatch.setattr(
-        "wechat_mcp.crypto.passphrase_keys.delete_passphrase_keychain",
+        "chatvault_mcp.crypto.passphrase_keys.delete_passphrase_keychain",
         lambda *, wxid=None: kc_called.append(str(wxid)) or True,
     )
     with pytest.raises(ValueError, match="symlink"):
@@ -472,9 +472,9 @@ def test_review_regressions_guards_and_sudo_launchctl(
 
     # P1-4: daemon._run_launchctl targets invoking user's domain via launchctl asuser + sudo under root
     seen_cmds: list[list[str]] = []
-    monkeypatch.setattr("wechat_mcp.daemon.invoking_user_owner", lambda: (501, 20))
+    monkeypatch.setattr("chatvault_mcp.daemon.invoking_user_owner", lambda: (501, 20))
     monkeypatch.setattr(
-        "wechat_mcp.daemon.subprocess.run",
+        "chatvault_mcp.daemon.subprocess.run",
         lambda cmd, **_kw: seen_cmds.append(list(cmd)) or SimpleNamespace(returncode=0, stdout="", stderr=""),
     )
     daemon_mod._run_launchctl(["list", daemon_mod.DEFAULT_DAEMON_LABEL])

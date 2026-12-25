@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -14,8 +14,8 @@ from tests.social import test_groups as groups
 from tests.social import test_people as people
 from tests.social import test_publishing as publishing
 from tests.social import test_registered as registered
-from wechat_mcp.social.api import ACTIONS, ARCHIVE, DEMO, READ
-from wechat_mcp.social.intents import Request
+from chatvault_mcp.social.api import ACTIONS, ARCHIVE, DEMO, READ
+from chatvault_mcp.social.intents import Request
 
 DOCS = Path(__file__).resolve().parents[2] / "docs"
 GATES = {

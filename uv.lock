@@ -606,8 +606,8 @@ wheels = [
 ]
 
 [[package]]
-name = "popcornnn-wechat-mcp"
-version = "0.7.0"
+name = "popcornnn-chatvault-mcp"
+version = "0.8.0"
 source = { editable = "." }
 dependencies = [
     { name = "click" },

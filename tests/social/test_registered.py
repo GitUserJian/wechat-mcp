@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -13,13 +13,13 @@ from contextlib import closing, contextmanager
 import pytest
 
 from tests.social.conftest import LOGIN
-from wechat_mcp.companion.profile import ConnectionProblem
-from wechat_mcp.demo import _make_demo_png
-from wechat_mcp.social import local
-from wechat_mcp.social.archive import Archives, Selection
-from wechat_mcp.social.demo import ALICE, BOB, TEAM
-from wechat_mcp.social.directory import Directory
-from wechat_mcp.social.feed import Feed
+from chatvault_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.demo import _make_demo_png
+from chatvault_mcp.social import local
+from chatvault_mcp.social.archive import Archives, Selection
+from chatvault_mcp.social.demo import ALICE, BOB, TEAM
+from chatvault_mcp.social.directory import Directory
+from chatvault_mcp.social.feed import Feed
 
 
 @contextmanager
@@ -133,7 +133,7 @@ def test_unavailable_archive_after_replacement_snapshot_change_or_expiry(registe
         archives.read(LOGIN, second["handle"])
     third = archives.export(Selection(login=LOGIN))
     with monkeypatch.context() as m:
-        m.setattr("wechat_mcp.social.archive.time.monotonic", lambda: 10**15)
+        m.setattr("chatvault_mcp.social.archive.time.monotonic", lambda: 10**15)
         with pytest.raises(ConnectionProblem, match="archive_expired"):
             archives.read(LOGIN, third["handle"])
 
@@ -205,7 +205,7 @@ def test_directory_metadata_failure_preserves_the_cause(registered, monkeypatch)
 
 
 def test_failed_save_removes_temporary_output(registered, monkeypatch):
-    from wechat_mcp.social import archive
+    from chatvault_mcp.social import archive
 
     original = archive.private_output
 
@@ -240,7 +240,7 @@ def test_registered_media_requires_an_explicit_private_social_mapping(registered
 def test_archive_expiry_rechecked_before_returning_bytes(registered, monkeypatch):
     from types import SimpleNamespace
 
-    from wechat_mcp.social import archive
+    from chatvault_mcp.social import archive
 
     service = Archives(registered)
     times = iter([0, 119, 120])

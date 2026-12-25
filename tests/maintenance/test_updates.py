@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -14,10 +14,10 @@ import time
 import pytest
 from click.testing import CliRunner
 
-from wechat_mcp import __version__, update
-from wechat_mcp.cli import main
-from wechat_mcp.maintenance import releases
-from wechat_mcp.maintenance.common import MaintenanceError
+from chatvault_mcp import __version__, update
+from chatvault_mcp.cli import main
+from chatvault_mcp.maintenance import releases
+from chatvault_mcp.maintenance.common import MaintenanceError
 
 
 def published(version=__version__):
@@ -176,7 +176,7 @@ def test_legacy_writer_and_prerelease_installation(fake, home, monkeypatch):
         tag,
         "1.2.3",
         f"{releases.PROJECT}/releases/tag/{tag}",
-        f"{releases.PROJECT}/releases/download/{tag}/popcornnn_wechat_mcp-1.2.3-py3-none-any.whl",
+        f"{releases.PROJECT}/releases/download/{tag}/popcornnn_chatvault_mcp-1.2.3-py3-none-any.whl",
     )
     payload = update.refresh_cache(path, fetch_fn=lambda **kwargs: remote)
     assert releases.validate_cache(path.read_bytes()) == payload

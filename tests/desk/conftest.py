@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -10,8 +10,8 @@ from tests.fixtures.companion import binary as binary
 from tests.fixtures.companion import profile as profile
 from tests.social.conftest import registered as registered
 from tests.social.conftest import social as social
-from wechat_mcp.desk.service import Desk
-from wechat_mcp.desk.store import Store, initialize
+from chatvault_mcp.desk.service import Desk
+from chatvault_mcp.desk.store import Store, initialize
 
 
 class Clock:

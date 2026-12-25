@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -10,9 +10,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from wechat_mcp.db.media import MediaManager
-from wechat_mcp.db.media_crypto import MediaDecodeError
-from wechat_mcp.demo import _make_demo_png
+from chatvault_mcp.db.media import MediaManager
+from chatvault_mcp.db.media_crypto import MediaDecodeError
+from chatvault_mcp.demo import _make_demo_png
 
 
 def test_image_variants_never_promote_an_available_fallback(tmp_path):

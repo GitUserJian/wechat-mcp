@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -18,10 +18,10 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.lowlevel.server import request_ctx
 from mcp.types import SubscribeRequest, SubscribeRequestParams
 
-from wechat_mcp.companion.manager import ConnectionManager
-from wechat_mcp.companion.profile import ConnectionProblem, read_json, write_json
-from wechat_mcp.mcp.connection import Snapshot
-from wechat_mcp.mcp.push import EventPush, install_event_push
+from chatvault_mcp.companion.manager import ConnectionManager
+from chatvault_mcp.companion.profile import ConnectionProblem, read_json, write_json
+from chatvault_mcp.mcp.connection import Snapshot
+from chatvault_mcp.mcp.push import EventPush, install_event_push
 
 URI = "wechat-core://events/wxid_alice"
 
@@ -224,8 +224,8 @@ def test_reader_is_closed_on_failed_server_construction(profile, monkeypatch):
     reader = Mock()
     with closing(Snapshot(profile)) as snapshot:
         with monkeypatch.context() as patch:
-            patch.setattr("wechat_mcp.mcp.connection.HistoryReader", Mock(return_value=reader))
-            patch.setattr("wechat_mcp.mcp.connection.create_mcp_server", Mock(side_effect=ValueError))
+            patch.setattr("chatvault_mcp.mcp.connection.HistoryReader", Mock(return_value=reader))
+            patch.setattr("chatvault_mcp.mcp.connection.create_mcp_server", Mock(side_effect=ValueError))
             result = snapshot.call("messages", "wxid_alice")
             assert result["error_type"] == "SnapshotUnavailable"
             reader.close.assert_called_once()

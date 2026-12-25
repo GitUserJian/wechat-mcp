@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -24,11 +24,11 @@ import struct
 
 from Crypto.Cipher import AES
 
-from wechat_mcp.crypto.image_keys import derive_v2_image_keys, verify_v2_image_aes_key
-from wechat_mcp.db import media_crypto
-from wechat_mcp.db.media import MediaManager
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.shards import md5_table
+from chatvault_mcp.crypto.image_keys import derive_v2_image_keys, verify_v2_image_aes_key
+from chatvault_mcp.db import media_crypto
+from chatvault_mcp.db.media import MediaManager
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.shards import md5_table
 
 
 def _make_jpeg(width: int = 640, height: int = 480, body_size: int = 1600) -> bytes:
@@ -282,7 +282,7 @@ def test_derive_v2_image_keys_when_net_kvcomm_has_only_zero_uin(tmp_path: Path):
 def test_discover_kvcomm_variants_and_crashinfo_fallback(tmp_path: Path):
     """Supports monitor/reportnow filenames, crashinfo JSON fallback, and symlink/size guards."""
     import json
-    from wechat_mcp.crypto.image_keys import discover_kvcomm_uins
+    from chatvault_mcp.crypto.image_keys import discover_kvcomm_uins
 
     docs_root = tmp_path / "Documents"
     net_kv = docs_root / "app_data" / "net" / "kvcomm"

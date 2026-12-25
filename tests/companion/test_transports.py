@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -26,8 +26,8 @@ from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.exceptions import McpError
 
-from wechat_mcp.cli import main
-from wechat_mcp.companion.profile import read_json, write_json
+from chatvault_mcp.cli import main
+from chatvault_mcp.companion.profile import read_json, write_json
 
 
 def isolated_env(directory: Path):
@@ -53,7 +53,7 @@ def running(tmp_path, *args):
     log = tmp_path / f"server-{port}.log"
     with log.open("wb") as output:
         proc = subprocess.Popen(
-            [sys.executable, "-m", "wechat_mcp.cli", "mcp", *map(str, args), "--port", str(port)],
+            [sys.executable, "-m", "chatvault_mcp.cli", "mcp", *map(str, args), "--port", str(port)],
             env=isolated_env(tmp_path),
             cwd=tmp_path,
             stdout=output,
@@ -340,8 +340,8 @@ def test_conflicting_options_stop_before_loading_a_default_account(args, monkeyp
     def forbid(*_args, **_kwargs):
         raise AssertionError("Implicit account access")
 
-    monkeypatch.setattr("wechat_mcp.cli._load_cli_config_strict", forbid)
-    monkeypatch.setattr("wechat_mcp.demo.create_demo_workspace", forbid)
+    monkeypatch.setattr("chatvault_mcp.cli._load_cli_config_strict", forbid)
+    monkeypatch.setattr("chatvault_mcp.demo.create_demo_workspace", forbid)
     result = CliRunner().invoke(main, ["mcp", *args])
     assert result.exit_code == 2 and "Usage:" in result.output
 
@@ -350,7 +350,7 @@ def test_conflicting_options_stop_before_loading_a_default_account(args, monkeyp
 async def test_http_demo_filters_registry_even_when_tool_has_no_argument_metadata():
     from mcp.server.fastmcp import FastMCP
 
-    from wechat_mcp.mcp.http import restrict_demo_tools
+    from chatvault_mcp.mcp.http import restrict_demo_tools
 
     server = FastMCP("fixture")
 
@@ -425,8 +425,8 @@ async def test_two_running_accounts_with_identical_conversation_ids_and_distinct
     import sqlite3
     from contextlib import closing
 
-    from wechat_mcp.companion.profile import Profile
-    from wechat_mcp.db.shards import md5_table
+    from chatvault_mcp.companion.profile import Profile
+    from chatvault_mcp.db.shards import md5_table
 
     root = tmp_path / "other"
     created = CliRunner().invoke(main, ["companion", "init-demo", "--profile", str(root), "--name", "bravo"])

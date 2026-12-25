@@ -1,4 +1,4 @@
-// Copyright (C) 2026 wechat-mcp contributors
+// Copyright (C) 2026 chatvault-mcp contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import SwiftUI
@@ -114,7 +114,7 @@ struct ConfirmationPanel: View {
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
             }
             DividerLine()
-            Text(m.t("仅更改此工作台。不会发送微信消息或执行交易。", "Changes stay in this workspace. No WeChat messages or transactions."))
+            Text(m.t("仅更改此工作台。不会发送微信消息或执行交易。", "Changes stay in this workspace. No Weixin messages or transactions."))
                 .captionStyle()
             HStack {
                 Text(m.t("确认有效至 ", "Review by ") + m.date(review["expires_at"])).captionStyle()

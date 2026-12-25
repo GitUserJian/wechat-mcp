@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -32,23 +32,23 @@ from click.testing import CliRunner
 import pytest
 
 from tests.conftest import TEST_API_TOKEN, authenticated_api_client
-from wechat_mcp.api.server import create_api_app
-from wechat_mcp.cli import main as cli_main
-from wechat_mcp.config import Config
-from wechat_mcp.db.multimodal_index import MultimodalIndex
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.sender import SenderResolver
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.mcp.server import create_mcp_server
-from wechat_mcp.privacy import PrivacyPolicy
-from wechat_mcp.privacy_scope import (
+from chatvault_mcp.api.server import create_api_app
+from chatvault_mcp.cli import main as cli_main
+from chatvault_mcp.config import Config
+from chatvault_mcp.db.multimodal_index import MultimodalIndex
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.sender import SenderResolver
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.mcp.server import create_mcp_server
+from chatvault_mcp.privacy import PrivacyPolicy
+from chatvault_mcp.privacy_scope import (
     PolicyProvider,
     PrivacyMetadataError,
     SessionMetaIndex,
     filter_favorite,
     is_target_excluded,
 )
-from wechat_mcp.watcher.recall import RecallArchive
+from chatvault_mcp.watcher.recall import RecallArchive
 
 
 def _create_msg_table(db: sqlite3.Connection, tname: str) -> None:
@@ -190,7 +190,7 @@ def test_rest_and_mcp_dossier_privacy_parity(tmp_path: Path) -> None:
     client = authenticated_api_client(app)
     mcp_server = create_mcp_server(config=cfg, reader=reader)
 
-    with patch("wechat_mcp.db.dossier.DossierBuilder.build", return_value=unfiltered_dossier):
+    with patch("chatvault_mcp.db.dossier.DossierBuilder.build", return_value=unfiltered_dossier):
         rest_resp = client.get("/api/dossier/wxid_alice?days=0")
         assert rest_resp.status_code == 200
         rest_data = rest_resp.json()
@@ -939,7 +939,7 @@ def test_cli_find_json_enforces_privacy_scope_index_and_nested_favorites(
     monkeypatch.setenv("WECHAT_EXCLUDED_TAGS", "classified")
 
     with patch(
-        "wechat_mcp.db.favorites.FavoritesReader.search_favorites",
+        "chatvault_mcp.db.favorites.FavoritesReader.search_favorites",
         return_value={"favorites": fake_favorites, "total": len(fake_favorites)},
     ):
         res = CliRunner().invoke(

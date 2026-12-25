@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -15,11 +15,11 @@ from contextlib import closing
 import pytest
 from pydantic import ValidationError
 
-from wechat_mcp.companion.profile import ConnectionProblem, read_json, write_json
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.messaging.assets import MAX_BYTES
-from wechat_mcp.messaging.model import Intent, Target
-from wechat_mcp.messaging.sandbox import RECALL_WINDOW
+from chatvault_mcp.companion.profile import ConnectionProblem, read_json, write_json
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.messaging.assets import MAX_BYTES
+from chatvault_mcp.messaging.model import Intent, Target
+from chatvault_mcp.messaging.sandbox import RECALL_WINDOW
 
 ALICE = "wxid_alice"
 BOB = "wxid_bob"

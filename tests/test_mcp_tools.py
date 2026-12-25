@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -31,16 +31,16 @@ from mcp.types import ImageContent, TextContent
 
 import pytest
 
-from wechat_mcp.config import Config, WeChatConfigError
-from wechat_mcp.config import load_config
-from wechat_mcp.crypto.sync import SyncManager
-from wechat_mcp.db import media_crypto
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.mcp.errors import ERROR_SCHEMA, redact_sensitive, safe_error
-from wechat_mcp.mcp.push import EventPush
-from wechat_mcp.mcp.server import TOOL_REQUIRED, create_mcp_server
-from wechat_mcp.reply.ledger import OutboundLedger
+from chatvault_mcp.config import Config, WeChatConfigError
+from chatvault_mcp.config import load_config
+from chatvault_mcp.crypto.sync import SyncManager
+from chatvault_mcp.db import media_crypto
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.mcp.errors import ERROR_SCHEMA, redact_sensitive, safe_error
+from chatvault_mcp.mcp.push import EventPush
+from chatvault_mcp.mcp.server import TOOL_REQUIRED, create_mcp_server
+from chatvault_mcp.reply.ledger import OutboundLedger
 
 
 def test_mcp_startup_with_send_fallback_config_is_zero_write(
@@ -56,10 +56,10 @@ def test_mcp_startup_with_send_fallback_config_is_zero_write(
     def no_accounts():
         raise WeChatConfigError("No WeChat accounts found")
 
-    monkeypatch.setattr("wechat_mcp.mcp.server.load_config", no_accounts)
+    monkeypatch.setattr("chatvault_mcp.mcp.server.load_config", no_accounts)
     server = create_mcp_server(core_only=True)
 
-    share_dir = home / ".local" / "share" / "wechat-mcp"
+    share_dir = home / ".local" / "share" / "chatvault-mcp"
     assert not share_dir.exists()
     assert server.recall_archive is not None
 
@@ -76,7 +76,7 @@ def test_mcp_startup_without_config_does_not_create_recall_archive(
     def missing_config():
         raise ValueError("No WeChat configuration")
 
-    monkeypatch.setattr("wechat_mcp.mcp.server.load_config", missing_config)
+    monkeypatch.setattr("chatvault_mcp.mcp.server.load_config", missing_config)
     server = create_mcp_server()
 
     assert not (legacy / "recall-archive.sqlite").exists()
@@ -365,7 +365,7 @@ async def test_stdio_reads_synced_messages_without_rest_token(
         stdio_env["PYTHONUTF8"] = "1"
     params = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "wechat_mcp.cli", "mcp", "--transport", "stdio", "--config", str(config_file)],
+        args=["-m", "chatvault_mcp.cli", "mcp", "--transport", "stdio", "--config", str(config_file)],
         env=stdio_env,
     )
     async with stdio_client(params) as (receive, send):
@@ -663,7 +663,7 @@ def test_reconcile_does_not_confirm_when_self_wxid_is_empty(tmp_path: Path):
 
     ledger_path = tmp_path / "runtime" / "outbound.sqlite"
     ledger = OutboundLedger(ledger_path)
-    from wechat_mcp.reply.models import OutboundRequest
+    from chatvault_mcp.reply.models import OutboundRequest
 
     ledger.enqueue(OutboundRequest("k_inbound", "wxid_alice", "hello"))
     ledger.mark_failed("k_inbound", "timed out")
@@ -690,8 +690,8 @@ def test_reconcile_does_not_confirm_when_self_wxid_is_empty(tmp_path: Path):
 def test_mcp_resources_prompts_and_include_index_preserve_48_tools(tmp_path: Path):
     """MCP Resources, Prompts, and search include_index work while preserving exact 48 tools."""
     import time
-    from wechat_mcp.db.favorites import FavoritesReader
-    from wechat_mcp.db.multimodal_index import INDEX_FILENAME, MultimodalIndex
+    from chatvault_mcp.db.favorites import FavoritesReader
+    from chatvault_mcp.db.multimodal_index import INDEX_FILENAME, MultimodalIndex
 
     db_storage = tmp_path / "decrypted"
     msg_dir = db_storage / "message"
@@ -828,7 +828,7 @@ def test_core_only_env_var_and_serve_flag_forwarding(
     """WECHAT_MCP_CORE_ONLY env var and `serve --core-only` expose only the 38 core tools unless overridden."""
     from click.testing import CliRunner
 
-    from wechat_mcp.cli import main
+    from chatvault_mcp.cli import main
 
     monkeypatch.setenv("WECHAT_MCP_CORE_ONLY", "1")
     env_core = create_mcp_server(reader=test_reader)
@@ -870,10 +870,10 @@ def test_core_only_env_var_and_serve_flag_forwarding(
         runtime_dir=tmp_path / "rt",
         wxid="wxid_self",
     )
-    monkeypatch.setattr("wechat_mcp.mcp.create_mcp_server", _fake_create)
-    monkeypatch.setattr("wechat_mcp.cli._load_cli_config_strict", lambda *_a, **_kw: (dummy_cfg, None))
-    monkeypatch.setattr("wechat_mcp.cli.load_config", lambda *_a, **_kw: dummy_cfg)
-    monkeypatch.setattr("wechat_mcp.api.create_api_app", lambda *_a, **_kw: object())
+    monkeypatch.setattr("chatvault_mcp.mcp.create_mcp_server", _fake_create)
+    monkeypatch.setattr("chatvault_mcp.cli._load_cli_config_strict", lambda *_a, **_kw: (dummy_cfg, None))
+    monkeypatch.setattr("chatvault_mcp.cli.load_config", lambda *_a, **_kw: dummy_cfg)
+    monkeypatch.setattr("chatvault_mcp.api.create_api_app", lambda *_a, **_kw: object())
     monkeypatch.setattr("uvicorn.run", lambda *_a, **_kw: None)
 
     res_mcp = CliRunner().invoke(main, ["serve", "--mode", "mcp", "--core-only"])

@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -23,8 +23,8 @@ from pathlib import Path
 from click.testing import CliRunner
 import pytest
 
-from wechat_mcp.cli import main
-from wechat_mcp.setup_wizard import (
+from chatvault_mcp.cli import main
+from chatvault_mcp.setup_wizard import (
     SUPPORTED_CLIENTS,
     build_client_snippet,
     build_onboarding_steps,
@@ -102,7 +102,7 @@ def test_setup_cli_print_write_and_overview(tmp_path: Path, monkeypatch: pytest.
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("WECHAT_MCP_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setattr(
-        "wechat_mcp.doctor.run_doctor",
+        "chatvault_mcp.doctor.run_doctor",
         lambda config_file=None, db_dir=None: {
             "schema": "wechat.core.doctor.v1",
             "version": "0.2.1",
@@ -162,7 +162,7 @@ def test_setup_cli_print_write_and_overview(tmp_path: Path, monkeypatch: pytest.
     assert partial_steps[0].startswith("1. ")
 
     # Antigravity resolves to ~/.gemini/config/mcp_config.json
-    from wechat_mcp.setup_wizard import default_client_config_path
+    from chatvault_mcp.setup_wizard import default_client_config_path
 
     assert default_client_config_path("antigravity", home=tmp_path) == tmp_path / ".gemini/config/mcp_config.json"
 
@@ -175,7 +175,7 @@ def test_setup_cli_print_write_and_overview(tmp_path: Path, monkeypatch: pytest.
 
 
 def test_version_classification_recommendation_and_zero_sip_steps() -> None:
-    from wechat_mcp.setup_wizard import (
+    from chatvault_mcp.setup_wizard import (
         classify_wechat_series,
         parse_wechat_version,
         recommend_onboarding_path,
@@ -238,9 +238,9 @@ def test_version_classification_recommendation_and_zero_sip_steps() -> None:
 def test_verify_setup_query_demo_archive_and_cold_start_zero_write(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from wechat_mcp.demo import create_demo_workspace
-    from wechat_mcp.importers.forward_zip import import_forward_zip
-    from wechat_mcp.setup_wizard import verify_setup_query
+    from chatvault_mcp.demo import create_demo_workspace
+    from chatvault_mcp.importers.forward_zip import import_forward_zip
+    from chatvault_mcp.setup_wizard import verify_setup_query
 
     blank_home = tmp_path / "blank_home"
     blank_home.mkdir()
@@ -267,7 +267,7 @@ def test_verify_setup_query_demo_archive_and_cold_start_zero_write(
     assert list(blank_home.iterdir()) == []
 
     # Malformed / non-numeric doctor reports degrade gracefully without raising
-    from wechat_mcp.setup_wizard import recommend_onboarding_path
+    from chatvault_mcp.setup_wizard import recommend_onboarding_path
 
     rec_empty = recommend_onboarding_path({})
     assert rec_empty["outbound_strategy"] == "ilink_bot"
@@ -305,7 +305,7 @@ def test_verify_setup_query_demo_archive_and_cold_start_zero_write(
             "Alice/chat.txt",
             "Alice 2026-03-01 10:00:00\nhello setup verify\n",
         )
-    arch_db = blank_home / ".local/share/wechat-mcp/runtime/imported/imported.sqlite"
+    arch_db = blank_home / ".local/share/chatvault-mcp/runtime/imported/imported.sqlite"
     import_forward_zip(zip_path, archive_db_path=arch_db)
     res_arch = verify_setup_query()
     assert res_arch["ok"] is True
@@ -317,13 +317,13 @@ def test_write_outbound_config_cli_and_interactive_wizard(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import os
-    from wechat_mcp.setup_wizard import write_outbound_config
+    from chatvault_mcp.setup_wizard import write_outbound_config
 
     fake_home = tmp_path / "home"
     fake_home.mkdir()
     monkeypatch.setenv("HOME", str(fake_home))
 
-    cfg_file = fake_home / ".config/wechat-mcp/config.json"
+    cfg_file = fake_home / ".config/chatvault-mcp/config.json"
     cfg_file.parent.mkdir(parents=True, exist_ok=True)
     cfg_file.write_text(json.dumps({"send_allowed_targets": ["filehelper", "wxid_alice"]}), encoding="utf-8")
 
@@ -400,7 +400,7 @@ def test_write_outbound_config_cli_and_interactive_wizard(
     # Interactive wizard validates invalid bridge URL before saving, and works without mutating keys/snapshots
     client_cfg = tmp_path / "cursor_mcp.json"
     monkeypatch.setattr(
-        "wechat_mcp.doctor.run_doctor",
+        "chatvault_mcp.doctor.run_doctor",
         lambda config_file=None: {
             "schema": "wechat.core.doctor.v1",
             "overall": "warn",
@@ -445,7 +445,7 @@ def test_write_outbound_config_cli_and_interactive_wizard(
 
 
 def test_archive_ready_needs_no_debugger_or_sync():
-    from wechat_mcp.setup_wizard import build_onboarding_steps, recommend_onboarding_path
+    from chatvault_mcp.setup_wizard import build_onboarding_steps, recommend_onboarding_path
 
     report = {"checks": [
         {"id": "full_disk_access", "status": "ok"},

@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -11,10 +11,10 @@ from pathlib import Path
 
 import pytest
 
-from wechat_mcp import update
-from wechat_mcp.db.multimodal_index import VisionOCRBackend
-from wechat_mcp.maintenance import cache
-from wechat_mcp.maintenance.common import MaintenanceError
+from chatvault_mcp import update
+from chatvault_mcp.db.multimodal_index import VisionOCRBackend
+from chatvault_mcp.maintenance import cache
+from chatvault_mcp.maintenance.common import MaintenanceError
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="Cleanup requires directory descriptors")
 
@@ -35,7 +35,7 @@ def compiled(monkeypatch):
         Path(args[args.index("-o") + 1]).write_bytes(b"generated optical helper")
         return CompletedProcess(args, 0)
 
-    monkeypatch.setattr("wechat_mcp.db.multimodal_index.subprocess.run", write_fixture)
+    monkeypatch.setattr("chatvault_mcp.db.multimodal_index.subprocess.run", write_fixture)
     path = backend._ensure_compiled_binary()
     assert path and path.is_file()
     return path
@@ -171,7 +171,7 @@ def test_only_one_confirmation_wins_and_handles_are_scoped(home):
 def test_owner_cli_requires_the_exact_review_and_preserves_a_sibling_ledger(home):
     from click.testing import CliRunner
 
-    from wechat_mcp.cli import main
+    from chatvault_mcp.cli import main
 
     release = saved()
     asset = release.parent / "outbound.sqlite"

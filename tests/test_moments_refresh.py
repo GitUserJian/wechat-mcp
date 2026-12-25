@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -18,7 +18,7 @@ import sys
 import time
 import types
 
-from wechat_mcp.db import moments_refresh
+from chatvault_mcp.db import moments_refresh
 
 
 def test_refresh_moments_invokes_osascript(monkeypatch):

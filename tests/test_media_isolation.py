@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -28,7 +28,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 import pytest
 
-from wechat_mcp.db.moments import MomentsReader
+from chatvault_mcp.db.moments import MomentsReader
 
 
 def cover(base: Path, value: bytes) -> Path:
@@ -40,7 +40,7 @@ def cover(base: Path, value: bytes) -> Path:
 
 def test_unbound_reader_never_searches_another_account(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
-    from wechat_mcp.platform.paths import get_wechat_search_roots
+    from chatvault_mcp.platform.paths import get_wechat_search_roots
 
     root = get_wechat_search_roots(home=tmp_path, platform="darwin", existing_only=False)[0]
     cover(root / "alpha", b"a")
@@ -101,7 +101,7 @@ async def test_two_stdio_workers_cannot_exchange_identically_named_exports(tmp_p
         "WECHAT_MCP_AUTO_SYNC": "0",
         "WECHAT_MCP_NO_UPDATE_CHECK": "1",
     }
-    shared = tmp_path / "shared" if override else tmp_path / ".local/share/wechat-mcp/media_export"
+    shared = tmp_path / "shared" if override else tmp_path / ".local/share/chatvault-mcp/media_export"
     if override:
         env["WECHAT_MEDIA_EXPORT_DIR"] = str(shared)
     workers, expected = {}, {}
@@ -117,7 +117,7 @@ async def test_two_stdio_workers_cannot_exchange_identically_named_exports(tmp_p
         config.write_text(json.dumps(options))
         workers[name] = StdioServerParameters(
             command=sys.executable,
-            args=["-m", "wechat_mcp.cli", "mcp", "--config", str(config), "--core-only"],
+            args=["-m", "chatvault_mcp.cli", "mcp", "--config", str(config), "--core-only"],
             env=env,
             cwd=str(tmp_path),
         )
@@ -152,13 +152,13 @@ async def test_two_stdio_workers_cannot_exchange_identically_named_exports(tmp_p
 def test_chat_media_keep_distinct_outputs_for_the_same_conversation_and_id(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from wechat_mcp.db import media
-    from wechat_mcp.demo import _make_demo_png
+    from chatvault_mcp.db import media
+    from chatvault_mcp.demo import _make_demo_png
 
     def fake_decoder(data, dest, *, sample_rate):
         import hashlib
 
-        from wechat_mcp.private_files import private_output
+        from chatvault_mcp.private_files import private_output
 
         with private_output(dest, "wb") as output:
             output.write(data)
@@ -285,9 +285,9 @@ def test_standalone_image_export_keeps_an_existing_different_file(tmp_path, monk
 def test_explicit_reader_cannot_borrow_a_different_snapshots_media(tmp_path):
     from contextlib import closing
 
-    from wechat_mcp.config import Config, WeChatConfigError
-    from wechat_mcp.db.reader import HistoryReader
-    from wechat_mcp.mcp.server import create_mcp_server
+    from chatvault_mcp.config import Config, WeChatConfigError
+    from chatvault_mcp.db.reader import HistoryReader
+    from chatvault_mcp.mcp.server import create_mcp_server
 
     root = tmp_path / "alpha"
     cover(root, b"alpha")

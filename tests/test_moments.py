@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -21,7 +21,7 @@ import sys
 
 import pytest
 
-from wechat_mcp.db.moments import MomentsReader
+from chatvault_mcp.db.moments import MomentsReader
 
 ROW = (
     "<SnsDataItem><TimelineObject>"
@@ -100,7 +100,7 @@ def test_export_image_writes_jpeg(tmp_path, monkeypatch):
 
 
 def test_export_image_decrypts_xor_payload(tmp_path, monkeypatch):
-    from wechat_mcp.db import sns_crypto
+    from chatvault_mcp.db import sns_crypto
 
     plain = b"\xff\xd8\xff\xe0" + bytes(range(256)) * 4
     encrypted = sns_crypto.decrypt(plain, 9582828648172248965)

@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -79,22 +79,24 @@ def test_license_file_exists_and_is_standard_gpl3():
     content = lic_path.read_text(encoding="utf-8")
     assert "GNU GENERAL PUBLIC LICENSE" in content
     assert "Version 3, 29 June 2007" in content
-    assert "Copyright (C) 2026 wechat-mcp contributors" in content
+    assert "Copyright (C) 2026 chatvault-mcp contributors" in content
     assert "TERMS AND CONDITIONS" in content
 
 
 def test_all_python_source_files_contain_gpl3_header():
-    """Assert all Python files in src/wechat_mcp contain the standard GPL-3.0 header."""
-    src_dir = PROJECT_ROOT / "src" / "wechat_mcp"
+    """Assert all Python files in src/chatvault_mcp and src/wechat_mcp contain the standard GPL-3.0 header."""
+    src_dir = PROJECT_ROOT / "src" / "chatvault_mcp"
+    shim_dir = PROJECT_ROOT / "src" / "wechat_mcp"
     assert src_dir.is_dir()
-    py_files = sorted(list(src_dir.rglob("*.py")))
+    assert shim_dir.is_dir()
+    py_files = sorted(list(src_dir.rglob("*.py")) + list(shim_dir.rglob("*.py")))
     assert len(py_files) >= 20, f"Expected at least 20 source files, found {len(py_files)}"
 
     missing = []
     for f in py_files:
         content = f.read_text(encoding="utf-8", errors="ignore")
         top_lines = "\n".join(content.splitlines()[:20])
-        if "GNU General Public License" not in top_lines or "Copyright (C) 2026 wechat-mcp contributors" not in top_lines:
+        if "GNU General Public License" not in top_lines or "Copyright (C) 2026 chatvault-mcp contributors" not in top_lines:
             missing.append(str(f.relative_to(PROJECT_ROOT)))
 
     assert not missing, f"Source files missing GPL-3.0 header: {missing}"
@@ -111,7 +113,7 @@ def test_all_python_test_files_contain_gpl3_header():
     for f in py_files:
         content = f.read_text(encoding="utf-8", errors="ignore")
         top_lines = "\n".join(content.splitlines()[:20])
-        if "GNU General Public License" not in top_lines or "Copyright (C) 2026 wechat-mcp contributors" not in top_lines:
+        if "GNU General Public License" not in top_lines or "Copyright (C) 2026 chatvault-mcp contributors" not in top_lines:
             missing.append(str(f.relative_to(PROJECT_ROOT)))
 
     assert not missing, f"Test files missing GPL-3.0 header: {missing}"
@@ -162,7 +164,11 @@ def test_no_private_bundle_or_denylist_identifiers():
         "com.legacy.",
         "com.apple.",
     )
-    denylist_raw = os.environ.get("WECHAT_MCP_SANITIZE_DENYLIST", "")
+    denylist_raw = (
+        os.environ.get("CHATVAULT_MCP_SANITIZE_DENYLIST")
+        or os.environ.get("WECHAT_MCP_SANITIZE_DENYLIST")
+        or ""
+    )
     denylist = [term.strip() for term in denylist_raw.split(",") if term.strip()]
 
     violations = []
@@ -280,7 +286,7 @@ def test_pyproject_toml_license_and_metadata():
 
     assert 'license = { text = "GPL-3.0-or-later" }' in text
     assert '"License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)"' in text
-    assert "https://github.com/Popcornnnnnnnn/wechat-mcp" in text
+    assert "https://github.com/Popcornnnnnnnn/chatvault-mcp" in text
     assert "/Users/" not in text
     assert "/home/" not in text
 

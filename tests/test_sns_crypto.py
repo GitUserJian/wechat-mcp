@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -15,7 +15,7 @@
 
 import struct
 
-from wechat_mcp.db import sns_crypto
+from chatvault_mcp.db import sns_crypto
 
 
 def test_isaac64_reference_vector():

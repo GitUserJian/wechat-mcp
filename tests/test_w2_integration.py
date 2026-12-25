@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -35,26 +35,26 @@ import zipfile
 from click.testing import CliRunner
 import pytest
 
-from wechat_mcp.cli import main
-from wechat_mcp.config import (
+from chatvault_mcp.cli import main
+from chatvault_mcp.config import (
     Config,
     WeChatConfigError,
     load_config,
     load_send_config_fallback,
     resolve_imported_archive_path,
 )
-from wechat_mcp.db import (
+from chatvault_mcp.db import (
     EmoticonResolver,
     HistoryReader,
     extract_document_text,
     parse_rich_message,
 )
-from wechat_mcp.db import media_crypto, opus_audio
-from wechat_mcp.db.media import MediaManager
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.doctor import run_doctor
-from wechat_mcp.mcp.errors import ERROR_SCHEMA
-from wechat_mcp.mcp.server import TOOL_REQUIRED, create_mcp_server
+from chatvault_mcp.db import media_crypto, opus_audio
+from chatvault_mcp.db.media import MediaManager
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.doctor import run_doctor
+from chatvault_mcp.mcp.errors import ERROR_SCHEMA
+from chatvault_mcp.mcp.server import TOOL_REQUIRED, create_mcp_server
 
 
 def _build_opus_raw(frames: list[bytes], *, width: int = 2) -> bytes:
@@ -640,13 +640,13 @@ def test_mcp_zip_import_and_imported_search_privacy_and_doctor(
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setattr("wechat_mcp.doctor.discover_accounts", lambda: [])
-    monkeypatch.setattr("wechat_mcp.doctor.find_libopus", lambda: "/opt/homebrew/lib/libopus.dylib")
+    monkeypatch.setattr("chatvault_mcp.doctor.discover_accounts", lambda: [])
+    monkeypatch.setattr("chatvault_mcp.doctor.find_libopus", lambda: "/opt/homebrew/lib/libopus.dylib")
     doc_before = run_doctor(db_dir=str(dec_dir), wechat_app_path=tmp_path / "NoApp.app")
     by_id_before = {c["id"]: c for c in doc_before["checks"]}
     assert by_id_before["media_decoders"]["details"]["libopus_available"] is True
     assert by_id_before["imported_archive"]["status"] == "info"
-    assert not (home / ".local/share/wechat-mcp/runtime/imported/imported.sqlite").exists()
+    assert not (home / ".local/share/chatvault-mcp/runtime/imported/imported.sqlite").exists()
 
     # Missing required arg validation
     err_req = server.call_tool_sync("wechat_core_import_zip", {})
@@ -781,7 +781,7 @@ def test_p1_sender_level_privacy_in_visible_group_across_cli(
 def test_p1_resolve_imported_archive_path_no_symlink_dereference(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from wechat_mcp.importers.forward_zip import ImportedArchiveReader, ZipImportError, import_forward_zip
+    from chatvault_mcp.importers.forward_zip import ImportedArchiveReader, ZipImportError, import_forward_zip
 
     dec_dir = _build_w2_decrypted_db(tmp_path / "decrypted")
     outside_dir = tmp_path / "outside"
@@ -870,7 +870,7 @@ def test_p1_resolve_imported_archive_path_no_symlink_dereference(
 def test_p1_report_portrait_unconfigured_snapshot_validate_evidence(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from wechat_mcp.reports.evidence import EvidenceValidator
+    from chatvault_mcp.reports.evidence import EvidenceValidator
 
     # Snapshot directory with NO config.json and NO db_storage/wxid_* parent
     snap_parent = tmp_path / "tmp_like_parent"
@@ -1211,7 +1211,7 @@ def test_p2_favorites_nested_redact_and_report_hygiene(
         def _deny_write(*_args, **_kwargs):
             raise PermissionError(f"Access denied: {bad_user_path}")
 
-        monkeypatch.setattr("wechat_mcp.cli.private_output", _deny_write)
+        monkeypatch.setattr("chatvault_mcp.cli.private_output", _deny_write)
         err_path_res = runner.invoke(
             main,
             ["report", "daily", "--db-dir", str(dec_dir), "-c", str(cfg_path), "--days", "0", "-o", str(bad_user_path)],

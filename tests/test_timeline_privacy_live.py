@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -37,11 +37,11 @@ try:
 except ImportError:
     zstandard = None
 
-from wechat_mcp.db.live_sqlcipher import LiveSQLCipherPool
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.db.timeline import TimelineReader
-from wechat_mcp.privacy import PrivacyPolicy, redact_message, redact_text
+from chatvault_mcp.db.live_sqlcipher import LiveSQLCipherPool
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.db.timeline import TimelineReader
+from chatvault_mcp.privacy import PrivacyPolicy, redact_message, redact_text
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -1055,10 +1055,11 @@ def test_live_sqlcipher_real_cli_execution(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_official_agent_skill_frontmatter_and_coverage():
-    skill_path = PROJECT_ROOT / "skills" / "wechat-mcp" / "SKILL.md"
-    ref_path = PROJECT_ROOT / "skills" / "wechat-mcp" / "references" / "workflows.md"
-    assert skill_path.is_file(), "skills/wechat-mcp/SKILL.md missing"
-    assert ref_path.is_file(), "skills/wechat-mcp/references/workflows.md missing"
+    skill_path = PROJECT_ROOT / "skills" / "chatvault-mcp" / "SKILL.md"
+    ref_path = PROJECT_ROOT / "skills" / "chatvault-mcp" / "references" / "workflows.md"
+    assert skill_path.is_file(), "skills/chatvault-mcp/SKILL.md missing"
+    assert ref_path.is_file(), "skills/chatvault-mcp/references/workflows.md missing"
+    assert not (PROJECT_ROOT / "skills" / "wechat-mcp").exists(), "legacy skills/wechat-mcp should be removed"
 
     content = skill_path.read_text(encoding="utf-8")
     m = re.match(r"^---\n(.*?)\n---\n", content, re.DOTALL)
@@ -1067,14 +1068,14 @@ def test_official_agent_skill_frontmatter_and_coverage():
 
     name_match = re.search(r"^name:\s*(.+)$", frontmatter, re.MULTILINE)
     desc_match = re.search(r"^description:\s*(.+)$", frontmatter, re.MULTILINE)
-    assert name_match and name_match.group(1).strip() == "wechat-mcp"
+    assert name_match and name_match.group(1).strip() == "chatvault-mcp"
     assert desc_match and 20 <= len(desc_match.group(1).strip()) <= 1024
 
     combined = content + "\n" + ref_path.read_text(encoding="utf-8")
     for required_term in (
-        "npx skills add Popcornnnnnnnn/wechat-mcp",
-        "wechat-mcp doctor",
-        "wechat-mcp demo",
+        "npx skills add Popcornnnnnnnn/chatvault-mcp",
+        "chatvault-mcp doctor",
+        "chatvault-mcp demo",
         "--shadow-bootstrap",
         "--import",
         "--image-keys-only",
@@ -1085,7 +1086,7 @@ def test_official_agent_skill_frontmatter_and_coverage():
         "import-zip",
         "report",
         "--redact",
-        "WECHAT_EXCLUDED_CONTACTS",
+        "CHATVAULT_EXCLUDED_CONTACTS",
         "decrypted/message/message_0.db",
         "v0.4.0",
         "references/workflows.md",
@@ -1097,22 +1098,26 @@ def test_official_agent_skill_frontmatter_and_coverage():
 
 
 def test_setup_onboarding_skill_frontmatter_and_coverage():
-    setup_skill = PROJECT_ROOT / "skills" / "wechat-mcp-setup" / "SKILL.md"
-    assert setup_skill.is_file(), "skills/wechat-mcp-setup/SKILL.md missing"
+    setup_skill = PROJECT_ROOT / "skills" / "chatvault-mcp-setup" / "SKILL.md"
+    assert setup_skill.is_file(), "skills/chatvault-mcp-setup/SKILL.md missing"
+    assert not (PROJECT_ROOT / "skills" / "wechat-mcp-setup").exists(), "legacy skills/wechat-mcp-setup should be removed"
+    verify_skill = PROJECT_ROOT / ".agents" / "skills" / "verify-chatvault-mcp" / "SKILL.md"
+    assert verify_skill.is_file(), ".agents/skills/verify-chatvault-mcp/SKILL.md missing"
+    assert not (PROJECT_ROOT / ".agents" / "skills" / "verify-wechat-mcp").exists(), "legacy verify-wechat-mcp should be removed"
 
     content = setup_skill.read_text(encoding="utf-8")
     m = re.match(r"^---\n(.*?)\n---\n", content, re.DOTALL)
-    assert m is not None, "wechat-mcp-setup SKILL.md must begin with YAML frontmatter"
+    assert m is not None, "chatvault-mcp-setup SKILL.md must begin with YAML frontmatter"
     frontmatter = m.group(1)
 
     name_match = re.search(r"^name:\s*(.+)$", frontmatter, re.MULTILINE)
     desc_match = re.search(r"^description:\s*(.+)$", frontmatter, re.MULTILINE)
-    assert name_match and name_match.group(1).strip() == "wechat-mcp-setup"
+    assert name_match and name_match.group(1).strip() == "chatvault-mcp-setup"
     assert desc_match and 20 <= len(desc_match.group(1).strip()) <= 1024
 
     for required_term in (
-        "wechat-mcp doctor --json",
-        "wechat-mcp setup --json",
+        "chatvault-mcp doctor --json",
+        "chatvault-mcp setup --json",
         "--demo",
         "--shadow-bootstrap",
         "import-zip",
@@ -1123,8 +1128,8 @@ def test_setup_onboarding_skill_frontmatter_and_coverage():
         "send",
         "non_allowlist",
         "excluded_contacts",
-        "wechat-mcp setup --verify --json",
-        "wechat-mcp send-queue review",
+        "chatvault-mcp setup --verify --json",
+        "chatvault-mcp send-queue review",
         "bot_token",
     ):
         assert required_term in content, f"Onboarding skill missing required coverage: {required_term}"
@@ -1133,7 +1138,7 @@ def test_setup_onboarding_skill_frontmatter_and_coverage():
 
     readme_en = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
     readme_cn = (PROJECT_ROOT / "README_CN.md").read_text(encoding="utf-8")
-    assert "skills/wechat-mcp-setup/SKILL.md" in readme_en
-    assert "skills/wechat-mcp-setup/SKILL.md" in readme_cn
-    assert "npx skills add Popcornnnnnnnn/wechat-mcp" in readme_en
-    assert "npx skills add Popcornnnnnnnn/wechat-mcp" in readme_cn
+    assert "skills/chatvault-mcp-setup/SKILL.md" in readme_en
+    assert "skills/chatvault-mcp-setup/SKILL.md" in readme_cn
+    assert "npx skills add Popcornnnnnnnn/chatvault-mcp" in readme_en
+    assert "npx skills add Popcornnnnnnnn/chatvault-mcp" in readme_cn

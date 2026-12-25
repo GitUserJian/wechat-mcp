@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -32,40 +32,40 @@ from typing import Any, Dict, List
 import pytest
 
 from tests.fixtures.crypto_generator import generate_synthetic_encrypted_db
-from wechat_mcp.crypto import sync as sync_mod
-from wechat_mcp.crypto.decrypt import PAGE_SZ, SALT_SZ, derive_mac_key, encrypt_database, encrypt_page
-from wechat_mcp.crypto.kdf import (
+from chatvault_mcp.crypto import sync as sync_mod
+from chatvault_mcp.crypto.decrypt import PAGE_SZ, SALT_SZ, derive_mac_key, encrypt_database, encrypt_page
+from chatvault_mcp.crypto.kdf import (
     _read_page1_safe,
     _resolve_contained_db,
     derive_db_key_from_passphrase,
 )
-from wechat_mcp.crypto.sync import (
+from chatvault_mcp.crypto.sync import (
     DatabaseCategory,
     DatabaseEntry,
     SyncStatus,
     sync_database_file,
 )
-from wechat_mcp.daemon import (
+from chatvault_mcp.daemon import (
     LaunchdServiceManager,
     UnsupportedServiceManager,
     get_service_manager,
 )
-from wechat_mcp.db.shards import ShardManager, md5_table
-from wechat_mcp.platform.fs import clone_or_copy, private_dir, private_tempdir, reject_symlinks, safe_replace
-from wechat_mcp.platform.notifier import FallbackNotifier, MacOSNotifier, get_notifier, send_notification
-from wechat_mcp.platform.paths import AppDirs, get_app_dirs, get_wechat_search_roots
-from wechat_mcp.watcher.kqueue import VnodeWatch
-from wechat_mcp.watcher.triggers import TriggerRule, WatchTriggerEngine
+from chatvault_mcp.db.shards import ShardManager, md5_table
+from chatvault_mcp.platform.fs import clone_or_copy, private_dir, private_tempdir, reject_symlinks, safe_replace
+from chatvault_mcp.platform.notifier import FallbackNotifier, MacOSNotifier, get_notifier, send_notification
+from chatvault_mcp.platform.paths import AppDirs, get_app_dirs, get_wechat_search_roots
+from chatvault_mcp.watcher.kqueue import VnodeWatch
+from chatvault_mcp.watcher.triggers import TriggerRule, WatchTriggerEngine
 
 
 def test_sync_imports_without_loading_lldb_keys_or_mcp_errors() -> None:
-    """Importing wechat_mcp.crypto.sync in a fresh interpreter never loads lldb_keys or mcp.errors."""
+    """Importing chatvault_mcp.crypto.sync in a fresh interpreter never loads lldb_keys or mcp.errors."""
     repo_src = str((Path(__file__).resolve().parents[1] / "src").resolve())
     env = dict(os.environ)
     env["PYTHONPATH"] = repo_src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     probe = (
-        "import json, sys, wechat_mcp.crypto.sync; "
-        "loaded = sorted(m for m in sys.modules if m.startswith('wechat_mcp.')); "
+        "import json, sys, chatvault_mcp.crypto.sync; "
+        "loaded = sorted(m for m in sys.modules if m.startswith('chatvault_mcp.')); "
         "print(json.dumps(loaded))"
     )
     res = subprocess.run(
@@ -77,19 +77,19 @@ def test_sync_imports_without_loading_lldb_keys_or_mcp_errors() -> None:
         check=True,
     )
     loaded_modules = set(json.loads(res.stdout))
-    assert "wechat_mcp.crypto.sync" in loaded_modules
-    assert "wechat_mcp.crypto.kdf" in loaded_modules
-    assert "wechat_mcp.platform.secrets" in loaded_modules
-    assert "wechat_mcp.crypto.lldb_keys" not in loaded_modules
-    assert "wechat_mcp.crypto.passphrase_keys" not in loaded_modules
-    assert "wechat_mcp.mcp.errors" not in loaded_modules
+    assert "chatvault_mcp.crypto.sync" in loaded_modules
+    assert "chatvault_mcp.crypto.kdf" in loaded_modules
+    assert "chatvault_mcp.platform.secrets" in loaded_modules
+    assert "chatvault_mcp.crypto.lldb_keys" not in loaded_modules
+    assert "chatvault_mcp.crypto.passphrase_keys" not in loaded_modules
+    assert "chatvault_mcp.mcp.errors" not in loaded_modules
 
 
 def test_vnode_watch_wait_sleeps_without_kqueue_and_exposes_is_event_driven(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """When kqueue is absent, wait() sleeps for timeout instead of spinning, and close() wakes it."""
-    monkeypatch.setattr("wechat_mcp.watcher.kqueue.HAS_KQUEUE", False)
+    monkeypatch.setattr("chatvault_mcp.watcher.kqueue.HAS_KQUEUE", False)
     watcher = VnodeWatch(tmp_path)
     try:
         assert watcher._queue is None
@@ -361,29 +361,29 @@ def test_platform_paths_notifier_fs_kdf_and_service_manager(
 
     # AppDirs per platform
     dirs_mac = get_app_dirs(home=fake_home, platform="darwin")
-    assert dirs_mac.config_dir == fake_home / ".config" / "wechat-mcp"
-    assert dirs_mac.data_dir == fake_home / ".local" / "share" / "wechat-mcp"
-    assert dirs_mac.runtime_dir == fake_home / ".local" / "share" / "wechat-mcp" / "runtime"
-    assert dirs_mac.cache_dir == fake_home / "Library" / "Caches" / "wechat-mcp"
+    assert dirs_mac.config_dir == fake_home / ".config" / "chatvault-mcp"
+    assert dirs_mac.data_dir == fake_home / ".local" / "share" / "chatvault-mcp"
+    assert dirs_mac.runtime_dir == fake_home / ".local" / "share" / "chatvault-mcp" / "runtime"
+    assert dirs_mac.cache_dir == fake_home / "Library" / "Caches" / "chatvault-mcp"
 
     dirs_linux = AppDirs.resolve(home=fake_home, platform="linux")
-    assert dirs_linux.cache_dir == fake_home / ".cache" / "wechat-mcp"
+    assert dirs_linux.cache_dir == fake_home / ".cache" / "chatvault-mcp"
 
     dirs_win = AppDirs.resolve(home=fake_home, platform="win32")
-    assert dirs_win.config_dir == fake_home / ".config" / "wechat-mcp"
-    assert dirs_win.cache_dir == fake_home / "AppData" / "Local" / "wechat-mcp" / "cache"
+    assert dirs_win.config_dir == fake_home / ".config" / "chatvault-mcp"
+    assert dirs_win.cache_dir == fake_home / "AppData" / "Local" / "chatvault-mcp" / "cache"
 
     # Windows WeChat 4.x search roots (registry override + Documents + APPDATA)
     monkeypatch.setenv("APPDATA", str(appdata_root))
     monkeypatch.setattr(
-        "wechat_mcp.platform.paths._probe_windows_wechat_registry_save_path",
+        "chatvault_mcp.platform.paths._probe_windows_wechat_registry_save_path",
         lambda _home: reg_wx,
     )
     win_roots = get_wechat_search_roots(home=fake_home, platform="win32", existing_only=True)
     assert win_roots == [reg_wx, docs_root, appdata_wx]
 
     # Notifier protocol + non-darwin fallback
-    monkeypatch.setattr("wechat_mcp.platform.notifier.shutil.which", lambda _name: None)
+    monkeypatch.setattr("chatvault_mcp.platform.notifier.shutil.which", lambda _name: None)
     assert isinstance(get_notifier(platform="darwin"), MacOSNotifier)
     assert isinstance(get_notifier(platform="win32"), FallbackNotifier)
     assert isinstance(get_notifier(platform="linux"), FallbackNotifier)
@@ -471,7 +471,7 @@ def test_safe_replace_coordinates_with_shard_manager_on_windows_sharing_violatio
                 raise err
             real_replace(src, dst)
 
-        monkeypatch.setattr("wechat_mcp.platform.fs.os.replace", simulated_windows_replace)
+        monkeypatch.setattr("chatvault_mcp.platform.fs.os.replace", simulated_windows_replace)
         safe_replace(staged, shard0, max_attempts=4, base_delay=0.001)
 
         assert calls["n"] == 2

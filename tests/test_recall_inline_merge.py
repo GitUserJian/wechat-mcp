@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -28,20 +28,20 @@ from click.testing import CliRunner
 import pytest
 
 from tests.conftest import TEST_API_TOKEN, authenticated_api_client
-from wechat_mcp.api.server import create_api_app
-from wechat_mcp.cli import main
-from wechat_mcp.config import Config
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.mcp.server import create_mcp_server
-from wechat_mcp.reports.exporters import (
+from chatvault_mcp.api.server import create_api_app
+from chatvault_mcp.cli import main
+from chatvault_mcp.config import Config
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.mcp.server import create_mcp_server
+from chatvault_mcp.reports.exporters import (
     _STANDARD_CSV_COLUMNS,
     export_obsidian_markdown,
     export_offline_html_transcript,
     export_safe_csv,
 )
-from wechat_mcp.watcher.recall import RecallArchive
-from wechat_mcp.watcher.recall_merge import (
+from chatvault_mcp.watcher.recall import RecallArchive
+from chatvault_mcp.watcher.recall_merge import (
     RecalledRecord,
     load_recalls_readonly,
     merge_recalls_inline,

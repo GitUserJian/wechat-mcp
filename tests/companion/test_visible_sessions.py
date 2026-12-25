@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -9,8 +9,8 @@ import time
 import pytest
 
 from tests.companion.test_session_counts import fixture, prepare
-from wechat_mcp.companion.visible_sessions import VisibleSessions
-from wechat_mcp.maintenance.common import MaintenanceError
+from chatvault_mcp.companion.visible_sessions import VisibleSessions
+from chatvault_mcp.maintenance.common import MaintenanceError
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="POSIX owner pipe")
 
@@ -36,7 +36,7 @@ def publish(cfg, data):
 
 
 def test_bound_sample_never_becomes_a_snapshot(observation, monkeypatch):
-    from wechat_mcp.companion.session_counts import SessionCounts
+    from chatvault_mcp.companion.session_counts import SessionCounts
 
     cfg, sample = observation
     observer = publish(cfg, sample)
@@ -97,7 +97,7 @@ async def test_stdio_owner_only_pipe(observation, tmp_path):
     program = """
 import json, os, sys, time
 from pathlib import Path
-from wechat_mcp.cli import main
+from chatvault_mcp.cli import main
 path = Path(sys.argv[1])
 binding = json.loads(path.read_text())["session_binding"]
 r, w = os.pipe()

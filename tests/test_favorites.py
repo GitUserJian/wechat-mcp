@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -20,8 +20,8 @@ import contextlib
 from pathlib import Path
 import sqlite3
 
-from wechat_mcp.db.favorites import FavoritesReader
-from wechat_mcp.db.sender import SenderResolver
+from chatvault_mcp.db.favorites import FavoritesReader
+from chatvault_mcp.db.sender import SenderResolver
 
 
 def _create_favorite_db(base_dir: Path) -> Path:
@@ -191,7 +191,7 @@ def test_favorites_filtering_and_search(tmp_path: Path):
 
 def test_favorites_strip_wechat_cdn_keys_fragments_and_keep_out_of_index(tmp_path: Path):
     """Stream/CDN URLs, fragments, and query keys must never leak into output or FTS index."""
-    from wechat_mcp.db.multimodal_index import MultimodalIndex
+    from chatvault_mcp.db.multimodal_index import MultimodalIndex
 
     fav_dir = tmp_path / "favorite"
     fav_dir.mkdir(parents=True, exist_ok=True)

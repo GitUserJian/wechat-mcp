@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from wechat_mcp.companion.profile import initialize_demo
+from chatvault_mcp.companion.profile import initialize_demo
 
 
 @pytest.fixture(scope="session")

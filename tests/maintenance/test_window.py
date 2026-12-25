@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -11,11 +11,11 @@ import pytest
 
 from tests.desk.test_desktop import init
 from tests.maintenance.test_cache import saved
-from wechat_mcp import update
-from wechat_mcp.desk.api import Local, connect, reads
-from wechat_mcp.desk.window import Windows
-from wechat_mcp.maintenance import cache, releases
-from wechat_mcp.maintenance.window import ACTIONS
+from chatvault_mcp import update
+from chatvault_mcp.desk.api import Local, connect, reads
+from chatvault_mcp.desk.window import Windows
+from chatvault_mcp.maintenance import cache, releases
+from chatvault_mcp.maintenance.window import ACTIONS
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="Private owner controls require POSIX")
 
@@ -124,7 +124,7 @@ def test_refresh_requires_local_opt_in_consent_and_current_policy(home, tmp_path
 
 @pytest.mark.parametrize("variable", ["CI", update.ENV_DISABLE])
 def test_parent_cannot_upgrade_a_disabled_window_later(variable, monkeypatch):
-    from wechat_mcp.maintenance.window import Controls
+    from chatvault_mcp.maintenance.window import Controls
 
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.delenv(update.ENV_DISABLE, raising=False)

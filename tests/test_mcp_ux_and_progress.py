@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -33,14 +33,14 @@ from mcp.server.fastmcp import FastMCP
 from mcp.shared.message import SessionMessage
 import pytest
 
-from wechat_mcp.config import Config
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.desk.api import READ as DESK_READ
-from wechat_mcp.mcp.connection import create_connection_server
-from wechat_mcp.mcp.desktop import install_desktop
-from wechat_mcp.mcp.media_jobs import install_media
-from wechat_mcp.mcp.metadata import (
+from chatvault_mcp.config import Config
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.desk.api import READ as DESK_READ
+from chatvault_mcp.mcp.connection import create_connection_server
+from chatvault_mcp.mcp.desktop import install_desktop
+from chatvault_mcp.mcp.media_jobs import install_media
+from chatvault_mcp.mcp.metadata import (
     CONNECTION_SERVER_INSTRUCTIONS,
     CORE_SERVER_INSTRUCTIONS,
     EXTERNAL_ACTION,
@@ -50,16 +50,16 @@ from wechat_mcp.mcp.metadata import (
     TOOL_ANNOTATIONS,
     tool_annotation_for,
 )
-from wechat_mcp.mcp.progress import (
+from chatvault_mcp.mcp.progress import (
     OperationCancelledError,
     OperationMonitor,
     check_cancelled,
     report_progress,
     run_sync_with_progress,
 )
-from wechat_mcp.mcp.sandbox import install_sandbox
-from wechat_mcp.mcp.server import TOOL_REQUIRED, create_mcp_server
-from wechat_mcp.mcp.social import install_social
+from chatvault_mcp.mcp.sandbox import install_sandbox
+from chatvault_mcp.mcp.server import TOOL_REQUIRED, create_mcp_server
+from chatvault_mcp.mcp.social import install_social
 
 
 def _build_multi_session_reader(tmp_path: Path) -> tuple[Config, HistoryReader]:
@@ -541,7 +541,7 @@ async def test_cooperative_cancellation_stops_worker_and_search_all(
     assert completed_steps == [1]
 
     # 2. Cooperative cancellation between phases inside wechat_core_search_all
-    from wechat_mcp.db.multimodal_index import MultimodalIndex
+    from chatvault_mcp.db.multimodal_index import MultimodalIndex
 
     cfg, reader = _build_multi_session_reader(tmp_path)
     try:

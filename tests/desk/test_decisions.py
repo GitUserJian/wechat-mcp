@@ -1,11 +1,11 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
 import pytest
 
 from tests.desk.helpers import LOGIN, approve, intent, message, update
-from wechat_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.companion.profile import ConnectionProblem
 
 
 def test_one_decision_and_separate_ordered_parts(desk, clock):
@@ -46,7 +46,7 @@ def test_preview_required_and_stale_does_not_enable(desk, clock):
 
 
 def test_share_clone_split_reorder_undo_and_exact_priority(desk, clock):
-    from wechat_mcp.social.demo import ALICE, BOB, PEER
+    from chatvault_mcp.social.demo import ALICE, BOB, PEER
 
     def current():
         return desk.settings(LOGIN)["settings"]["book"]
@@ -81,7 +81,7 @@ def test_share_clone_split_reorder_undo_and_exact_priority(desk, clock):
 
 
 def test_default_exclusions_self_loop_and_decision_purge(desk, clock):
-    from wechat_mcp.social.demo import ALICE, BOB, TEAM
+    from chatvault_mcp.social.demo import ALICE, BOB, TEAM
 
     update(desk, "enable", row="launch", enabled=True)
     with desk.store.open(LOGIN) as ctx:
@@ -108,9 +108,9 @@ def test_default_exclusions_self_loop_and_decision_purge(desk, clock):
 
 def test_restart_preserves_independent_cursors_and_peer_overrides(desk, clock, profile, binary):
     from tests.social.conftest import connect
-    from wechat_mcp.desk.service import Desk
-    from wechat_mcp.desk.store import Store
-    from wechat_mcp.social.demo import ALICE, BOB
+    from chatvault_mcp.desk.service import Desk
+    from chatvault_mcp.desk.store import Store
+    from chatvault_mcp.social.demo import ALICE, BOB
 
     def delay(seconds):
         return {"mode": "fixed", "seconds": seconds}
@@ -149,7 +149,7 @@ def test_restart_preserves_independent_cursors_and_peer_overrides(desk, clock, p
 
 
 def test_account_delay_random_choice_and_peer_stop(desk, clock):
-    from wechat_mcp.social.demo import TEAM
+    from chatvault_mcp.social.demo import TEAM
 
     book = desk.settings(LOGIN)["settings"]["book"]
     update(desk, "edit", recipe={**book["recipes"]["launch"], "order": "random"})

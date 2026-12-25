@@ -1,15 +1,19 @@
 # Changelog
 
-All notable changes to `wechat-mcp` are documented in this file.
+All notable changes to `ChatVault MCP` (`chatvault-mcp`, formerly `wechat-mcp`) are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-25
+
 ### Changed
+- **Brand and package rename to ChatVault MCP:** Renamed the project brand to **ChatVault MCP**, GitHub repository to `Popcornnnnnnnn/chatvault-mcp`, PyPI package to `popcornnn-chatvault-mcp`, primary CLI to `chatvault-mcp`, Python module to `chatvault_mcp`, and environment variable prefix to `CHATVAULT_*`. Renamed bundled skills (`skills/chatvault-mcp`, `skills/chatvault-mcp-setup`, `.agents/skills/verify-chatvault-mcp`) and plugins (`plugins/chatvault-mcp`).
+- **Backward compatibility retained:** Kept legacy CLI aliases (`wechat-mcp`, `popcornnn-wechat-mcp`), a `wechat_mcp` Python import shim, `WECHAT_*` environment variable fallbacks, and existing MCP tool names (`wechat_core_*` / `wechat_*`) and MCP server IDs unchanged for API compatibility.
 - **CI:** Pull requests and `main` run macOS tests on Python 3.10 and 3.13. Python 3.11 and 3.12 run daily. Lint and packaging run on Ubuntu. Tagged releases check the version, build, and publish without repeating the full pytest suite.
-- **WeChat 4.2.1 read path:** Document a local read-only check of WeChat 4.2.1 build 270604. `doctor` passed, and Moments cache paths `business/sns/bkg` and `cache/.../Sns/Video` are still present.
+- **Weixin 4.2.1 read path:** Document a local read-only check of Weixin 4.2.1 build 270604. `doctor` passed, and Moments cache paths `business/sns/bkg` and `cache/.../Sns/Video` are still present.
 - **4.2+ outbound default:** Document official iLink plus `send --stage` as the default send path. Desktop `wxsend` stays on 4.0/4.1.
 
 ## [0.7.0] - 2026-12-10
@@ -166,8 +170,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - FastMCP server (40 tools: 30 `wechat_core_*` + 10 legacy aliases) with `wechat.core.v1` envelopes, PII redaction, and `wechat-core://events/{group}` push subscriptions.
 - FastAPI REST service (`:8300`), `kqueue` vnode file watcher with `EventJournal`, dual-signal anti-recall archive, 4-stage group link summary pipeline, and automated sanitization test suite.
 
-[Unreleased]: https://github.com/Popcornnnnnnnn/wechat-mcp/compare/v0.7.0...HEAD
-[0.7.0]: https://github.com/Popcornnnnnnnn/wechat-mcp/compare/v0.6.0...v0.7.0
+[Unreleased]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Popcornnnnnnnn/wechat-mcp/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/Popcornnnnnnnn/wechat-mcp/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/Popcornnnnnnnn/wechat-mcp/compare/v0.4.1...v0.5.0

@@ -1,4 +1,4 @@
-# Copyright (C) 2026 wechat-mcp contributors
+# Copyright (C) 2026 chatvault-mcp contributors
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
@@ -14,16 +14,16 @@ from threading import Barrier
 
 import pytest
 
-import wechat_mcp
+import chatvault_mcp
 from tests.companion.test_connections import publish, rows
 from tests.social.conftest import LOGIN, change, connect
 from tests.social.helpers import approve, request, run
-from wechat_mcp.companion.profile import ConnectionProblem
-from wechat_mcp.media_jobs.model import Login
-from wechat_mcp.social.actions import Actions
-from wechat_mcp.social.demo import ALICE, BOB, GUEST, PEER, TEAM
-from wechat_mcp.social.directory import Directory
-from wechat_mcp.social.feed import Feed
+from chatvault_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.media_jobs.model import Login
+from chatvault_mcp.social.actions import Actions
+from chatvault_mcp.social.demo import ALICE, BOB, GUEST, PEER, TEAM
+from chatvault_mcp.social.directory import Directory
+from chatvault_mcp.social.feed import Feed
 
 
 def test_read_grant_and_write_opt_in_are_independent(registered, social, profile, binary):
@@ -163,13 +163,13 @@ def test_readback_mismatch_remains_unknown_without_retry(social, monkeypatch):
 _CHILD = """
 import json,os,sys
 from pathlib import Path
-from wechat_mcp.companion.manager import ConnectionManager
-from wechat_mcp.companion.profile import Profile
-from wechat_mcp.mcp.connection import Snapshot
-from wechat_mcp.media_jobs.source import Sources
-from wechat_mcp.social.actions import Actions
-from wechat_mcp.social.scope import Access
-from wechat_mcp.social.intents import Request, Approval
+from chatvault_mcp.companion.manager import ConnectionManager
+from chatvault_mcp.companion.profile import Profile
+from chatvault_mcp.mcp.connection import Snapshot
+from chatvault_mcp.media_jobs.source import Sources
+from chatvault_mcp.social.actions import Actions
+from chatvault_mcp.social.scope import Access
+from chatvault_mcp.social.intents import Request, Approval
 root,binary,stage=sys.argv[1:]
 data=json.load(sys.stdin)
 p=Profile(Path(root))
@@ -200,7 +200,7 @@ def test_process_exit_after_reservation_never_replays(social, profile, binary, s
         [sys.executable, "-c", _CHILD, str(profile.root), str(binary), stage],
         input=json.dumps({"req": req.model_dump(), "approval": accepted.model_dump()}),
         text=True,
-        env={**os.environ, "PYTHONPATH": str(Path(wechat_mcp.__file__).resolve().parents[1])},
+        env={**os.environ, "PYTHONPATH": str(Path(chatvault_mcp.__file__).resolve().parents[1])},
         capture_output=True,
         timeout=30,
     )
