@@ -4523,7 +4523,10 @@ def report_portrait_cmd(
     as_json: bool,
 ) -> None:
     """Build an offline 1:1 behavioral portrait HTML or JSON report for a contact."""
-    from wechat_mcp.reports.html_reports import compute_portrait_metrics, render_portrait_html
+    from wechat_mcp.reports.html_reports import (
+        _render_portrait_html_from_metrics,
+        compute_portrait_metrics,
+    )
 
     cfg, _, messages, meta, _, _ = _fetch_cli_messages(
         ctx,
@@ -4565,7 +4568,10 @@ def report_portrait_cmd(
     if val_res is not None and claims_file:
         payload["evidence_validation"] = val_res
 
-    html_doc = render_portrait_html(contact_label, messages, self_label="Me")
+    needs_html = (not as_json) or (
+        bool(output) and Path(output).expanduser().suffix.lower() != ".json"
+    )
+    html_doc = _render_portrait_html_from_metrics(metrics) if needs_html else ""
     _emit_report_output(
         as_json=as_json,
         output=output,
