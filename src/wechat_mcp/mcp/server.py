@@ -2763,7 +2763,17 @@ def create_mcp_server(
             policy = _get_privacy_policy()
             if policy.is_empty:
                 report_progress(1, total=2, message="Exporting cached Moments media...")
-                exported = moments_reader.export_cache(output, limit=limit)
+
+                def _allow_uncancelled(_item: Any) -> bool:
+                    check_cancelled()
+                    return True
+
+                try:
+                    exported = moments_reader.export_cache(
+                        output, limit=limit, item_filter=_allow_uncancelled
+                    )
+                except TypeError:
+                    exported = moments_reader.export_cache(output, limit=limit)
                 check_cancelled()
                 return exported
 

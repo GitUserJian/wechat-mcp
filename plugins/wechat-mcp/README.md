@@ -6,7 +6,8 @@ One-command plugin bundle for Claude Code and Antigravity.
 
 - **Claude Code (in-session)**:
   ```text
-  /plugin install wechat-mcp --marketplace Popcornnnnnnnn/wechat-mcp
+  /plugin marketplace add Popcornnnnnnnn/wechat-mcp
+  /plugin install wechat-mcp@wechat-mcp
   ```
 - **Claude Code (CLI)**:
   ```bash
