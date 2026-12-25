@@ -23,8 +23,8 @@ from types import SimpleNamespace
 
 from click.testing import CliRunner
 
-from wechat_mcp import __version__, update
-from wechat_mcp.cli import main
+from chatvault_mcp import __version__, update
+from chatvault_mcp.cli import main
 
 
 class _FakeTTYStream(io.StringIO):
@@ -56,6 +56,7 @@ def test_should_check_updates_suppresses_mcp_serve_and_non_tty() -> None:
     assert update.should_check_updates("upgrade", env={}, stderr=tty_err) is False
     assert update.should_check_updates("info", env={}, stderr=non_tty_err) is False
     assert update.should_check_updates("info", env={"CI": "true"}, stderr=tty_err) is False
+    assert update.should_check_updates("info", env={"CHATVAULT_MCP_NO_UPDATE_CHECK": "1"}, stderr=tty_err) is False
     assert update.should_check_updates("info", env={"WECHAT_MCP_NO_UPDATE_CHECK": "1"}, stderr=tty_err) is False
 
 
@@ -80,8 +81,8 @@ def test_fresh_and_stale_cache_behavior(tmp_path: Path) -> None:
     notice = update.maybe_notify_update(
         "0.1.1", subcommand="info", cache_path=cache_file, env={}, stderr=err, spawn_refresh=spawned.append, now=now
     )
-    assert notice is not None and "wechat-mcp v0.1.2" in err.getvalue()
-    assert "wechat-mcp upgrade" in err.getvalue()
+    assert notice is not None and "chatvault-mcp v0.1.2" in err.getvalue()
+    assert "chatvault-mcp upgrade" in err.getvalue()
     assert spawned == []
 
     # Stale cache spawns refresh and still notifies if cached newer
@@ -94,18 +95,18 @@ def test_fresh_and_stale_cache_behavior(tmp_path: Path) -> None:
     update.maybe_notify_update(
         "0.1.1", subcommand="info", cache_path=cache_file, env={}, stderr=err, spawn_refresh=spawned.append, now=now
     )
-    assert "wechat-mcp v0.2.0" in err.getvalue()
+    assert "chatvault-mcp v0.2.0" in err.getvalue()
     assert spawned == [cache_file]
 
 
 def test_run_upgrade_check_json_and_mocked_installers(tmp_path: Path) -> None:
     cache_file = tmp_path / "update-check.json"
-    brew_module = tmp_path / "Cellar/wechat-mcp/0.1.1/libexec/venv/site-packages/wechat_mcp/update.py"
+    brew_module = tmp_path / "Cellar/chatvault-mcp/0.1.1/libexec/venv/site-packages/chatvault_mcp/update.py"
     release = update.ReleaseInfo(
         tag_name="v0.1.2",
         version="0.1.2",
-        release_url="https://github.com/Popcornnnnnnnn/wechat-mcp/releases/tag/v0.1.2",
-        wheel_url="https://github.com/Popcornnnnnnnn/wechat-mcp/releases/download/v0.1.2/wechat_mcp-0.1.2-py3-none-any.whl",
+        release_url="https://github.com/Popcornnnnnnnn/chatvault-mcp/releases/tag/v0.1.2",
+        wheel_url="https://github.com/Popcornnnnnnnn/chatvault-mcp/releases/download/v0.1.2/chatvault_mcp-0.1.2-py3-none-any.whl",
     )
 
     out = io.StringIO()
@@ -118,7 +119,7 @@ def test_run_upgrade_check_json_and_mocked_installers(tmp_path: Path) -> None:
         fetch_fn=lambda timeout=10.0: release,
         stdout=out,
         stderr=err,
-        executable="/opt/homebrew/Cellar/wechat-mcp/0.1.1/libexec/venv/bin/python",
+        executable="/opt/homebrew/Cellar/chatvault-mcp/0.1.1/libexec/venv/bin/python",
         module_file=brew_module,
     )
     assert code == 0
@@ -138,11 +139,11 @@ def test_run_upgrade_check_json_and_mocked_installers(tmp_path: Path) -> None:
         runner=lambda cmd, check=False: ran.append(cmd) or SimpleNamespace(returncode=0),
         stdout=io.StringIO(),
         stderr=err,
-        executable="/opt/homebrew/Cellar/wechat-mcp/0.1.1/libexec/venv/bin/python",
+        executable="/opt/homebrew/Cellar/chatvault-mcp/0.1.1/libexec/venv/bin/python",
         module_file=brew_module,
     )
     assert code == 0
-    assert ran == [["brew", "update"], ["brew", "upgrade", "Popcornnnnnnnn/tap/wechat-mcp"]]
+    assert ran == [["brew", "update"], ["brew", "upgrade", "Popcornnnnnnnn/tap/chatvault-mcp"]]
 
     # uv upgrade
     ran = []
@@ -154,7 +155,7 @@ def test_run_upgrade_check_json_and_mocked_installers(tmp_path: Path) -> None:
         stdout=io.StringIO(),
         stderr=err,
         executable="/Users/test/.local/share/uv/tools/wechat-mcp/bin/python",
-        module_file="/Users/test/.local/share/uv/tools/wechat-mcp/lib/python3.12/site-packages/wechat_mcp/update.py",
+        module_file="/Users/test/.local/share/uv/tools/wechat-mcp/lib/python3.12/site-packages/chatvault_mcp/update.py",
     )
     assert code == 0
     assert ran == [["uv", "tool", "install", "--force", release.wheel_url]]

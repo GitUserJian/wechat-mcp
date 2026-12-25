@@ -8,12 +8,12 @@ from pydantic import ValidationError
 from tests.companion.test_connections import publish, rows
 from tests.social.conftest import LOGIN, change
 from tests.social.helpers import approve, request, run
-from wechat_mcp.companion.profile import ConnectionProblem
-from wechat_mcp.social.actions import Actions
-from wechat_mcp.social.demo import ALICE, BOB, GUEST, PEER, TEAM
-from wechat_mcp.social.directory import Directory
-from wechat_mcp.social.feed import Feed
-from wechat_mcp.social.records import Contact
+from chatvault_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.social.actions import Actions
+from chatvault_mcp.social.demo import ALICE, BOB, GUEST, PEER, TEAM
+from chatvault_mcp.social.directory import Directory
+from chatvault_mcp.social.feed import Feed
+from chatvault_mcp.social.records import Contact
 
 
 def test_labels_duplicate_rename_and_delete_conflict(social):
@@ -166,7 +166,7 @@ def test_delete_requires_history_and_label_confirmation(social):
 
 
 def test_retention_approval_covers_more_labels_than_registered_contacts(social):
-    from wechat_mcp.social.records import Tag
+    from chatvault_mcp.social.records import Tag
 
     tags = {f"tag-{i}": Tag(id=f"tag-{i}", name=f"Tag {i}", members=[BOB]) for i in range(129)}
     change(social, tags=tags)
@@ -185,8 +185,8 @@ def test_hidden_tag_names_are_not_a_conflict_oracle(social, monkeypatch):
 
 
 def test_unsupported_approval_size_never_issues_a_preview(social):
-    from wechat_mcp.social.intents import MAX_AFFECTED
-    from wechat_mcp.social.records import Tag
+    from chatvault_mcp.social.intents import MAX_AFFECTED
+    from chatvault_mcp.social.records import Tag
 
     tags = {f"tag-{i}": Tag(id=f"tag-{i}", name=f"Label {i}", members=[BOB]) for i in range(MAX_AFFECTED)}
     change(social, tags=tags)

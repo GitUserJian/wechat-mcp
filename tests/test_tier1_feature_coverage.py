@@ -47,8 +47,8 @@ from unittest.mock import MagicMock
 from click.testing import CliRunner
 
 from tests.fixtures.crypto_generator import generate_synthetic_encrypted_db
-from wechat_mcp import __version__
-from wechat_mcp.crypto.decrypt import (
+from chatvault_mcp import __version__
+from chatvault_mcp.crypto.decrypt import (
     KEY_SZ,
     PAGE_SZ,
     SALT_SZ,
@@ -66,10 +66,10 @@ from tests.fixtures.wechat_generator import (
     md5_table,
 )
 from tests.conftest import MCPServerTestAdapter
-from wechat_mcp.db.decompress import decompress_content
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.summary.pipeline import SummaryPipeline
-from wechat_mcp.summary.schema import (
+from chatvault_mcp.db.decompress import decompress_content
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.summary.pipeline import SummaryPipeline
+from chatvault_mcp.summary.schema import (
     CheckStageSchema,
     Citation,
     SummaryPipelineResult,
@@ -78,12 +78,12 @@ from wechat_mcp.summary.schema import (
     VisualStageSchema,
     WriteStageSchema,
 )
-from wechat_mcp.watcher.journal import EventJournal
-from wechat_mcp.watcher.kqueue import VnodeFlags, VnodeWatch, WatcherEvent
-from wechat_mcp.watcher.recall import RecallArchive
-from wechat_mcp.cli import main
-from wechat_mcp.config import Config, discover_wechat_db_dir, load_config
-from wechat_mcp.crypto.lldb_keys import get_key_registers
+from chatvault_mcp.watcher.journal import EventJournal
+from chatvault_mcp.watcher.kqueue import VnodeFlags, VnodeWatch, WatcherEvent
+from chatvault_mcp.watcher.recall import RecallArchive
+from chatvault_mcp.cli import main
+from chatvault_mcp.config import Config, discover_wechat_db_dir, load_config
+from chatvault_mcp.crypto.lldb_keys import get_key_registers
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
@@ -108,7 +108,7 @@ def test_f1_01_dynamic_wxid_discovery_locates_storage_dir(tmp_path: Path, monkey
     (db_storage / "contact" / "contact.db").touch()
 
     # Isolate discovery search roots to mock_base
-    monkeypatch.setattr("wechat_mcp.config.get_search_roots", lambda: [mock_base])
+    monkeypatch.setattr("chatvault_mcp.config.get_search_roots", lambda: [mock_base])
 
     found = discover_wechat_db_dir()
     assert found is not None
@@ -118,7 +118,7 @@ def test_f1_01_dynamic_wxid_discovery_locates_storage_dir(tmp_path: Path, monkey
 
 def test_f1_02_vm_scan_extracts_keys_from_memory_buffer():
     """F1-2: Scans memory buffer for x'<64 hex key><32 hex salt>' pattern."""
-    from wechat_mcp.crypto.vm_scan import HEX_PATTERN
+    from chatvault_mcp.crypto.vm_scan import HEX_PATTERN
 
     test_key = os.urandom(32).hex()
     test_salt = os.urandom(16).hex()
@@ -834,7 +834,7 @@ def test_f9_01_cli_entrypoint_help_and_version():
 
     res_ver = runner.invoke(main, ["--version"])
     assert res_ver.exit_code == 0
-    assert f"wechat-mcp, version {__version__}" in res_ver.output
+    assert f"chatvault-mcp, version {__version__}" in res_ver.output
 
 
 def test_f9_02_cli_subcommand_dispatch():
@@ -851,9 +851,11 @@ def test_f9_03_pyproject_toml_metadata_and_dependencies():
     pyproject_path = PROJECT_ROOT / "pyproject.toml"
     assert pyproject_path.exists()
     content = pyproject_path.read_text(encoding="utf-8")
-    assert 'name = "popcornnn-wechat-mcp"' in content
-    assert 'wechat-mcp = "wechat_mcp.cli:main"' in content
-    assert 'popcornnn-wechat-mcp = "wechat_mcp.cli:main"' in content
+    assert 'name = "popcornnn-chatvault-mcp"' in content
+    assert 'chatvault-mcp = "chatvault_mcp.cli:main"' in content
+    assert 'popcornnn-chatvault-mcp = "chatvault_mcp.cli:main"' in content
+    assert 'wechat-mcp = "chatvault_mcp.cli:main"' in content
+    assert 'popcornnn-wechat-mcp = "chatvault_mcp.cli:main"' in content
     assert "GPL-3.0-or-later" in content
     assert "pycryptodome" in content or "cryptography" in content
 
@@ -1157,7 +1159,7 @@ def test_f12_05_legacy_repo_cleanup_checklist_validation():
         "pyproject_exists": (repo_root / "pyproject.toml").is_file(),
         "license_gpl3": (repo_root / "LICENSE").is_file() and "GNU GENERAL PUBLIC LICENSE" in (repo_root / "LICENSE").read_text(encoding="utf-8"),
         "config_template_exists": (repo_root / "config.example.json").is_file(),
-        "source_tree_valid": (repo_root / "src" / "wechat_mcp").is_dir(),
+        "source_tree_valid": (repo_root / "src" / "chatvault_mcp").is_dir(),
         "test_suite_present": (repo_root / "tests").is_dir() and any((repo_root / "tests").glob("test_*.py")),
         "git_repository_initialized": (repo_root / ".git").exists(),
     }

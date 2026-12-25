@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from wechat_mcp.companion.profile import initialize_demo
+from chatvault_mcp.companion.profile import initialize_demo
 
 
 @pytest.fixture(scope="session")

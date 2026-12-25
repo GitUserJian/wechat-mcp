@@ -31,16 +31,16 @@ from fastapi.testclient import TestClient
 import pytest
 
 from tests.conftest import TEST_API_TOKEN, authenticated_api_client
-from wechat_mcp.api.server import create_api_app
-from wechat_mcp.cli import main as cli_main
-from wechat_mcp.config import Config
-from wechat_mcp.db.open_loops import OpenLoopsTracker, format_open_loops_markdown
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.mcp.server import create_mcp_server
-from wechat_mcp.privacy import PrivacyPolicy
-from wechat_mcp.watcher.recall import RecallArchive
-from wechat_mcp.watcher.triggers import TriggerRule, WatchTriggerEngine, load_trigger_rules
+from chatvault_mcp.api.server import create_api_app
+from chatvault_mcp.cli import main as cli_main
+from chatvault_mcp.config import Config
+from chatvault_mcp.db.open_loops import OpenLoopsTracker, format_open_loops_markdown
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.mcp.server import create_mcp_server
+from chatvault_mcp.privacy import PrivacyPolicy
+from chatvault_mcp.watcher.recall import RecallArchive
+from chatvault_mcp.watcher.triggers import TriggerRule, WatchTriggerEngine, load_trigger_rules
 
 
 def _seed_synthetic_workspace(tmp_path: Path) -> tuple[Path, int]:
@@ -514,7 +514,7 @@ def test_cli_open_loops_triggers_check_and_sync_watch_wiring(
         called.append(1)
 
     monkeypatch.setenv("WECHAT_DB_DIR", str(tmp_path))
-    monkeypatch.setattr("wechat_mcp.cli.run_sync_watch", _fake_watch)
+    monkeypatch.setattr("chatvault_mcp.cli.run_sync_watch", _fake_watch)
     res_watch = runner.invoke(
         cli_main,
         [
@@ -623,7 +623,7 @@ def test_review_hardening_4hex_wxid_new_session_recalls_and_index_privacy(
         with contextlib.closing(sqlite3.connect(db_dir / "contact" / "contact.db")) as cdb, cdb:
             cdb.execute("INSERT INTO contact VALUES(6, 'wxid_contactonly', '', 'NoSessionHidden', 'NoSess');")
             cdb.commit()
-        from wechat_mcp.db.multimodal_index import MultimodalIndex
+        from chatvault_mcp.db.multimodal_index import MultimodalIndex
 
         idx = MultimodalIndex(db_dir)
         idx._ensure_schema()
@@ -684,7 +684,7 @@ def test_open_loops_privacy_scope_contact_tags_aliases_stub_and_cli_help(
     tmp_path: Path,
 ) -> None:
     """OpenLoopsTracker uses SessionMetaIndex for contact.db tags/aliases, fails closed, and handles stubs."""
-    from wechat_mcp.privacy_scope import PrivacyMetadataError
+    from chatvault_mcp.privacy_scope import PrivacyMetadataError
 
     now = int(time.time())
     db_dir = tmp_path / "decrypted"

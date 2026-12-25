@@ -29,15 +29,15 @@ from unittest.mock import patch
 import pytest
 
 from tests.fixtures.crypto_generator import generate_synthetic_encrypted_db
-from wechat_mcp.config import WeChatConfig
-from wechat_mcp.crypto.sync import (
+from chatvault_mcp.config import WeChatConfig
+from chatvault_mcp.crypto.sync import (
     DatabaseCategory,
     SyncManager,
     sync_all_databases,
 )
-from wechat_mcp.db.multimodal_index import MultimodalIndex, VisionOCRBackend
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.shards import ShardManager, md5_table
+from chatvault_mcp.db.multimodal_index import MultimodalIndex, VisionOCRBackend
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.shards import ShardManager, md5_table
 
 
 def _create_msg_table(db: sqlite3.Connection, tname: str) -> None:
@@ -98,7 +98,7 @@ def test_parallel_sync_determinism_filtered_total_and_fresh_sync(tmp_path: Path,
     mgr = SyncManager(cfg)
 
     # Reverse delays to prove priority order is preserved even when slower tasks finish later
-    from wechat_mcp.crypto import sync as sync_mod
+    from chatvault_mcp.crypto import sync as sync_mod
 
     orig_sync_file = sync_mod.sync_database_file
 
@@ -107,7 +107,7 @@ def test_parallel_sync_determinism_filtered_total_and_fresh_sync(tmp_path: Path,
             time.sleep(0.03)
         return orig_sync_file(entry, dst_path, k, sqlcipher_bin, force=force, max_retries=max_retries)
 
-    with patch("wechat_mcp.crypto.sync.sync_database_file", side_effect=staggered_sync):
+    with patch("chatvault_mcp.crypto.sync.sync_database_file", side_effect=staggered_sync):
         summary = mgr.sync_all()
 
     assert summary.total == 6
@@ -333,7 +333,7 @@ def test_vision_ocr_cached_compile_and_fallback(tmp_path: Path, monkeypatch):
     fake_swift.write_text("#!/bin/sh\n", encoding="utf-8")
     fake_swift.chmod(0o755)
     backend = VisionOCRBackend(swift_bin=str(fake_swift))
-    with patch("wechat_mcp.db.multimodal_index.sys.platform", "darwin"):
+    with patch("chatvault_mcp.db.multimodal_index.sys.platform", "darwin"):
         assert backend.available() is True
     assert list(blank_home.iterdir()) == []
 
@@ -363,8 +363,8 @@ def test_vision_ocr_cached_compile_and_fallback(tmp_path: Path, monkeypatch):
         swiftc_bin=str(fake_swiftc),
     )
     with (
-        patch("wechat_mcp.db.multimodal_index.sys.platform", "darwin"),
-        patch("wechat_mcp.db.multimodal_index.subprocess.run", side_effect=fake_run),
+        patch("chatvault_mcp.db.multimodal_index.sys.platform", "darwin"),
+        patch("chatvault_mcp.db.multimodal_index.subprocess.run", side_effect=fake_run),
     ):
         assert cached_backend.extract_batch([img]) == {str(img): "CACHED OK"}
         assert cached_backend.extract_batch([img]) == {str(img): "CACHED OK"}
@@ -390,8 +390,8 @@ def test_vision_ocr_cached_compile_and_fallback(tmp_path: Path, monkeypatch):
         swiftc_bin=str(fake_swiftc),
     )
     with (
-        patch("wechat_mcp.db.multimodal_index.sys.platform", "darwin"),
-        patch("wechat_mcp.db.multimodal_index.subprocess.run", side_effect=failing_compile_run),
+        patch("chatvault_mcp.db.multimodal_index.sys.platform", "darwin"),
+        patch("chatvault_mcp.db.multimodal_index.subprocess.run", side_effect=failing_compile_run),
     ):
         assert fb_backend.extract_batch([img]) == {str(img): "SWIFT FALLBACK"}
 
@@ -507,8 +507,8 @@ def test_vision_ocr_rejects_symlinks_and_nonzero_exit_fallback(tmp_path: Path):
         swiftc_bin=str(fake_swiftc),
     )
     with (
-        patch("wechat_mcp.db.multimodal_index.sys.platform", "darwin"),
-        patch("wechat_mcp.db.multimodal_index.subprocess.run", side_effect=track_calls),
+        patch("chatvault_mcp.db.multimodal_index.sys.platform", "darwin"),
+        patch("chatvault_mcp.db.multimodal_index.subprocess.run", side_effect=track_calls),
     ):
         assert b_sym_dir.extract_batch([img1]) == {str(img1): "FALLBACK_SYM_DIR"}
     assert list(real_target_dir.iterdir()) == []
@@ -531,8 +531,8 @@ def test_vision_ocr_rejects_symlinks_and_nonzero_exit_fallback(tmp_path: Path):
 
     seen_calls.clear()
     with (
-        patch("wechat_mcp.db.multimodal_index.sys.platform", "darwin"),
-        patch("wechat_mcp.db.multimodal_index.subprocess.run", side_effect=track_calls),
+        patch("chatvault_mcp.db.multimodal_index.sys.platform", "darwin"),
+        patch("chatvault_mcp.db.multimodal_index.subprocess.run", side_effect=track_calls),
     ):
         assert b_sym_bin.extract_batch([img1]) == {str(img1): "FALLBACK_SYM_DIR"}
     assert sym_target.is_symlink()
@@ -562,8 +562,8 @@ def test_vision_ocr_rejects_symlinks_and_nonzero_exit_fallback(tmp_path: Path):
         return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(payload), stderr="")
 
     with (
-        patch("wechat_mcp.db.multimodal_index.sys.platform", "darwin"),
-        patch("wechat_mcp.db.multimodal_index.subprocess.run", side_effect=compiled_nonzero_then_swift),
+        patch("chatvault_mcp.db.multimodal_index.sys.platform", "darwin"),
+        patch("chatvault_mcp.db.multimodal_index.subprocess.run", side_effect=compiled_nonzero_then_swift),
     ):
         res = b_exit.extract_batch([img1, img2])
 
@@ -626,7 +626,7 @@ def test_multimodal_index_chats_partial_limit_and_overflow_shards(tmp_path: Path
     assert idx.search("t400", kind="chat")["total"] == 1
 
     # Respects monkeypatched decompress_content in search_messages for plain str rows
-    with patch("wechat_mcp.db.reader.decompress_content", return_value="PATCHED_DECOMP"):
+    with patch("chatvault_mcp.db.reader.decompress_content", return_value="PATCHED_DECOMP"):
         patched_hits = reader.search_messages("PATCHED_DECOMP", session=user, limit=10)
     assert len(patched_hits) == 4
 

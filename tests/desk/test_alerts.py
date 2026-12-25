@@ -10,9 +10,9 @@ from pydantic import ValidationError
 
 from tests.desk.helpers import LOGIN, approve, intent, update
 from tests.social.conftest import change
-from wechat_mcp.companion.profile import ConnectionProblem
-from wechat_mcp.desk.events import Payment
-from wechat_mcp.social.demo import ALICE, BOB, GUEST, TEAM
+from chatvault_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.desk.events import Payment
+from chatvault_mcp.social.demo import ALICE, BOB, GUEST, TEAM
 
 
 def entry(

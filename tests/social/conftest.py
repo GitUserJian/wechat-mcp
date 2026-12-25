@@ -10,14 +10,14 @@ import pytest
 from tests.companion.test_connections import publish, rows
 from tests.fixtures.companion import binary as binary
 from tests.fixtures.companion import profile as profile
-from wechat_mcp.companion.manager import ConnectionManager
-from wechat_mcp.companion.profile import initialize_registered
-from wechat_mcp.mcp.connection import Snapshot
-from wechat_mcp.media_jobs.model import Login
-from wechat_mcp.media_jobs.source import Sources
-from wechat_mcp.messaging.workspace import synthetic_actor
-from wechat_mcp.social.scope import Access
-from wechat_mcp.social.workspace import initialize
+from chatvault_mcp.companion.manager import ConnectionManager
+from chatvault_mcp.companion.profile import initialize_registered
+from chatvault_mcp.mcp.connection import Snapshot
+from chatvault_mcp.media_jobs.model import Login
+from chatvault_mcp.media_jobs.source import Sources
+from chatvault_mcp.messaging.workspace import synthetic_actor
+from chatvault_mcp.social.scope import Access
+from chatvault_mcp.social.workspace import initialize
 
 LOGIN = Login(instance="demo-alpha", generation=1)
 

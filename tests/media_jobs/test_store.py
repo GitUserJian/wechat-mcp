@@ -9,9 +9,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from wechat_mcp.companion.profile import ConnectionProblem, initialize_registered
-from wechat_mcp.media_jobs.model import Output, Reference, Request
-from wechat_mcp.media_jobs.store import Batch, Plan, Store, initialize
+from chatvault_mcp.companion.profile import ConnectionProblem, initialize_registered
+from chatvault_mcp.media_jobs.model import Output, Reference, Request
+from chatvault_mcp.media_jobs.store import Batch, Plan, Store, initialize
 
 
 @pytest.fixture
@@ -101,8 +101,8 @@ def test_worker_exit_during_or_after_sqlite_commit_has_one_durable_outcome(store
     script = """
 import os, sys
 from pathlib import Path
-from wechat_mcp.companion.profile import Profile
-from wechat_mcp.media_jobs.store import Batch, Store
+from chatvault_mcp.companion.profile import Profile
+from chatvault_mcp.media_jobs.store import Batch, Store
 
 storage = Store(Profile(Path(sys.argv[1])))
 job = storage.get(sys.argv[2])
@@ -134,7 +134,7 @@ os._exit(73)
 
 
 def test_bounded_unaligned_artifact_ranges_and_missing_block(store, job):
-    from wechat_mcp.media_jobs.model import MAX_READ
+    from chatvault_mcp.media_jobs.model import MAX_READ
 
     raw = bytes(range(197)) * 3000
     halfway = store.commit(job, Batch(1, False, text=raw[:99000]), revision=1)
@@ -152,8 +152,8 @@ def test_bounded_unaligned_artifact_ranges_and_missing_block(store, job):
 
 
 def test_final_transcript_budget_includes_staged_pages_and_recovers(store, job, monkeypatch):
-    from wechat_mcp.media_jobs import store as storage
-    from wechat_mcp.media_jobs.model import RESERVE
+    from chatvault_mcp.media_jobs import store as storage
+    from chatvault_mcp.media_jobs.model import RESERVE
 
     first = store.commit(job, Batch(1, False, text=b"X" * 10000), revision=1)
     free = RESERVE + 100

@@ -19,13 +19,13 @@ from click.testing import CliRunner
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-import wechat_mcp
+import chatvault_mcp
 from tests.companion.test_transports import isolated_env
-from wechat_mcp.cli import main
-from wechat_mcp.companion.profile import ConnectionProblem
-from wechat_mcp.companion.window_status import SCHEMA, TOOL, Survey
-from wechat_mcp.maintenance import diagnostics
-from wechat_mcp.maintenance.common import MaintenanceError
+from chatvault_mcp.cli import main
+from chatvault_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.companion.window_status import SCHEMA, TOOL, Survey
+from chatvault_mcp.maintenance import diagnostics
+from chatvault_mcp.maintenance.common import MaintenanceError
 
 WINDOWS = {"standard": 1, "dialogs": 1, "other": 0, "instances_with_standard_windows": 1}
 OBSERVED = {
@@ -44,7 +44,7 @@ def sample(tmp_path, monkeypatch):
     # Tests of the decoder and concurrency are platform-independent.
     helper = tmp_path / "wechat-desk"
     helper.write_text("synthetic")
-    monkeypatch.setattr("wechat_mcp.companion.window_status.executable_path", lambda p: p)
+    monkeypatch.setattr("chatvault_mcp.companion.window_status.executable_path", lambda p: p)
     monkeypatch.setattr(diagnostics, "component", lambda *args: None)
 
     def observe(data):
@@ -135,7 +135,7 @@ def test_untrusted_binary_and_replaced_binary_remain_distinct(sample, monkeypatc
     def reject(path):
         raise ConnectionProblem("untrusted_executable")
 
-    monkeypatch.setattr("wechat_mcp.companion.window_status.executable_path", reject)
+    monkeypatch.setattr("chatvault_mcp.companion.window_status.executable_path", reject)
     assert handler.read()["code"] == "desktop_unavailable"
 
 
@@ -180,7 +180,7 @@ def fixture_app(tmp_path):
     if sys.platform != "darwin":
         pytest.skip("Native owner executable checks require macOS")
     helper = (tmp_path / "wechat-desk").resolve()
-    info = {"product": "wechat-desk", "version": wechat_mcp.__version__, "protocol": "1"}
+    info = {"product": "wechat-desk", "version": chatvault_mcp.__version__, "protocol": "1"}
     helper.write_text(f"""#!/bin/sh
 set -eu
 test "$#" = 1
@@ -214,11 +214,11 @@ def test_cli_needs_an_owner_selected_trusted_desktop(fixture_app, tmp_path):
 @pytest.mark.asyncio
 async def test_real_stdio_protocol_has_one_observation_and_no_control(fixture_app, tmp_path):
     env = isolated_env(tmp_path)
-    env["PYTHONPATH"] = str(Path(wechat_mcp.__file__).resolve().parents[1])
+    env["PYTHONPATH"] = str(Path(chatvault_mcp.__file__).resolve().parents[1])
     params = StdioServerParameters(
         command=sys.executable,
         env=env,
-        args=["-m", "wechat_mcp.cli", "companion", "window-status", "--app", str(fixture_app), "--stdio"],
+        args=["-m", "chatvault_mcp.cli", "companion", "window-status", "--app", str(fixture_app), "--stdio"],
     )
     diagnostic = tmp_path / "stderr"
     with diagnostic.open("w") as errors:

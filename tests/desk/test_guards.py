@@ -13,10 +13,10 @@ import pytest
 
 from tests.desk.helpers import LOGIN, approve, intent, message, update
 from tests.desk.test_alerts import entry
-from wechat_mcp.companion.profile import ConnectionProblem
-from wechat_mcp.desk.api import Local
-from wechat_mcp.desk.window import Windows
-from wechat_mcp.social.demo import ALICE, BOB
+from chatvault_mcp.companion.profile import ConnectionProblem
+from chatvault_mcp.desk.api import Local
+from chatvault_mcp.desk.window import Windows
+from chatvault_mcp.social.demo import ALICE, BOB
 
 
 def test_disabling_then_reenabling_never_restores_the_old_queue(desk, clock):
@@ -150,7 +150,7 @@ os._exit(29)
 
 
 def test_owner_can_try_one_disabled_rule_without_altering_a_cursor(desk, clock):
-    from wechat_mcp.desk.api import READ
+    from chatvault_mcp.desk.api import READ
 
     assert "try_rule" not in READ
     event = message(clock)
@@ -167,7 +167,7 @@ def test_owner_can_try_one_disabled_rule_without_altering_a_cursor(desk, clock):
 
 
 def test_review_that_expires_inside_commit_must_roll_back(desk, clock, monkeypatch):
-    from wechat_mcp.desk import owner
+    from chatvault_mcp.desk import owner
 
     req = intent(desk, "enable", row="launch", enabled=True)
     approval = approve(desk.review(LOGIN, req))
@@ -234,8 +234,8 @@ def test_uninitialized_store_and_duplicate_instances_never_expose_a_path(profile
     from click.testing import CliRunner
 
     from tests.companion.test_connections import rows
-    from wechat_mcp.cli import main
-    from wechat_mcp.companion.client import Registration
+    from chatvault_mcp.cli import main
+    from chatvault_mcp.companion.client import Registration
 
     (item,) = rows(profile)
     data = {"version": 1, "instances": [item, dict(item, generation=2)]}

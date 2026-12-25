@@ -7,11 +7,11 @@ import json
 from click.testing import CliRunner
 
 from tests.companion.test_connections import publish, rows
-from wechat_mcp import __version__
-from wechat_mcp.cli import main
-from wechat_mcp.desk.store import initialize
-from wechat_mcp.maintenance import diagnostics
-from wechat_mcp.social.workspace import initialize as social
+from chatvault_mcp import __version__
+from chatvault_mcp.cli import main
+from chatvault_mcp.desk.store import initialize
+from chatvault_mcp.maintenance import diagnostics
+from chatvault_mcp.social.workspace import initialize as social
 
 
 def codes(result):
@@ -98,7 +98,7 @@ def test_component_size_and_timeout_are_bounded(tmp_path):
 
     import pytest
 
-    from wechat_mcp.maintenance.common import MaintenanceError
+    from chatvault_mcp.maintenance.common import MaintenanceError
 
     if os.name != "posix":
         pytest.skip("Component checks require POSIX executables")

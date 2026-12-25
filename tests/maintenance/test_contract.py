@@ -8,10 +8,10 @@ import re
 from pathlib import Path
 
 from tests.maintenance import test_cache, test_diagnostics, test_kit, test_updates, test_window
-from wechat_mcp.cli import main
-from wechat_mcp.maintenance.cache import KINDS
-from wechat_mcp.maintenance.diagnostics import DIST
-from wechat_mcp.maintenance.window import ACTIONS
+from chatvault_mcp.cli import main
+from chatvault_mcp.maintenance.cache import KINDS
+from chatvault_mcp.maintenance.diagnostics import DIST
+from chatvault_mcp.maintenance.window import ACTIONS
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"

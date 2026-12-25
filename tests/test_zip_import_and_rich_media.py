@@ -29,14 +29,14 @@ import zipfile
 
 import pytest
 
-from wechat_mcp.db import doc_parser, opus_audio
-from wechat_mcp.db.emoticons import EmoticonResolver, parse_rich_message
-from wechat_mcp.importers import (
+from chatvault_mcp.db import doc_parser, opus_audio
+from chatvault_mcp.db.emoticons import EmoticonResolver, parse_rich_message
+from chatvault_mcp.importers import (
     ImportedArchiveReader,
     ZipImportError,
     import_forward_zip,
 )
-from wechat_mcp.importers import forward_zip
+from chatvault_mcp.importers import forward_zip
 
 
 def _write_zip(path: Path, entries: list[tuple[str, bytes, int | None, int]]) -> Path:

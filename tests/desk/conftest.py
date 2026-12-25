@@ -10,8 +10,8 @@ from tests.fixtures.companion import binary as binary
 from tests.fixtures.companion import profile as profile
 from tests.social.conftest import registered as registered
 from tests.social.conftest import social as social
-from wechat_mcp.desk.service import Desk
-from wechat_mcp.desk.store import Store, initialize
+from chatvault_mcp.desk.service import Desk
+from chatvault_mcp.desk.store import Store, initialize
 
 
 class Clock:

@@ -18,7 +18,7 @@ import sys
 import time
 import types
 
-from wechat_mcp.db import moments_refresh
+from chatvault_mcp.db import moments_refresh
 
 
 def test_refresh_moments_invokes_osascript(monkeypatch):

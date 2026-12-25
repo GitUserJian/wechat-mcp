@@ -30,15 +30,15 @@ try:
 except ImportError:
     zstandard = None
 
-from wechat_mcp.db.decompress import (
+from chatvault_mcp.db.decompress import (
     MAX_CONTENT_BYTES,
     WCDB_CT_PLAIN,
     WCDB_CT_ZSTD,
     decompress_content,
 )
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.sender import SenderResolver
-from wechat_mcp.db.shards import ShardManager, md5_table
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.sender import SenderResolver
+from chatvault_mcp.db.shards import ShardManager, md5_table
 
 
 @pytest.fixture

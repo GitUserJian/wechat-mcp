@@ -59,10 +59,10 @@ from tests.fixtures.wechat_generator import (
     md5_table,
 )
 from tests.conftest import MCPServerTestAdapter
-from wechat_mcp.db.decompress import decompress_content
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.summary.pipeline import SummaryPipeline
-from wechat_mcp.summary.schema import (
+from chatvault_mcp.db.decompress import decompress_content
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.summary.pipeline import SummaryPipeline
+from chatvault_mcp.summary.schema import (
     CheckStageSchema,
     Citation,
     SummaryPipelineResult,
@@ -71,13 +71,13 @@ from wechat_mcp.summary.schema import (
     VisualStageSchema,
     WriteStageSchema,
 )
-from wechat_mcp.watcher.journal import EventJournal
-from wechat_mcp.watcher.kqueue import VnodeFlags, VnodeWatch, WatcherEvent
-from wechat_mcp.watcher.recall import RecallArchive
-from wechat_mcp.cli import main
-from wechat_mcp.config import Config, load_config
-from wechat_mcp.crypto.lldb_keys import find_wechat_pid, run_lldb_extraction
-from wechat_mcp.crypto.vm_scan import MachVMScanner
+from chatvault_mcp.watcher.journal import EventJournal
+from chatvault_mcp.watcher.kqueue import VnodeFlags, VnodeWatch, WatcherEvent
+from chatvault_mcp.watcher.recall import RecallArchive
+from chatvault_mcp.cli import main
+from chatvault_mcp.config import Config, load_config
+from chatvault_mcp.crypto.lldb_keys import find_wechat_pid, run_lldb_extraction
+from chatvault_mcp.crypto.vm_scan import MachVMScanner
 
 
 # ===========================================================================
@@ -872,7 +872,7 @@ def test_f11_bound_05_zero_length_message_content():
 
 def test_f11_bound_06_non_standard_sqlite_page_size_detection(tmp_path: Path):
     """F11-B6: Database with non-standard page size (1024 != 4096) is detected and rejected."""
-    from wechat_mcp.crypto.decrypt import decrypt_database as wechat_decrypt
+    from chatvault_mcp.crypto.decrypt import decrypt_database as wechat_decrypt
 
     db_path = tmp_path / "page1024.db"
     conn = sqlite3.connect(db_path)

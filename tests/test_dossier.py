@@ -21,12 +21,12 @@ from pathlib import Path
 import sqlite3
 import time
 
-from wechat_mcp.db.dossier import DossierBuilder, format_dossier_markdown
-from wechat_mcp.db.favorites import FavoritesReader
-from wechat_mcp.db.moments import MomentsReader
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.watcher.recall import RecallArchive
+from chatvault_mcp.db.dossier import DossierBuilder, format_dossier_markdown
+from chatvault_mcp.db.favorites import FavoritesReader
+from chatvault_mcp.db.moments import MomentsReader
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.watcher.recall import RecallArchive
 
 
 def _build_dossier_fixture(tmp_path: Path) -> Path:
@@ -193,11 +193,11 @@ def test_moments_import_order_and_readonly_api_cold_start(tmp_path: Path):
     import sys
 
     from tests.conftest import TEST_API_TOKEN
-    from wechat_mcp.api.server import create_api_app
-    from wechat_mcp.db.multimodal_index import INDEX_FILENAME
+    from chatvault_mcp.api.server import create_api_app
+    from chatvault_mcp.db.multimodal_index import INDEX_FILENAME
 
     proc = subprocess.run(
-        [sys.executable, "-c", "from wechat_mcp.db.moments import MomentsReader"],
+        [sys.executable, "-c", "from chatvault_mcp.db.moments import MomentsReader"],
         capture_output=True,
         text=True,
         check=False,

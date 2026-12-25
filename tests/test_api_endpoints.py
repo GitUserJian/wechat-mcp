@@ -27,9 +27,9 @@ from fastapi.testclient import TestClient
 import pytest
 
 from tests.conftest import TEST_API_TOKEN, authenticated_api_client
-from wechat_mcp.api.server import create_api_app, load_api_token
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.shards import md5_table
+from chatvault_mcp.api.server import create_api_app, load_api_token
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.shards import md5_table
 
 
 @pytest.fixture
@@ -259,8 +259,8 @@ def test_new_dossier_favorites_and_index_endpoints(tmp_path: Path) -> None:
         )
         fdb.commit()
 
-    from wechat_mcp.db.favorites import FavoritesReader
-    from wechat_mcp.db.multimodal_index import MultimodalIndex
+    from chatvault_mcp.db.favorites import FavoritesReader
+    from chatvault_mcp.db.multimodal_index import MultimodalIndex
 
     reader = HistoryReader(db_dir)
     app = create_api_app(reader=reader, api_token=TEST_API_TOKEN)

@@ -15,10 +15,10 @@ from xml.etree import ElementTree as ET
 import pytest
 
 from tests.test_operation_receipts import ACTOR, PEER, history, profile
-from wechat_mcp.db.shards import md5_table
-from wechat_mcp.mcp.server import create_mcp_server
-from wechat_mcp.reply import DeliveryState, OutboundLedger, OutboundRequest, SendResult
-from wechat_mcp.reply.reconcile import check_history
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.mcp.server import create_mcp_server
+from chatvault_mcp.reply import DeliveryState, OutboundLedger, OutboundRequest, SendResult
+from chatvault_mcp.reply.reconcile import check_history
 
 
 def example(tmp_path, change="", *, group=False):

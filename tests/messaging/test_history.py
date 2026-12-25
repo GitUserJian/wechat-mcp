@@ -12,8 +12,8 @@ from contextlib import closing
 
 import pytest
 
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.shards import md5_table
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.shards import md5_table
 
 CHAT = "fixture-peer"
 TABLE = md5_table(CHAT)
@@ -201,7 +201,7 @@ def test_exact_context_accepts_legacy_decimal_string_and_retains_identity(tmp_pa
     ],
 )
 def test_unparsed_shared_message_does_not_expose_raw_fields(content):
-    from wechat_mcp.db.message_format import format_message_for_agent
+    from chatvault_mcp.db.message_format import format_message_for_agent
 
     formatted = format_message_for_agent(content, 49)
     assert formatted["kind"] == "appmsg" and formatted["is_compact_summary"]

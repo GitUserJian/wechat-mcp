@@ -25,12 +25,12 @@ from click.testing import CliRunner
 import pytest
 
 from tests.conftest import create_empty_sqlite_db_with_reserve
-from wechat_mcp.cli import main
-from wechat_mcp.crypto.decrypt import PAGE_SZ, derive_mac_key, encrypt_page
-from wechat_mcp.crypto.passphrase_keys import derive_db_key_from_passphrase
-from wechat_mcp.db import media_crypto
-from wechat_mcp.db.multimodal_index import INDEX_FILENAME
-from wechat_mcp.doctor import _derive_image_keys, format_doctor_report, run_doctor
+from chatvault_mcp.cli import main
+from chatvault_mcp.crypto.decrypt import PAGE_SZ, derive_mac_key, encrypt_page
+from chatvault_mcp.crypto.passphrase_keys import derive_db_key_from_passphrase
+from chatvault_mcp.db import media_crypto
+from chatvault_mcp.db.multimodal_index import INDEX_FILENAME
+from chatvault_mcp.doctor import _derive_image_keys, format_doctor_report, run_doctor
 
 
 def test_derive_image_keys_separates_logged_out_from_missing_samples(tmp_path: Path):
@@ -80,7 +80,7 @@ def test_doctor_cold_start_read_only_and_redacts_secrets(tmp_path: Path, monkeyp
     monkeypatch.setenv("WECHAT_WXID", secret_wxid)
     monkeypatch.setenv("WECHAT_SEND_API", "http://127.0.0.1:58080/send_private_msg")
     monkeypatch.setenv("WECHAT_SEND_TOKEN", secret_send_tok)
-    monkeypatch.setattr("wechat_mcp.doctor.discover_accounts", lambda: [])
+    monkeypatch.setattr("chatvault_mcp.doctor.discover_accounts", lambda: [])
 
     report = run_doctor(wechat_app_path=tmp_path / "MissingWeChat.app")
     text = format_doctor_report(report)
@@ -106,7 +106,7 @@ def test_doctor_cold_start_read_only_and_redacts_secrets(tmp_path: Path, monkeyp
 def test_doctor_cli_json_and_strict_exit_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """CLI `wechat-mcp doctor --json` and `--strict` honor fail status."""
     monkeypatch.setattr(
-        "wechat_mcp.doctor.run_doctor",
+        "chatvault_mcp.doctor.run_doctor",
         lambda config_file=None, db_dir=None: {
             "schema": "wechat.core.doctor.v1",
             "version": "0.2.0",
@@ -130,15 +130,15 @@ def test_doctor_cli_json_and_strict_exit_code(tmp_path: Path, monkeypatch: pytes
 def test_doctor_sip_unknown_and_relaxed_wording(monkeypatch: pytest.MonkeyPatch):
     """Unknown csrutil/DevToolsSecurity never claims ok, and custom SIP keeps enabled wording."""
     import subprocess
-    from wechat_mcp.doctor import _check_sip_and_lldb
+    from chatvault_mcp.doctor import _check_sip_and_lldb
 
-    monkeypatch.setattr("wechat_mcp.doctor.sys.platform", "darwin")
-    monkeypatch.setattr("wechat_mcp.doctor.shutil.which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr("wechat_mcp.doctor.Path.is_file", lambda _self: True)
+    monkeypatch.setattr("chatvault_mcp.doctor.sys.platform", "darwin")
+    monkeypatch.setattr("chatvault_mcp.doctor.shutil.which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr("chatvault_mcp.doctor.Path.is_file", lambda _self: True)
 
     # Empty output -> info "Could not determine", not ok
     monkeypatch.setattr(
-        "wechat_mcp.doctor.subprocess.run",
+        "chatvault_mcp.doctor.subprocess.run",
         lambda *a, **kw: subprocess.CompletedProcess(a[0], 1, stdout="", stderr=""),
     )
     chk_unknown = _check_sip_and_lldb()
@@ -159,7 +159,7 @@ def test_doctor_sip_unknown_and_relaxed_wording(monkeypatch: pytest.MonkeyPatch)
             )
         return subprocess.CompletedProcess(cmd, 0, stdout="Developer mode is currently enabled.\n", stderr="")
 
-    monkeypatch.setattr("wechat_mcp.doctor.subprocess.run", _fake_run)
+    monkeypatch.setattr("chatvault_mcp.doctor.subprocess.run", _fake_run)
     chk_relaxed = _check_sip_and_lldb()
     assert chk_relaxed["status"] == "ok"
     assert chk_relaxed["details"]["sip_enabled"] is True
@@ -170,7 +170,7 @@ def test_doctor_sip_unknown_and_relaxed_wording(monkeypatch: pytest.MonkeyPatch)
 def test_doctor_skips_update_cache_writes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """doctor never writes update-check.json even under an interactive TTY cache dir."""
     import io
-    from wechat_mcp import update
+    from chatvault_mcp import update
 
     class _TTY(io.StringIO):
         def isatty(self) -> bool:
@@ -181,7 +181,7 @@ def test_doctor_skips_update_cache_writes(tmp_path: Path, monkeypatch: pytest.Mo
     cache_dir = tmp_path / "cache"
     monkeypatch.setenv("WECHAT_MCP_CACHE_DIR", str(cache_dir))
     monkeypatch.setattr(
-        "wechat_mcp.doctor.run_doctor",
+        "chatvault_mcp.doctor.run_doctor",
         lambda config_file=None, db_dir=None: {
             "schema": "wechat.core.doctor.v1",
             "version": "0.2.0",
@@ -199,10 +199,10 @@ def test_doctor_fda_ignores_decrypted_db_dir_and_warns_on_empty_container(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """Passing --db-dir pointing to decrypted snapshots never falsifies Full Disk Access."""
-    from wechat_mcp.config import Config
-    from wechat_mcp.doctor import _check_full_disk_access
+    from chatvault_mcp.config import Config
+    from chatvault_mcp.doctor import _check_full_disk_access
 
-    monkeypatch.setattr("wechat_mcp.doctor.sys.platform", "darwin")
+    monkeypatch.setattr("chatvault_mcp.doctor.sys.platform", "darwin")
     home = tmp_path / "home"
     dec_dir = tmp_path / "decrypted"
     dec_dir.mkdir(parents=True)
@@ -217,7 +217,7 @@ def test_doctor_fda_ignores_decrypted_db_dir_and_warns_on_empty_container(
     )
 
     # Absent container -> warn, not ok
-    monkeypatch.setattr("wechat_mcp.doctor.discover_accounts", lambda: [])
+    monkeypatch.setattr("chatvault_mcp.doctor.discover_accounts", lambda: [])
     chk_missing = _check_full_disk_access(home, cfg)
     assert chk_missing["status"] == "warn"
     assert chk_missing["details"]["readable"] is False
@@ -237,12 +237,12 @@ def test_doctor_invalid_config_and_offline_keys_without_keys_json(
     import hashlib
     import struct
     from Crypto.Cipher import AES
-    from wechat_mcp.db import media_crypto
+    from chatvault_mcp.db import media_crypto
 
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setattr("wechat_mcp.doctor.discover_accounts", lambda: [])
+    monkeypatch.setattr("chatvault_mcp.doctor.discover_accounts", lambda: [])
 
     missing_cfg = tmp_path / "missing.json"
     rep_missing = run_doctor(config_file=str(missing_cfg), wechat_app_path=tmp_path / "NoApp.app")
@@ -370,7 +370,7 @@ def test_doctor_verifies_per_db_page1_hmac_pass_and_mismatch(
     monkeypatch.setenv("WECHAT_KEYS_FILE", str(keys_file))
     monkeypatch.setenv("WECHAT_DECRYPTED_DIR", str(dec_dir))
     monkeypatch.setenv("WECHAT_WXID", "wxid_test_hmac")
-    monkeypatch.setattr("wechat_mcp.doctor.discover_accounts", lambda: [])
+    monkeypatch.setattr("chatvault_mcp.doctor.discover_accounts", lambda: [])
 
     rep_ok = run_doctor(wechat_app_path=tmp_path / "NoApp.app")
     kf_ok = {c["id"]: c for c in rep_ok["checks"]}["keys_file"]
@@ -424,7 +424,7 @@ def test_media_decoder_install_hints_use_published_package_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Doctor media_decoders hints and decode_silk_to_wav error cite popcornnn-wechat-mcp[media]."""
-    from wechat_mcp.doctor import _check_media_decoders
+    from chatvault_mcp.doctor import _check_media_decoders
 
     class _FakeBackend:
         def __init__(self, name: str, avail: bool) -> None:
@@ -437,15 +437,15 @@ def test_media_decoder_install_hints_use_published_package_name(
         def reason(self) -> str:
             return "not configured"
 
-    monkeypatch.setattr("wechat_mcp.doctor.importlib.util.find_spec", lambda name: None)
-    monkeypatch.setattr("wechat_mcp.doctor.find_libopus", lambda: None)
+    monkeypatch.setattr("chatvault_mcp.doctor.importlib.util.find_spec", lambda name: None)
+    monkeypatch.setattr("chatvault_mcp.doctor.find_libopus", lambda: None)
     monkeypatch.setattr(
-        "wechat_mcp.doctor.select_transcriber",
+        "chatvault_mcp.doctor.select_transcriber",
         lambda **_kw: _FakeBackend("none", False),
     )
 
     monkeypatch.setattr(
-        "wechat_mcp.doctor.select_ocr_backend",
+        "chatvault_mcp.doctor.select_ocr_backend",
         lambda: _FakeBackend("none", False),
     )
     chk_both_missing = _check_media_decoders(None)
@@ -453,7 +453,7 @@ def test_media_decoder_install_hints_use_published_package_name(
     assert "`wechat-mcp[media]`" not in (chk_both_missing.get("hint") or "")
 
     monkeypatch.setattr(
-        "wechat_mcp.doctor.select_ocr_backend",
+        "chatvault_mcp.doctor.select_ocr_backend",
         lambda: _FakeBackend("apple_vision", True),
     )
     chk_pilk_missing = _check_media_decoders(None)
@@ -472,9 +472,9 @@ def test_media_decoder_install_hints_use_published_package_name(
 
 def test_probe_window_sharing_non_macos(monkeypatch: pytest.MonkeyPatch) -> None:
     """probe_window_sharing reports unavailable cleanly on non-macOS platforms."""
-    from wechat_mcp.platform.window_sharing import WindowSharingObservation, probe_window_sharing
+    from chatvault_mcp.platform.window_sharing import WindowSharingObservation, probe_window_sharing
 
-    monkeypatch.setattr("wechat_mcp.platform.window_sharing.sys.platform", "linux")
+    monkeypatch.setattr("chatvault_mcp.platform.window_sharing.sys.platform", "linux")
     assert probe_window_sharing(1234) == WindowSharingObservation(
         available=False,
         checked_windows=0,
@@ -484,23 +484,23 @@ def test_probe_window_sharing_non_macos(monkeypatch: pytest.MonkeyPatch) -> None
 
 def test_doctor_window_sharing_check_states(monkeypatch: pytest.MonkeyPatch) -> None:
     """_check_window_sharing maps non-macOS, not-running, hidden, blocked, and sharable states."""
-    from wechat_mcp.doctor import _check_window_sharing
-    from wechat_mcp.platform.window_sharing import WindowSharingObservation
+    from chatvault_mcp.doctor import _check_window_sharing
+    from chatvault_mcp.platform.window_sharing import WindowSharingObservation
 
-    monkeypatch.setattr("wechat_mcp.doctor.sys.platform", "linux")
+    monkeypatch.setattr("chatvault_mcp.doctor.sys.platform", "linux")
     chk_non_mac = _check_window_sharing(4242)
     assert chk_non_mac["id"] == "window_sharing"
     assert chk_non_mac["title"] == "WeChat Window Sharing"
     assert chk_non_mac["status"] == "info"
     assert chk_non_mac["summary"] == "macOS-only check skipped"
 
-    monkeypatch.setattr("wechat_mcp.doctor.sys.platform", "darwin")
+    monkeypatch.setattr("chatvault_mcp.doctor.sys.platform", "darwin")
     chk_not_running = _check_window_sharing(None)
     assert chk_not_running["status"] == "info"
     assert "not running" in chk_not_running["summary"]
 
     monkeypatch.setattr(
-        "wechat_mcp.doctor.probe_window_sharing",
+        "chatvault_mcp.doctor.probe_window_sharing",
         lambda _pid: WindowSharingObservation(
             available=False,
             checked_windows=0,
@@ -514,7 +514,7 @@ def test_doctor_window_sharing_check_states(monkeypatch: pytest.MonkeyPatch) -> 
     assert "wxid_test_secret99" not in chk_unavail["summary"]
 
     monkeypatch.setattr(
-        "wechat_mcp.doctor.probe_window_sharing",
+        "chatvault_mcp.doctor.probe_window_sharing",
         lambda _pid: WindowSharingObservation(
             available=True,
             checked_windows=0,
@@ -526,7 +526,7 @@ def test_doctor_window_sharing_check_states(monkeypatch: pytest.MonkeyPatch) -> 
     assert "No visible on-screen WeChat standard window" in chk_none_visible["summary"]
 
     monkeypatch.setattr(
-        "wechat_mcp.doctor.probe_window_sharing",
+        "chatvault_mcp.doctor.probe_window_sharing",
         lambda _pid: WindowSharingObservation(
             available=True,
             checked_windows=2,
@@ -545,7 +545,7 @@ def test_doctor_window_sharing_check_states(monkeypatch: pytest.MonkeyPatch) -> 
     }
 
     monkeypatch.setattr(
-        "wechat_mcp.doctor.probe_window_sharing",
+        "chatvault_mcp.doctor.probe_window_sharing",
         lambda _pid: WindowSharingObservation(
             available=True,
             checked_windows=2,
@@ -565,14 +565,14 @@ def test_doctor_run_wires_window_sharing_after_wechat_app(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """run_doctor includes window_sharing right after wechat_app, reuses PID lookup, and never sets overall=fail."""
-    from wechat_mcp.platform.window_sharing import WindowSharingObservation
+    from chatvault_mcp.platform.window_sharing import WindowSharingObservation
 
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("SUDO_USER", raising=False)
-    monkeypatch.setattr("wechat_mcp.doctor.sys.platform", "darwin")
-    monkeypatch.setattr("wechat_mcp.doctor.discover_accounts", lambda: [])
+    monkeypatch.setattr("chatvault_mcp.doctor.sys.platform", "darwin")
+    monkeypatch.setattr("chatvault_mcp.doctor.discover_accounts", lambda: [])
 
     pid_calls = 0
 
@@ -581,9 +581,9 @@ def test_doctor_run_wires_window_sharing_after_wechat_app(
         pid_calls += 1
         return 7777
 
-    monkeypatch.setattr("wechat_mcp.doctor.find_wechat_pid", _fake_pid)
+    monkeypatch.setattr("chatvault_mcp.doctor.find_wechat_pid", _fake_pid)
     monkeypatch.setattr(
-        "wechat_mcp.doctor.probe_window_sharing",
+        "chatvault_mcp.doctor.probe_window_sharing",
         lambda pid: WindowSharingObservation(
             available=True,
             checked_windows=1,
@@ -604,7 +604,7 @@ def test_doctor_run_wires_window_sharing_after_wechat_app(
     assert rep_warn["overall"] == "warn"
 
     monkeypatch.setattr(
-        "wechat_mcp.doctor.probe_window_sharing",
+        "chatvault_mcp.doctor.probe_window_sharing",
         lambda _pid: WindowSharingObservation(
             available=True,
             checked_windows=1,
@@ -617,7 +617,7 @@ def test_doctor_run_wires_window_sharing_after_wechat_app(
     assert ws_ok["details"]["sharing_disabled"] is False
     assert rep_ok["counts"]["fail"] == 0
 
-    monkeypatch.setattr("wechat_mcp.doctor.find_wechat_pid", lambda: None)
+    monkeypatch.setattr("chatvault_mcp.doctor.find_wechat_pid", lambda: None)
     rep_idle = run_doctor(wechat_app_path=tmp_path / "NoApp.app")
     ws_idle = {c["id"]: c for c in rep_idle["checks"]}["window_sharing"]
     assert ws_idle["status"] == "info"

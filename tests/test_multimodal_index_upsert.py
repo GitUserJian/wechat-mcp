@@ -33,8 +33,8 @@ from typing import Any, Dict, List
 
 import pytest
 
-from wechat_mcp.db.favorites import FavoritesReader
-from wechat_mcp.db.multimodal_index import INDEX_FILENAME, MultimodalIndex
+from chatvault_mcp.db.favorites import FavoritesReader
+from chatvault_mcp.db.multimodal_index import INDEX_FILENAME, MultimodalIndex
 
 LEGACY_SCHEMA = """
     CREATE TABLE index_entries (

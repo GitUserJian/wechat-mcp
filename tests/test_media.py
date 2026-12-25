@@ -34,11 +34,11 @@ except ImportError:  # pragma: no cover - optional [media] extra
     pilk = None  # type: ignore[assignment]
 import pytest
 
-from wechat_mcp.db import media_crypto
-from wechat_mcp.db.media import MediaManager, prepare_inline_image
-from wechat_mcp.db.media_crypto import MediaDecodeError
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.db.shards import md5_table
+from chatvault_mcp.db import media_crypto
+from chatvault_mcp.db.media import MediaManager, prepare_inline_image
+from chatvault_mcp.db.media_crypto import MediaDecodeError
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.db.shards import md5_table
 
 
 def _make_png(width: int = 320, height: int = 240, body_size: int = 2048) -> bytes:
@@ -386,8 +386,8 @@ def test_mcp_image_and_audio_derive_on_demand_ocr_and_transcribe(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """wechat_core_image_derive(ocr=True) and wechat_core_audio_derive(transcribe=True) inspect on demand while respecting PrivacyPolicy."""
-    from wechat_mcp.db.multimodal_index import NullOCRBackend, NullTranscriber
-    from wechat_mcp.mcp.server import create_mcp_server
+    from chatvault_mcp.db.multimodal_index import NullOCRBackend, NullTranscriber
+    from chatvault_mcp.mcp.server import create_mcp_server
 
     img_file = tmp_path / "decoded.png"
     img_file.write_bytes(_make_png(200, 100))
@@ -463,9 +463,9 @@ def test_mcp_image_and_audio_derive_on_demand_ocr_and_transcribe(
             assert wav_path == wav_file
             return "Meet at 3pm tomorrow"
 
-    monkeypatch.setattr("wechat_mcp.db.multimodal_index.select_ocr_backend", lambda *_a, **_k: _FakeOCR())
+    monkeypatch.setattr("chatvault_mcp.db.multimodal_index.select_ocr_backend", lambda *_a, **_k: _FakeOCR())
     monkeypatch.setattr(
-        "wechat_mcp.db.multimodal_index.select_transcriber", lambda **_k: _FakeTranscriber()
+        "chatvault_mcp.db.multimodal_index.select_transcriber", lambda **_k: _FakeTranscriber()
     )
 
     ocr_res = server.call_tool_sync(
@@ -486,10 +486,10 @@ def test_mcp_image_and_audio_derive_on_demand_ocr_and_transcribe(
 
     # Unavailable backends report cleanly without crashing
     monkeypatch.setattr(
-        "wechat_mcp.db.multimodal_index.select_ocr_backend", lambda *_a, **_k: NullOCRBackend()
+        "chatvault_mcp.db.multimodal_index.select_ocr_backend", lambda *_a, **_k: NullOCRBackend()
     )
     monkeypatch.setattr(
-        "wechat_mcp.db.multimodal_index.select_transcriber",
+        "chatvault_mcp.db.multimodal_index.select_transcriber",
         lambda **_k: NullTranscriber("missing model"),
     )
     ocr_unavail = server.call_tool_sync(
@@ -622,7 +622,7 @@ def test_media_manager_file_fallback_and_prepare_inline_image(
             Path(cmd[-1]).write_bytes(out_jpg_bytes)
             return type("P", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
-        monkeypatch.setattr("wechat_mcp.db.media.subprocess.run", _fake_sips)
+        monkeypatch.setattr("chatvault_mcp.db.media.subprocess.run", _fake_sips)
         r_bytes, r_mime, r_w, r_h, r_resized = prepare_inline_image(large_png, max_dimension=640)
         assert r_mime == "image/jpeg"
         assert (r_w, r_h) == (640, 427)

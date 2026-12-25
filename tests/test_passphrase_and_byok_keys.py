@@ -33,14 +33,14 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from tests.conftest import create_empty_sqlite_db_with_reserve
-from wechat_mcp.crypto.decrypt import (
+from chatvault_mcp.crypto.decrypt import (
     PAGE_SZ,
     decrypt_database,
     derive_mac_key,
     encrypt_page,
 )
-from wechat_mcp.crypto import lldb_keys
-from wechat_mcp.crypto.lldb_keys import (
+from chatvault_mcp.crypto import lldb_keys
+from chatvault_mcp.crypto.lldb_keys import (
     _capture_lldb_keys,
     get_evp_key_register,
     get_mode_key_registers,
@@ -50,7 +50,7 @@ from wechat_mcp.crypto.lldb_keys import (
     grab_mode_key_from_frame,
     run_lldb_extraction,
 )
-from wechat_mcp.crypto.passphrase_keys import (
+from chatvault_mcp.crypto.passphrase_keys import (
     SHADOW_SKIP_DIRS,
     ShadowWeChatBootstrap,
     _clear_immutable_flags,
@@ -629,7 +629,7 @@ def test_shadow_prepare_home_fallback_copy_when_apfs_clone_fails(
     shadow_home = work_root / "shadow-home"
 
     with patch(
-        "wechat_mcp.crypto.passphrase_keys.subprocess.run",
+        "chatvault_mcp.crypto.passphrase_keys.subprocess.run",
         side_effect=subprocess.CalledProcessError(1, "cp"),
     ):
         bootstrap.prepare_shadow_home(account_dir, shadow_home)
@@ -722,7 +722,7 @@ def test_shadow_cleanup_and_app_safety_boundaries(tmp_path: Path):
         )
 
     dest_app = work_root / "shadow-app" / "WeChat.app"
-    with patch("wechat_mcp.crypto.passphrase_keys.subprocess.run") as mock_run:
+    with patch("chatvault_mcp.crypto.passphrase_keys.subprocess.run") as mock_run:
         mock_run.return_value = MagicMock(returncode=0)
         bootstrap.prepare_shadow_app(source_app=source_app, dest_app=dest_app)
     cmds = [call.args[0] for call in mock_run.call_args_list]
@@ -733,7 +733,7 @@ def test_shadow_cleanup_and_app_safety_boundaries(tmp_path: Path):
     # Cache hit requires BOTH codesign -v == 0 AND codesign -dv showing Signature=adhoc without Tencent TeamID/runtime
     _make_synthetic_wechat_app(dest_app)
     with patch(
-        "wechat_mcp.crypto.passphrase_keys.subprocess.run",
+        "chatvault_mcp.crypto.passphrase_keys.subprocess.run",
         side_effect=[
             MagicMock(returncode=0, stdout="", stderr=""),
             MagicMock(
@@ -751,7 +751,7 @@ def test_shadow_cleanup_and_app_safety_boundaries(tmp_path: Path):
 
     # Tencent-signed un-resigned leftover passes `codesign -v` yet MUST trigger rebuild
     with patch(
-        "wechat_mcp.crypto.passphrase_keys.subprocess.run",
+        "chatvault_mcp.crypto.passphrase_keys.subprocess.run",
         side_effect=[
             MagicMock(returncode=0, stdout="", stderr=""),  # codesign -v
             MagicMock(
@@ -769,7 +769,7 @@ def test_shadow_cleanup_and_app_safety_boundaries(tmp_path: Path):
 
     _make_synthetic_wechat_app(dest_app)
     with patch(
-        "wechat_mcp.crypto.passphrase_keys.subprocess.run",
+        "chatvault_mcp.crypto.passphrase_keys.subprocess.run",
         side_effect=[
             MagicMock(returncode=1),  # codesign -v failed
             MagicMock(returncode=0),  # ditto
@@ -841,7 +841,7 @@ def test_prepare_shadow_app_clears_immutable_flags_and_preserves_source(tmp_path
                 return MagicMock(returncode=0)
             return MagicMock(returncode=0)
 
-        with patch("wechat_mcp.crypto.passphrase_keys.subprocess.run", side_effect=fake_run):
+        with patch("chatvault_mcp.crypto.passphrase_keys.subprocess.run", side_effect=fake_run):
             out = bootstrap.prepare_shadow_app(
                 source_app=source_app,
                 dest_app=dest_app,
@@ -883,7 +883,7 @@ def test_prepare_shadow_app_called_process_error_redacts_stderr_and_cleans_dest(
             stderr=f"{fake_owner_path}: Operation not permitted\nsecond line ignored",
         )
 
-    with patch("wechat_mcp.crypto.passphrase_keys.subprocess.run", side_effect=fake_run):
+    with patch("chatvault_mcp.crypto.passphrase_keys.subprocess.run", side_effect=fake_run):
         with pytest.raises(RuntimeError) as exc_info:
             bootstrap.prepare_shadow_app(source_app=source_app, dest_app=dest_app)
 
@@ -940,7 +940,7 @@ def test_shadow_capture_derives_missing_shards_and_cleans_up_in_finally(
 
     with (
         patch.object(bootstrap, "prepare_shadow_app", return_value=shadow_app),
-        patch("wechat_mcp.crypto.passphrase_keys.subprocess.run", side_effect=selective_run),
+        patch("chatvault_mcp.crypto.passphrase_keys.subprocess.run", side_effect=selective_run),
     ):
         result = bootstrap.run_shadow_passphrase_capture(
             account_dir,
@@ -974,7 +974,7 @@ def test_shadow_capture_derives_missing_shards_and_cleans_up_in_finally(
     with (
         patch.object(bootstrap, "prepare_shadow_app", side_effect=AssertionError("should not clone app")),
         patch.object(bootstrap, "prepare_shadow_home", side_effect=AssertionError("should not clone home")),
-        patch("wechat_mcp.crypto.passphrase_keys.subprocess.run", side_effect=selective_run),
+        patch("chatvault_mcp.crypto.passphrase_keys.subprocess.run", side_effect=selective_run),
     ):
         pid_res = bootstrap.run_shadow_passphrase_capture(
             account_dir,
@@ -993,7 +993,7 @@ def test_shadow_capture_derives_missing_shards_and_cleans_up_in_finally(
     with (
         patch.object(bootstrap, "prepare_shadow_app", return_value=shadow_app),
         patch.object(bootstrap, "_terminate_shadow_children") as mock_term,
-        patch("wechat_mcp.crypto.passphrase_keys.subprocess.run", side_effect=timeout_lldb),
+        patch("chatvault_mcp.crypto.passphrase_keys.subprocess.run", side_effect=timeout_lldb),
     ):
         timeout_res = bootstrap.run_shadow_passphrase_capture(
             account_dir,
@@ -1130,7 +1130,7 @@ def test_lldb_mode_and_pbkdf_register_extractors(synthetic_passphrase_storage):
         captured_lldb_script.append((script_path.stem, script_text))
         return MagicMock(returncode=0)
 
-    with patch("wechat_mcp.crypto.lldb_keys.subprocess.run", side_effect=inspect_lldb_run) as mock_lldb_run:
+    with patch("chatvault_mcp.crypto.lldb_keys.subprocess.run", side_effect=inspect_lldb_run) as mock_lldb_run:
         _capture_lldb_keys(1234, db_dir, {"contact/contact.db": contact_p1}, db_dir / "out.json", 10)
     cmd = mock_lldb_run.call_args.args[0]
     mod_stem, script_text = captured_lldb_script[0]
@@ -1168,7 +1168,7 @@ def test_lldb_mode_and_pbkdf_register_extractors(synthetic_passphrase_storage):
         captured_scripts_2.append(script_path.read_text(encoding="utf-8"))
         return MagicMock(returncode=0, stdout="", stderr="")
 
-    with patch("wechat_mcp.crypto.lldb_keys.subprocess.run", side_effect=capture_script_only):
+    with patch("chatvault_mcp.crypto.lldb_keys.subprocess.run", side_effect=capture_script_only):
         _capture_lldb_keys(1234, db_dir, all_targets, staged_multi, 10)
 
     # Execute generated LLDB hook script in isolated namespace against mock lldb
@@ -1224,13 +1224,13 @@ def test_lldb_mode_and_pbkdf_register_extractors(synthetic_passphrase_storage):
 def test_lldb_attach_failure_logs_redacted_diagnostic(tmp_path: Path, synthetic_passphrase_storage, caplog):
     """Attach failure logs actionable warning without leaking keys or raising out of run_lldb_extraction."""
     _account_dir, db_dir, _passphrase, _expected_keys, _salts = synthetic_passphrase_storage
-    caplog.set_level("WARNING", logger="wechat_mcp.crypto.lldb_keys")
+    caplog.set_level("WARNING", logger="chatvault_mcp.crypto.lldb_keys")
     fake_proc = MagicMock(
         returncode=1,
         stdout="",
         stderr="error: attach failed ((os/kern) invalid argument) not allowed to attach to pid 42",
     )
-    with patch("wechat_mcp.crypto.lldb_keys.subprocess.run", return_value=fake_proc):
+    with patch("chatvault_mcp.crypto.lldb_keys.subprocess.run", return_value=fake_proc):
         res = run_lldb_extraction(db_dir, tmp_path / "keys.json", pid=42, timeout_seconds=5)
     assert res == {}
     assert any("shadow-bootstrap" in rec.message for rec in caplog.records)
@@ -1338,7 +1338,7 @@ def test_shadow_lldb_cmd_includes_signal_handle_and_run_until(synthetic_passphra
         seen_cmds.append(cmd)
         return MagicMock(returncode=0, stdout="", stderr="")
 
-    with patch("wechat_mcp.crypto.passphrase_keys.subprocess.run", side_effect=fake_run):
+    with patch("chatvault_mcp.crypto.passphrase_keys.subprocess.run", side_effect=fake_run):
         bootstrap._capture_shadow_lldb(
             shadow_app,
             shadow_home,
@@ -1367,7 +1367,7 @@ def test_capture_lldb_keys_timeout_runs_best_effort_detach(tmp_path: Path) -> No
             raise subprocess.TimeoutExpired(cmd=cmd, timeout=10)
         return MagicMock(returncode=0, stdout="", stderr="")
 
-    with patch("wechat_mcp.crypto.lldb_keys.subprocess.run", side_effect=fake_run):
+    with patch("chatvault_mcp.crypto.lldb_keys.subprocess.run", side_effect=fake_run):
         res = _capture_lldb_keys(1234, db_dir, {"chat.db": b"x" * 4096}, staged_file, 10)
 
     assert res is None
@@ -1401,7 +1401,7 @@ def test_shadow_preflight_risks_and_openssl_sqlite3_lldb_hooks(
     try:
         if sys.platform == "darwin" and hasattr(os, "chflags") and uf_immutable:
             os.chflags(app_bin, os.lstat(app_bin).st_flags | uf_immutable)
-        with patch("wechat_mcp.crypto.passphrase_keys.find_wechat_pid", return_value=9999):
+        with patch("chatvault_mcp.crypto.passphrase_keys.find_wechat_pid", return_value=9999):
             warns = inspect_shadow_bootstrap_risks(pinned_app)
         assert any("running (pid 9999)" in w for w in warns)
         if sys.platform == "darwin" and hasattr(os, "chflags") and uf_immutable:
@@ -1439,7 +1439,7 @@ def test_shadow_preflight_risks_and_openssl_sqlite3_lldb_hooks(
         captured_scripts.append((list(cmd), script_path.read_text(encoding="utf-8")))
         return MagicMock(returncode=0, stdout="", stderr="")
 
-    with patch("wechat_mcp.crypto.lldb_keys.subprocess.run", side_effect=capture_run):
+    with patch("chatvault_mcp.crypto.lldb_keys.subprocess.run", side_effect=capture_run):
         _capture_lldb_keys(1234, db_dir, all_targets, staged_file, 10)
 
     lldb_cmd, script_text = captured_scripts[0]

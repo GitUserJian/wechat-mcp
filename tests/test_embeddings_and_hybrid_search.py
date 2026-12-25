@@ -30,10 +30,10 @@ from fastapi.testclient import TestClient
 import pytest
 
 from tests.conftest import TEST_API_TOKEN, authenticated_api_client
-from wechat_mcp.api.server import create_api_app
-from wechat_mcp.cli import main as cli_main
-from wechat_mcp.config import WeChatConfigError, load_config
-from wechat_mcp.db.embeddings import (
+from chatvault_mcp.api.server import create_api_app
+from chatvault_mcp.cli import main as cli_main
+from chatvault_mcp.config import WeChatConfigError, load_config
+from chatvault_mcp.db.embeddings import (
     LocalEmbeddingClient,
     build_embedding_client,
     cosine_similarity_unit,
@@ -42,10 +42,10 @@ from wechat_mcp.db.embeddings import (
     unpack_vector,
     validate_loopback_embed_url,
 )
-from wechat_mcp.db.favorites import FavoritesReader
-from wechat_mcp.db.multimodal_index import MultimodalIndex
-from wechat_mcp.db.reader import HistoryReader
-from wechat_mcp.mcp.server import create_mcp_server
+from chatvault_mcp.db.favorites import FavoritesReader
+from chatvault_mcp.db.multimodal_index import MultimodalIndex
+from chatvault_mcp.db.reader import HistoryReader
+from chatvault_mcp.mcp.server import create_mcp_server
 
 
 def _concept_vector(text: str) -> List[float]:

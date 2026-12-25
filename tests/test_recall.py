@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Comprehensive unit tests for wechat_mcp.watcher.recall RecallArchive and FastMCP/CLI integration."""
+"""Comprehensive unit tests for chatvault_mcp.watcher.recall RecallArchive and FastMCP/CLI integration."""
 import contextlib
 import os
 from pathlib import Path
@@ -23,9 +23,9 @@ from unittest.mock import MagicMock
 from click.testing import CliRunner
 import pytest
 
-from wechat_mcp.cli import main
-from wechat_mcp.mcp.server import create_mcp_server
-from wechat_mcp.watcher.recall import RecallArchive, ReferenceRecallArchive
+from chatvault_mcp.cli import main
+from chatvault_mcp.mcp.server import create_mcp_server
+from chatvault_mcp.watcher.recall import RecallArchive, ReferenceRecallArchive
 
 
 class MockHistoryReader:
@@ -453,7 +453,7 @@ def test_recall_sliding_window_pagination_no_false_positive(tmp_path: Path):
 
 def test_fastmcp_wechat_core_events_with_journal(tmp_path: Path):
     """Verify wechat_core_events drains events from EventJournal."""
-    from wechat_mcp.watcher.journal import EventJournal
+    from chatvault_mcp.watcher.journal import EventJournal
 
     journal_file = tmp_path / "journal.sqlite"
     journal = EventJournal(journal_file)
@@ -543,8 +543,8 @@ def test_recall_archive_create_if_missing_false_zero_write(tmp_path: Path):
 
 def test_recall_scans_latest_window_past_1000_and_compact_redacts_secrets(tmp_path: Path):
     """Ensure scan/index read latest messages on >1000-msg HistoryReader and compact strips CDN/AES."""
-    from wechat_mcp.db.reader import HistoryReader
-    from wechat_mcp.db.shards import md5_table
+    from chatvault_mcp.db.reader import HistoryReader
+    from chatvault_mcp.db.shards import md5_table
 
     db_dir = tmp_path / "decrypted"
     msg_dir = db_dir / "message"

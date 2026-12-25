@@ -18,14 +18,14 @@ from unittest.mock import Mock
 import pytest
 from click.testing import CliRunner
 
-from wechat_mcp.cli import main
-from wechat_mcp.companion.client import CompanionClient
-from wechat_mcp.companion.manager import ConnectionManager
-from wechat_mcp.companion.profile import ConnectionProblem, Profile, initialize_demo, read_json, write_json
-from wechat_mcp.mcp.connection import Snapshot
-from wechat_mcp.reply import DeliveryState, IncomingMessage, OutboundLedger, ReplyEngine, ReplyRule, RuleSet, SendResult
-from wechat_mcp.reply.sources import ReaderPollSource
-from wechat_mcp.send_policy import SendSafetyPolicy
+from chatvault_mcp.cli import main
+from chatvault_mcp.companion.client import CompanionClient
+from chatvault_mcp.companion.manager import ConnectionManager
+from chatvault_mcp.companion.profile import ConnectionProblem, Profile, initialize_demo, read_json, write_json
+from chatvault_mcp.mcp.connection import Snapshot
+from chatvault_mcp.reply import DeliveryState, IncomingMessage, OutboundLedger, ReplyEngine, ReplyRule, RuleSet, SendResult
+from chatvault_mcp.reply.sources import ReaderPollSource
+from chatvault_mcp.send_policy import SendSafetyPolicy
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="POSIX profile permissions")
 ACTOR = "wxid_test_alpha"
@@ -378,10 +378,10 @@ def test_expired_claim_stays_unknown_on_interrupted_queue_preflight(profile, mon
 
 
 def test_queue_pages_with_equal_timestamps_do_not_absorb_new_rows(profile, monkeypatch):
-    from wechat_mcp.reply import OutboundRequest
+    from chatvault_mcp.reply import OutboundRequest
 
     ledger = OutboundLedger(profile.root / "queue.sqlite")
-    monkeypatch.setattr("wechat_mcp.reply.ledger.time.time", lambda: 1700000000.0)
+    monkeypatch.setattr("chatvault_mcp.reply.ledger.time.time", lambda: 1700000000.0)
     for i in range(5):
         ledger.enqueue(OutboundRequest(str(i), ALICE, "fixture", account_id=ACTOR))
     iterator = ledger.iter_deliverable(2, account_id=ACTOR)
@@ -596,7 +596,7 @@ def test_old_queue_page_cannot_starve_current_revision(profile):
 
 
 def test_other_worker_skips_whole_foreign_pages_without_rejecting(profile):
-    from wechat_mcp.reply import OutboundRequest
+    from chatvault_mcp.reply import OutboundRequest
 
     transport = Mock()
     transport.send.return_value = SendResult(DeliveryState.SENT)
@@ -611,8 +611,8 @@ def test_other_worker_skips_whole_foreign_pages_without_rejecting(profile):
 
 
 def test_profile_reply_cli_checks_account_before_initializing_reader(tmp_path, profile, monkeypatch):
-    from wechat_mcp.companion.profile import initialize_registered
-    from wechat_mcp.demo import _build_demo_config
+    from chatvault_mcp.companion.profile import initialize_registered
+    from chatvault_mcp.demo import _build_demo_config
 
     runner = CliRunner()
     target = initialize_registered(tmp_path / "registered", ACTOR, "publisher")
@@ -620,8 +620,8 @@ def test_profile_reply_cli_checks_account_before_initializing_reader(tmp_path, p
     reader = Mock()
     reader.return_value.get_messages.return_value = {"messages": []}
     load = Mock(return_value=(config, None))
-    monkeypatch.setattr("wechat_mcp.cli._load_cli_config_strict", load)
-    monkeypatch.setattr("wechat_mcp.db.reader.HistoryReader", reader)
+    monkeypatch.setattr("chatvault_mcp.cli._load_cli_config_strict", load)
+    monkeypatch.setattr("chatvault_mcp.db.reader.HistoryReader", reader)
     args = ["reply", "--once", "--connection-profile", str(target.root)]
     assert runner.invoke(main, args).exit_code == 2
     assert (
@@ -670,7 +670,7 @@ def test_http_client_profile_matches_loopback_and_never_prints_token(profile, ho
     assert result.exit_code == 0
     output = next(iter(json.loads(result.output)["mcpServers"].values()))
     assert output["url"] == f"http://{expected}:8899/mcp"
-    assert "${WECHAT_MCP_HTTP_TOKEN}" in output["headers"]["Authorization"]
+    assert "${CHATVAULT_MCP_HTTP_TOKEN}" in output["headers"]["Authorization"]
     assert (profile.root / "http-token").read_text().strip() not in result.output
 
 
@@ -697,8 +697,8 @@ def test_owner_change_log_is_bounded_and_contains_no_chat_text(profile):
 
 @pytest.mark.parametrize("mode", ["missing", "revoked", "after_claim", "unchanged", "unlinked", "rejected"])
 def test_linked_bridge_hold_never_bypasses_profile_revocation(profile, monkeypatch, mode):
-    from wechat_mcp.reply import HttpSendTransport
-    from wechat_mcp.send import SendAdapterConfig, resolve_approval
+    from chatvault_mcp.reply import HttpSendTransport
+    from chatvault_mcp.send import SendAdapterConfig, resolve_approval
 
     profile.update(grants=["read", "write"])
     url = "http://127.0.0.1:1/send"
@@ -711,7 +711,7 @@ def test_linked_bridge_hold_never_bypasses_profile_revocation(profile, monkeypat
     assert engine.flush()["awaiting_approval"] == 1
     approve = mode != "rejected"
     decision = Mock(return_value={"status": "ok", "state": "submitted" if approve else "rejected"})
-    monkeypatch.setattr("wechat_mcp.bridge_client.resolve_bridge_approval", decision)
+    monkeypatch.setattr("chatvault_mcp.bridge_client.resolve_bridge_approval", decision)
     if mode in ("revoked", "rejected"):
         profile.update(enabled=False)
     if mode == "after_claim":
