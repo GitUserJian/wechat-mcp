@@ -788,3 +788,227 @@ def test_prepare_inline_image_non_macos_pillow_fallback_and_degradation(
 
     asyncio.run(_call_degraded())
 
+
+
+def test_packed_media_wire_format():
+    from chatvault_mcp.db.media import _packed_media_id
+
+    token = b"A" * 32
+    image = b'\x1a\x22\x22\x20' + token
+    video = b'\x22\x22\x42\x20' + token
+    assert _packed_media_id(b"\x08\x81\x01" + image + b"\x58\x00", "image") == "a" * 32
+    assert _packed_media_id(video, "video") == "a" * 32
+    for bad in (
+        None, b"", token, video, image[:-1], image + b"\x80", image + image, image + b"\x09",
+        b"\x1a\x21\x22\x1f" + token[:-1], image[:-1] + b"g", b"\x1a\x22\x12\x20" + token,
+        b"\x80" * 12 + image, image + b"\x00\x00", b"\x1a\x44" + image[2:] * 2,
+    ):
+        assert _packed_media_id(bad, "image") == ""
+
+
+@pytest.mark.parametrize("xml,packed", [
+    ("a", "b"), ("", "b"), ("b", "b"), ("b", None), ("b", ""),
+])
+def test_packed_image_selection(tmp_path, xml, packed):
+    import datetime
+
+    session = "sample-chat"
+    ts = 1700000050
+    month = datetime.datetime.fromtimestamp(ts).strftime("%Y-%m")
+    stem = "b" * 32
+    table = md5_table(session)
+    folder = tmp_path / "message"
+    folder.mkdir()
+    schema = f"""CREATE TABLE "{table}"(
+        local_id INTEGER PRIMARY KEY, server_id INT, local_type INT, sort_seq INT, real_sender_id INT,
+        create_time INT, status INT, source TEXT, message_content TEXT, compress_content TEXT,
+        WCDB_CT_message_content INT, WCDB_CT_source INT)"""
+    # A legacy shard for the same chat must not hide the new shard's optional column.
+    if xml == "a":
+        with contextlib.closing(sqlite3.connect(folder / "message_0.db")) as legacy, legacy:
+            legacy.execute(schema)
+    with contextlib.closing(sqlite3.connect(folder / "message_3.db")) as db, db:
+        db.execute("CREATE TABLE Name2Id(user_name TEXT PRIMARY KEY, is_session INTEGER)")
+        db.execute(schema)
+        db.execute(f'INSERT INTO "{table}" VALUES(1, 21, 3, 1, 1, ?, 2, NULL, ?, NULL, 0, 0)',
+                   (ts, f'<msg><img md5="{xml * 32}" hdlength="{len(_make_png())}"/></msg>'))
+        if packed is not None:
+            db.execute(f'ALTER TABLE "{table}" ADD COLUMN packed_info_data BLOB')
+            blob = b"\x1a\x22\x22\x20" + stem.encode() if packed else b"\x1a\xff"
+            db.execute(f'UPDATE "{table}" SET packed_info_data=?', (blob,))
+
+    root = tmp_path / "msg" / "attach"
+    other = root / hashlib.md5(b"other").hexdigest() / month / "Img"
+    other.mkdir(parents=True)
+    outside = other / (stem + "_t.dat")
+    outside.write_bytes(_make_jpeg())
+    if xml == "a":
+        # A global checksum match must not supply another chat's image.
+        (tmp_path / "hardlink").mkdir()
+        with contextlib.closing(sqlite3.connect(tmp_path / "hardlink" / "hardlink.db")) as db, db:
+            db.execute("CREATE TABLE dir2id(username TEXT)")
+            db.executemany("INSERT INTO dir2id VALUES(?)", [(other.parents[1].name,), (month,)])
+            db.execute("CREATE TABLE image_hardlink_info_v4(md5, file_name, file_size, dir1, dir2, type)")
+            db.execute("INSERT INTO image_hardlink_info_v4 VALUES(?, ?, ?, 1, 2, 2)",
+                       ("c" * 32, outside.name, outside.stat().st_size))
+            db.execute("INSERT INTO image_hardlink_info_v4 VALUES(?, ?, ?, 1, 2, 2)",
+                       (xml * 32, outside.name, outside.stat().st_size))
+    img = root / hashlib.md5(session.encode()).hexdigest() / month / "Img"
+    img.mkdir(parents=True)
+    thumb = img / outside.name
+    with HistoryReader(tmp_path) as reader:
+        mgr = MediaManager(reader, tmp_path, tmp_path / "exports", tmp_path / "decoded")
+        thumb.symlink_to(outside)
+        if xml == "a":
+            assert mgr.local_blob(session, "21")[0] == _make_jpeg()
+            other_msg = reader.get_message_by_server_id(session, "21")
+            assert not mgr._attachment_candidates(session, other_msg, mgr.parse_media_reference(
+                {"type": 3, "content": '<msg><img md5="' + "e" * 32 + '"/></msg>'}
+            ))
+        else:
+            assert not mgr.media_status(session, "21")["media_bytes_available"]
+        assert reader.media_packed_info(session, {"shard": "shard_3"}) is None
+        thumb.unlink()
+        thumb.write_bytes(_make_png(64, 64))
+        if xml == "a":
+            (img / ("a" * 32 + "_t.dat")).write_bytes(_make_jpeg())
+        assert mgr.local_blob(session, "21")[0] == _make_png(64, 64)
+        assert mgr.media_inbox(session)["total"] == 1
+        (img / (stem + "_h.dat")).write_bytes(_make_png())
+        assert mgr.media_inbox(session)["total"] == 0
+        assert mgr.local_blob(session, "21", "original")[0] == _make_png()
+        status = mgr.media_status(session, "21")
+        assert [r["variant"] for r in status["resources"]] == ["hd", "thumb"]
+        exported = mgr.export_media(status["resources"][0]["resource_id"], session, "21")
+        derived = mgr.derive_image("default", session, "21")
+        assert Path(exported["exported_path"]).read_bytes() == _make_png()
+        assert derived["format"] == "PNG"
+        if packed:
+            assert stem not in repr((status, exported, derived))
+        assert "packed_info_data" not in reader.get_message_by_server_id(session, "21")
+        assert "packed_info_data" not in reader.iter_media_messages(session)[0]
+
+
+def test_packed_video_requires_checksum_and_length(tmp_path):
+    import datetime
+
+    stem = "d" * 32
+    ts = 1700000050
+    data = b"synthetic video"
+    digest = hashlib.md5(data).hexdigest()
+    path = tmp_path / "msg" / "video" / datetime.datetime.fromtimestamp(ts).strftime("%Y-%m") / (stem + ".mp4")
+    path.parent.mkdir(parents=True)
+
+    class Reader:
+        length = len(data)
+        raw_length = len(data) + 1
+
+        def get_message_by_server_id(self, session, sid):
+            xml = (f'<msg><videomsg md5="{digest.upper()}" length="{self.length}" '
+                   f'rawmd5="{"f" * 32}" rawlength="{self.raw_length}"/></msg>')
+            return {"type": 43, "content": xml, "create_time": ts}
+
+        def media_packed_info(self, session, msg):
+            return b"\x22\x22\x42\x20" + stem.encode()
+
+    mgr = MediaManager(Reader(), tmp_path)
+    for wrong in (data[:-1], data[::-1]):
+        path.write_bytes(wrong)
+        assert not mgr.media_status("sample", "1")["media_bytes_available"]
+    path.write_bytes(data)
+    assert mgr.local_blob("sample", "1")[0] == data
+    assert stem not in repr(mgr.media_status("sample", "1"))
+    mgr.reader.length = len(data) + 1
+    mgr.reader.raw_length = len(data)
+    assert not mgr.media_status("sample", "1")["media_bytes_available"]
+    path.write_bytes(data + b"x")
+    assert not mgr.media_status("sample", "1")["media_bytes_available"]
+
+
+def test_packed_info_qualified_main_shard(tmp_path):
+    table = md5_table("sample")
+    folder = tmp_path / "message"
+    folder.mkdir()
+    for i in (0, 1):
+        with contextlib.closing(sqlite3.connect(folder / f"message_{i}.db")) as db, db:
+            db.execute(f'CREATE TABLE "{table}"(local_id, server_id, create_time, local_type)')
+            db.execute(f'INSERT INTO "{table}" VALUES(1, 10, 20, 3)')
+            if not i:
+                db.execute(f'ALTER TABLE "{table}" ADD COLUMN packed_info_data BLOB')
+                db.execute(f'UPDATE "{table}" SET packed_info_data=?', (b"sample",))
+    with HistoryReader(tmp_path) as reader:
+        assert reader.shards.table_exists(table)
+        msg = dict(local_id=1, server_id=10, create_time=20, type=3, shard="main")
+        assert reader.media_packed_info("sample", msg) == b"sample"
+        assert reader.media_packed_info("sample", dict(msg, shard="shard_1")) is None
+
+
+@pytest.mark.parametrize("day,adjacent", [(1, "2026-05"), (30, "2026-07")])
+def test_wxgf_retry_and_month_boundary(tmp_path, day, adjacent):
+    import datetime
+    from chatvault_mcp.db.multimodal_index import MultimodalIndex
+    from chatvault_mcp.mcp.media_enrichment import enrich_messages
+    from chatvault_mcp.reports.obsidian_sync import sync_obsidian_vault
+
+    ts = int(datetime.datetime(2026, 6, day, 12).timestamp())
+    msg = dict(session="sample", server_id=22, type=3, create_time=ts, content="<msg><img/></msg>")
+    stem = "a" * 32
+
+    class Reader:
+        def get_message_by_server_id(self, *args):
+            return msg
+
+        def media_packed_info(self, *args):
+            return b"\x1a\x22\x22\x20" + stem.encode()
+
+        def iter_media_messages(self, **kwargs):
+            return [msg]
+
+    class OCR:
+        name = "test"
+
+        def available(self):
+            return True
+
+        def extract_batch(self, paths):
+            return {str(p): "readable" for p in paths}
+
+    reader = Reader()
+    mgr = MediaManager(reader, tmp_path, tmp_path / "export", tmp_path / "derived")
+    root = tmp_path / "msg" / "attach" / hashlib.md5(b"sample").hexdigest()
+    alt = root / adjacent / "Img"
+    alt.mkdir(parents=True)
+    (alt / (stem + ".dat")).write_bytes(_make_png())
+    assert mgr.derive_image("default", "sample", "22")["format"] == "PNG"
+    assert mgr._query_hardlink_candidates("image", [stem], "sample", ts)[0]["variant"] == "standard"
+    exact = root / "2026-06" / "Img"
+    exact.mkdir(parents=True)
+    wxgf = b"wxgf" + bytes(100)
+    (exact / (stem + ".dat")).write_bytes(wxgf)
+    with pytest.raises(MediaDecodeError, match="WXGF.*export_media"):
+        mgr.derive_image("default", "sample", "22")
+    assert Path(mgr.export_media("default", "sample", "22")["exported_path"]).read_bytes() == wxgf
+    idx = MultimodalIndex(tmp_path)
+    assert idx.index_images(reader, mgr, ocr_backend=OCR())["skipped_unavailable"] == 1
+    opts = dict(multimodal_index=idx, media_manager=mgr, mode="auto", ocr_backend=OCR())
+    assert enrich_messages([msg], **opts)[0][0]["media_enrichment"]["status"] == "unavailable_local"
+
+    def sync():
+        return sync_obsidian_vault({"sample": [msg]}, tmp_path / "vault", with_media=True, media_manager=mgr)
+
+    note = Path(sync()["files"][0]["path"])
+    assert "attachments/" not in note.read_text()
+    assert not sync()["changed"]
+    (exact / (stem + "_h.dat")).write_bytes(wxgf)
+    (exact / (stem + ".dat")).write_bytes(b"invalid")
+    (alt / (stem + "_t.dat")).write_bytes(_make_jpeg())
+    for rid in ("", "default", "primary"):
+        derived = mgr.derive_image(rid, "sample", "22")
+        assert derived["variant"] == "thumb" and derived["fallback_from"] == "WXGF"
+        assert "lower resolution" in derived["warning"]
+    with pytest.raises(MediaDecodeError, match="WXGF"):
+        mgr.derive_image("hd", "sample", "22")
+    assert sync()["new_message_count"] == 0
+    assert note.read_text().count("attachments/") == 1
+    assert not sync()["changed"]
+    assert enrich_messages([msg], **opts)[0][0]["media_text"]["text"] == "readable"
