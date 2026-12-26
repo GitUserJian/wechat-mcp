@@ -33,12 +33,12 @@ from chatvault_mcp.db.decompress import (
     WCDB_CT_ZSTD,
     ZSTD_MAGIC,
     _decode_content,
+    _get_thread_zstd,
     clean_content,
     decompress_content,
     legacy_zstd_truncated_variant,
     truncate_content_text,
     truncate_utf8_bytes,
-    zstandard,
 )
 from chatvault_mcp.db.message_format import (
     extract_match_snippet,
@@ -53,17 +53,6 @@ from chatvault_mcp.privacy import redact_sensitive, strip_invisible_controls
 logger = logging.getLogger("chatvault_mcp.db.reader")
 
 _ORIG_DECOMPRESS_CONTENT = decompress_content
-_ZSTD_THREAD_LOCAL = threading.local()
-
-
-def _get_thread_zstd():
-    if zstandard is None:
-        return None
-    dctx = getattr(_ZSTD_THREAD_LOCAL, "dctx", None)
-    if dctx is None:
-        dctx = zstandard.ZstdDecompressor()
-        _ZSTD_THREAD_LOCAL.dctx = dctx
-    return dctx
 
 
 def _fast_decompress(
@@ -578,8 +567,6 @@ class HistoryReader:
             if discovered_shards:
                 try:
                     conn = self.shards.get_connection()
-                    attached_tables = set(self.shards.list_chat_tables())
-                    overflow_tables = self.shards.get_overflow_tables()
 
                     # Check TimeStamp tables across attached and overflow shards (fallback when no messages exist)
                     for schema in self.shards.attached_schemas():
@@ -602,46 +589,10 @@ class HistoryReader:
                         except sqlite3.OperationalError:
                             pass
 
-                    # Count messages and compute actual create_time span via index-friendly separate queries
-                    for tname in chat_tables:
-                        if tname in attached_tables and self.shards.ensure_table_view(tname):
-                            try:
-                                cnt_row = conn.execute(
-                                    f'SELECT COUNT(*) FROM "v_{tname}";'
-                                ).fetchone()
-                                if cnt_row and cnt_row[0]:
-                                    total_messages += cnt_row[0]
-                                    min_row = conn.execute(
-                                        f'SELECT MIN(create_time) FROM "v_{tname}" WHERE create_time > 0;'
-                                    ).fetchone()
-                                    max_row = conn.execute(
-                                        f'SELECT MAX(create_time) FROM "v_{tname}" WHERE create_time > 0;'
-                                    ).fetchone()
-                                    if min_row and min_row[0]:
-                                        msg_min_ts = min_row[0] if msg_min_ts is None else min(msg_min_ts, min_row[0])
-                                    if max_row and max_row[0]:
-                                        msg_max_ts = max_row[0] if msg_max_ts is None else max(msg_max_ts, max_row[0])
-                            except sqlite3.OperationalError:
-                                pass
-                        for _label, oconn in overflow_tables.get(tname, ()):
-                            try:
-                                cnt_row = oconn.execute(
-                                    f'SELECT COUNT(*) FROM "{tname}";'
-                                ).fetchone()
-                                if cnt_row and cnt_row[0]:
-                                    total_messages += cnt_row[0]
-                                    min_row = oconn.execute(
-                                        f'SELECT MIN(create_time) FROM "{tname}" WHERE create_time > 0;'
-                                    ).fetchone()
-                                    max_row = oconn.execute(
-                                        f'SELECT MAX(create_time) FROM "{tname}" WHERE create_time > 0;'
-                                    ).fetchone()
-                                    if min_row and min_row[0]:
-                                        msg_min_ts = min_row[0] if msg_min_ts is None else min(msg_min_ts, min_row[0])
-                                    if max_row and max_row[0]:
-                                        msg_max_ts = max_row[0] if msg_max_ts is None else max(msg_max_ts, max_row[0])
-                            except sqlite3.OperationalError:
-                                pass
+                    stats = self.shards.table_stats().values()
+                    total_messages = sum(item.count for item in stats)
+                    msg_min_ts = min((item.first for item in stats if item.first is not None), default=None)
+                    msg_max_ts = max((item.last for item in stats if item.last is not None), default=None)
                 except Exception as e:
                     logger.debug("Error computing message stats: %s", e)
 
@@ -1751,7 +1702,7 @@ class HistoryReader:
                     candidates = {}
                 verify = current and not where_sql and not sender_low and self._shadow.needs_coverage()
 
-            def table_hits(tname: str):
+            def table_hits(tname: str, cutoff: Optional[int] = None):
                 ids = candidates.get(tname)
                 if ids is not None and not ids:
                     return
@@ -1760,7 +1711,10 @@ class HistoryReader:
                 if ids:
                     sql_where += (" AND " if sql_where else "WHERE ") + "local_id IN (" + ",".join("?" for _ in ids) + ")"
                     params = [*where_params, *ids]
-                coverage = Coverage() if verify else None
+                if cutoff is not None:
+                    sql_where += (" AND " if sql_where else "WHERE ") + "create_time >= ?"
+                    params = [*params, cutoff]
+                coverage = Coverage() if verify and cutoff is None else None
                 table_info = self.resolve_table_info(tname)
                 resolved_session = table_info["session"] or session
                 resolved_chat_name = table_info["chat_name"]
@@ -1888,6 +1842,28 @@ class HistoryReader:
 
                     if coverage is not None:
                         self._shadow.shards[tname] = coverage.digest()
+
+            # Small global pages need only the best visible hits so far. Visit
+            # chats in the original order to preserve the stable cross-chat tie.
+            need = offset + limit
+            if global_order and need <= 500 and not candidates and not where_sql:
+                stats = self.shards.table_stats()
+                best = []
+                for tname in target_tables:
+                    cutoff = best[-1][0][0] if len(best) == need else None
+                    item = stats.get(tname)
+                    if item and item.bounded and (not item.count or (cutoff is not None and item.last < cutoff)):
+                        continue
+                    # NULL times sort as zero in the original stream, but a
+                    # SQL comparison would discard them even at a zero cutoff.
+                    with contextlib.closing(table_hits(tname, cutoff if item and item.bounded else None)) as stream:
+                        merged = heapq.merge(best, stream, key=lambda item: item[0], reverse=True)
+                        best = list(itertools.islice(merged, need))
+                if verify and len(best) == need:
+                    # A pruned page cannot establish full shadow coverage.
+                    # Avoid scanning the entire index for just a few chats.
+                    self._shadow.shards.clear()
+                return [hit for _, hit in best[offset:]]
 
             # Merge sorted streams with one pending hit per chat. A deep offset
             # must not keep every earlier message body alive.

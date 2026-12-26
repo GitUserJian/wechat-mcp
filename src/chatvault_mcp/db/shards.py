@@ -25,7 +25,7 @@ from pathlib import Path
 import re
 import sqlite3
 import threading
-from typing import Dict, Iterator, List, Optional, Set, Tuple
+from typing import Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
 from chatvault_mcp.platform.fs import register_replace_suspender
 from chatvault_mcp.privacy import redact_sensitive
@@ -69,6 +69,13 @@ def _shard_label(shard_path: Path, fallback_idx: int) -> str:
     return f"shard_{fallback_idx}"
 
 
+class TableStats(NamedTuple):
+    count: int
+    first: Optional[int]
+    last: Optional[int]
+    bounded: bool
+
+
 class ShardManager:
     """Manages SQLite connections attached to all message_*.db shards.
 
@@ -94,6 +101,8 @@ class ShardManager:
         self._overflow_tables: Optional[Dict[str, List[Tuple[str, sqlite3.Connection]]]] = None
         self._shard_conns: Dict[Path, Tuple[str, sqlite3.Connection]] = {}
         self._query_only_enabled: bool = False
+        self._stats_cache: Dict[str, TableStats] = {}
+        self._stats_version: tuple = ()
         register_replace_suspender(self, ShardManager.suspend_for_replace)
 
     @property
@@ -455,6 +464,58 @@ class ShardManager:
                 return True
             return raw_name in self.get_overflow_tables()
 
+    def table_stats(self) -> Dict[str, TableStats]:
+        """Measure actual message times, independent of session metadata or sort_seq."""
+        with self._lock:
+            conn = self.get_connection()
+            overflow = self.get_overflow_tables()
+
+            def version() -> tuple:
+                # Connection-local counters also notice commits to WAL files.
+                try:
+                    return tuple(
+                        conn.execute(f"PRAGMA {schema}.data_version").fetchone()[0]
+                        for schema in self._attached_schemas
+                    ) + tuple(
+                        db.execute("PRAGMA data_version").fetchone()[0]
+                        for _, db in self._overflow_conns.values()
+                    )
+                except sqlite3.Error:
+                    return ()  # Unavailable version information disables reuse.
+
+            before = version()
+            if before and self._stats_version == before:
+                return self._stats_cache.copy()
+
+            stats = {}
+            complete = not self._inventory_incomplete
+            for name in self._table_shards.keys() | overflow.keys():
+                quoted = '"' + name.replace('"', '""') + '"'
+                sources = [(conn, f"{schema}.{quoted}") for schema in self._table_shards.get(name, ())]
+                sources.extend((db, quoted) for _, db in overflow.get(name, ()))
+                count, first, last, bounded = 0, None, None, True
+                for db, table in sources:
+                    try:
+                        size, lo, hi, valid = db.execute(
+                            "SELECT COUNT(*), MIN(CASE WHEN create_time > 0 THEN create_time END), "
+                            "MAX(CASE WHEN create_time > 0 THEN create_time END), "
+                            "COUNT(CASE WHEN typeof(create_time)='integer' AND create_time > 0 THEN 1 END) "
+                            f"FROM {table}"
+                        ).fetchone()
+                    except sqlite3.Error:
+                        complete = bounded = False
+                        continue
+                    count += size
+                    bounded = bounded and size == valid
+                    if isinstance(lo, (int, float)) and isinstance(hi, (int, float)):
+                        first = lo if first is None else min(first, lo)
+                        last = hi if last is None else max(last, hi)
+                stats[name] = TableStats(count, first, last, bounded)
+
+            if complete and before and before == version():
+                self._stats_version, self._stats_cache = before, stats.copy()
+            return stats
+
     def _close_internal(self) -> None:
         """Internal close without acquiring lock (caller must hold lock)."""
         for _, oconn in self._overflow_conns.values():
@@ -463,6 +524,8 @@ class ShardManager:
             except Exception:
                 pass
         self._overflow_conns.clear()
+        self._stats_version = ()
+        self._stats_cache.clear()
 
         for _, sconn in self._shard_conns.values():
             try:

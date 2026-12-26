@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import io
 import logging
+import threading
 from typing import Any, Optional, Tuple
 import zlib
 
@@ -169,8 +170,28 @@ def _validate_zstd_frames_bounded(
             raise zstandard.ZstdError("Unexpected trailing data after zstandard frame")
 
 
+_ZSTD_THREAD_LOCAL = threading.local()
+
+
+def _get_thread_zstd():
+    if zstandard is None:
+        return None
+    dctx = getattr(_ZSTD_THREAD_LOCAL, "dctx", None)
+    if dctx is None:
+        dctx = zstandard.ZstdDecompressor()
+        _ZSTD_THREAD_LOCAL.dctx = dctx
+    return dctx
+
+
 def _decompress_zstd_bounded(payload: bytes, cap: int) -> Tuple[bytes, bool]:
-    dctx = zstandard.ZstdDecompressor()
+    dctx = _get_thread_zstd()
+    # Only the common single-frame case can bypass the bounded stream.
+    size = zstandard.get_frame_parameters(payload).content_size
+    if 0 < size <= cap:
+        try:
+            return dctx.decompress(payload, allow_extra_data=False), False
+        except zstandard.ZstdError:
+            pass  # Concatenated frames still need validation below.
     chunks: list[bytes] = []
     total = 0
     truncated = False
@@ -238,6 +259,8 @@ def _decode_content(
 
     # 2. String payload
     if isinstance(content, str):
+        if len(content) * 4 <= cap:
+            return content
         encoded = content.encode("utf-8", errors="replace")
         if len(encoded) > cap:
             return truncate_utf8_bytes(encoded, cap) + TRUNCATED_SUFFIX
