@@ -1515,6 +1515,7 @@ def test_wcdb_direct_parsers():
 @pytest.mark.parametrize(("body", "kind"), [
     ('你撤回了一条消息 <_wc_custom_link_>重新编辑</_wc_custom_link_>\0', "revoke"),
     ('「Example」撤回了一則訊息', "revoke"),
+    ('「Example」收回了一則訊息', "revoke"),
     ('You recalled a message.', "revoke"),
     ('"Example" tickled you', "pat"),
     ('<sysmsg type="pat"><pat><template>private</template></pat></sysmsg>\0', "pat"),
@@ -1625,3 +1626,30 @@ def test_wcdb_legacy_favorite_watermark(tmp_path):
     again = export_obsidian_incremental("Example", [], vault, all_favorites=True,
                                        favorites=list(reader.iter_all(for_export=True)))
     assert again["favorites"]["synced"] == 0
+
+
+def test_old_index_video_without_sender_stays_visible_only_in_visible_direct_chat():
+    from chatvault_mcp.privacy import PrivacyPolicy
+
+    policy = PrivacyPolicy(excluded_contacts=("wxid_hidden",))
+    known = {name: {"is_group": group} for name, group in
+             (("wxid_visible", False), ("wxid_hidden", False), ("room@chatroom", True))}
+
+    def excluded(session, metadata=known):
+        hit = {"source_kind": "chat", "session": session, "metadata": {"type": 43, "sender_wxid": "12"}}
+        return policy.is_index_hit_excluded(hit, metadata)
+
+    assert not excluded("wxid_visible")
+    assert excluded("wxid_hidden") and excluded("room@chatroom") and excluded("wxid_unknown")
+    unmapped = "Msg_" + "0" * 32
+    for session, meta in (
+        ("wxid_visible", None), ("wxid_visible", {}), ("wxid_visible", {"is_group": None}),
+        (unmapped, {"is_group": False}), ("alias", {"username": unmapped, "is_group": False}),
+        ("1@IM.CHATROOM", {"is_group": False}), ("alias", {"username": "1@im.chatroom", "is_group": False}),
+    ):
+        assert excluded(session, {session: meta}), (session, meta)
+    assert excluded("wxid_visible", {})
+    for field, value in (("tags", ["Private"]), ("remark", "Secret"), ("alias", "hidden_alias")):
+        hidden = PrivacyPolicy(excluded_contacts=("Secret", "hidden_alias"), excluded_tags=("Private",))
+        hit = {"source_kind": "chat", "session": "wxid_visible", "metadata": {"type": 43, "sender_wxid": ""}}
+        assert hidden.is_index_hit_excluded(hit, {"wxid_visible": {"is_group": False, field: value}}), field
