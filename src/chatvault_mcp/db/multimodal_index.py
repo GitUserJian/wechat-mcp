@@ -1858,7 +1858,9 @@ class MultimodalIndex:
         ) -> Tuple[List[Tuple[int, int, Tuple[Any, ...], Optional[str]]], bool]:
             """Fetch one bounded chunk from shards under a short reader.shards.pinned() hold."""
             safe_tname = tname.replace('"', '""')
-            where_sql = "WHERE (create_time > ?) OR (create_time = ? AND local_id > ?)"
+            # A later process may have service messages disabled. Keep these
+            # opt-in rows out of the persistent personal chat index and its cursors.
+            where_sql = "WHERE (create_time > ? OR (create_time = ? AND local_id > ?))"
             order_sql = "ORDER BY create_time ASC, local_id ASC"
             params = (after_ct, after_ct, after_lid, chunk_limit)
             if refresh_before and (after_ct, after_lid) < refresh_before:
@@ -1873,7 +1875,9 @@ class MultimodalIndex:
                 conn = reader.shards.get_connection()
                 attached_tables = set(reader.shards.list_chat_tables())
                 overflow_tables = reader.shards.get_overflow_tables()
-                overflow_entries = overflow_tables.get(tname, ())
+                overflow_entries = [
+                    (label, db) for label, db in overflow_tables.get(tname, ()) if not label.startswith("biz_")
+                ]
                 in_attached = tname in attached_tables and reader.shards.ensure_table_view(tname)
 
                 packed = voice_column(conn, f'"v_{safe_tname}"') if in_attached else "NULL"
@@ -1887,7 +1891,7 @@ class MultimodalIndex:
                                    message_content, compress_content, WCDB_CT_message_content,
                                    _shard, real_sender_id, {packed}
                             FROM "v_{safe_tname}"
-                            {where_sql}
+                            {where_sql} AND _shard NOT GLOB 'biz_*'
                             {order_sql} LIMIT ?;
                             """,
                             params,
@@ -1911,7 +1915,7 @@ class MultimodalIndex:
                                    message_content, compress_content, WCDB_CT_message_content,
                                    _shard, real_sender_id, {packed}
                             FROM "v_{safe_tname}"
-                            {where_sql}
+                            {where_sql} AND _shard NOT GLOB 'biz_*'
                             {order_sql} LIMIT ?;
                             """,
                             params,

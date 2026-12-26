@@ -20,10 +20,11 @@ import contextlib
 import logging
 import os
 from pathlib import Path
-import re
 import sqlite3
 import threading
 from typing import Dict, List, Optional, Tuple
+
+from chatvault_mcp.db.shards import _shard_label, discover_message_shards, md5_table
 
 logger = logging.getLogger("chatvault_mcp.db.sender")
 
@@ -52,19 +53,13 @@ class SenderResolver:
         self._lock = threading.RLock()
         self._name2id_cache: Dict[str, Dict[int, str]] = {}
         self._contact_cache: Dict[str, Dict[str, str]] = {}
+        self._biz_sessions: Dict[str, str] = {}
         self._loaded = False
         self._source_state: Tuple[Tuple[Path, int, int, int, int], ...] = ()
 
     def _compute_source_state(self) -> Tuple[Tuple[Path, int, int, int, int], ...]:
         targets: List[Path] = [self.contact_db]
-        if self.msg_dir.exists():
-            shards = []
-            for p in self.msg_dir.glob("message_*.db"):
-                m = re.fullmatch(r"message_([0-9]+)\.db", p.name)
-                if m and not p.is_symlink():
-                    shards.append((int(m.group(1)), p))
-            shards.sort(key=lambda x: x[0])
-            targets.extend(p for _, p in shards)
+        targets.extend(discover_message_shards(self.msg_dir))
         fps: List[Tuple[Path, int, int, int, int]] = []
         for p in targets:
             try:
@@ -145,19 +140,9 @@ class SenderResolver:
 
     def _read_all_name2id(self) -> Dict[str, Dict[int, str]]:
         name2id: Dict[str, Dict[int, str]] = {}
-        if not self.msg_dir.exists():
-            return name2id
-
-        # Find and sort message_*.db
-        shards = []
-        for p in self.msg_dir.glob("message_*.db"):
-            m = re.fullmatch(r"message_([0-9]+)\.db", p.name)
-            if m and not p.is_symlink():
-                shards.append((int(m.group(1)), p))
-        shards.sort(key=lambda x: x[0])
-
-        for shard_idx, shard_file in shards:
-            schema_key = "main" if shard_idx == 0 else f"shard_{shard_idx}"
+        biz_sessions = {}
+        for idx, shard_file in enumerate(discover_message_shards(self.msg_dir)):
+            schema_key = _shard_label(shard_file, idx)
             shard_mapping: Dict[int, str] = {}
             try:
                 with contextlib.closing(
@@ -170,16 +155,33 @@ class SenderResolver:
                     db.execute("PRAGMA busy_timeout = 15000;")
                     cur = db.execute("SELECT rowid, user_name FROM Name2Id;")
                     for r in cur.fetchall():
-                        shard_mapping[r[0]] = r[1]
+                        shard_mapping[r[0]] = r[1] if isinstance(r[1], str) else ""
+                    if schema_key.startswith("biz_"):
+                        tables = {row[0] for row in db.execute(
+                            "SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'Msg_*'"
+                        )}
+                        for uname in shard_mapping.values():
+                            if not uname.strip():
+                                continue
+                            table = md5_table(uname)
+                            if table in tables:
+                                biz_sessions[table] = uname
             except sqlite3.OperationalError:
                 pass  # Shard might not have Name2Id table
             except Exception as e:
                 logger.debug("Error reading Name2Id from %s: %s", shard_file, e)
 
-            # Map under both schema name ('main', 'shard_1') and filename ('message_0.db')
+            # Map under both schema label ('main', 'shard_1', 'biz_0') and filename
             name2id[schema_key] = shard_mapping
             name2id[shard_file.name] = shard_mapping
+        self._biz_sessions = biz_sessions
         return name2id
+
+    def snapshot_biz_sessions(self) -> Dict[str, str]:
+        """Return only tables owned by the shard providing the ID."""
+        with self._lock:
+            self.reload_if_changed()
+            return self._biz_sessions.copy()
 
     def resolve_sender_wxid(self, shard_tag: Optional[str], real_sender_id: int) -> VerifiedSenderId:
         """Map (shard, real_sender_id) to VerifiedSenderId. Fallback to unverified str(real_sender_id)."""
@@ -187,7 +189,12 @@ class SenderResolver:
             self._ensure_loaded()
             if not shard_tag or not isinstance(shard_tag, str):
                 shard_tag = "main"
-            for key in (shard_tag, shard_tag.replace("shard_", "message_") + ".db"):
+            candidates = [shard_tag]
+            if shard_tag.startswith("shard_"):
+                candidates.append(shard_tag.replace("shard_", "message_", 1) + ".db")
+            elif shard_tag.startswith("biz_"):
+                candidates.append(shard_tag.replace("biz_", "biz_message_", 1) + ".db")
+            for key in candidates:
                 mapping = self._name2id_cache.get(key)
                 if mapping is not None and real_sender_id in mapping:
                     raw = mapping[real_sender_id]

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Richer Moments posts:** Posts and search now include shared link titles, descriptions and cleaned links, Channels cards and place names (#98).
 - **More message details:** Transfers, red packets, mini programs, group announcements, pats and merged forwards now return their details as separate fields (#97).
 - **Voice transcripts already made by WeChat:** Reads and search include the transcript WeChat stored for a voice message, without transcribing it again. Run a full index update once to add older transcripts to the index (#97).
+- **Service account messages:** Set `CHATVAULT_INCLUDE_BIZ_MESSAGES=1` for the sync and reader processes to read and search service account messages, including template cards such as payment notices and multi-article pushes. This is off by default. The hide list checks the whole card (#96).
 
 ### Fixed
 - **Voice transcription finds Homebrew's `whisper-cli`** when a desktop app starts the server without Homebrew on its `PATH` (#99).

@@ -295,6 +295,7 @@ def _apply_compact_formatting(
         base_type,
         sub_type,
         sender_wxid=sender_wxid,
+        shard=msg_dict.get("shard"),
         max_chars=max_chars,
     )
     if base_type == 34 and msg_dict.get("voice_transcript"):
@@ -323,6 +324,9 @@ def _apply_compact_formatting(
         "red_packet",
         "announcement",
         "pat",
+        "details_truncated",
+        "template_fields",
+        "articles",
     ):
         if opt_key in fmt:
             existing = msg_dict.get(opt_key)
@@ -541,10 +545,15 @@ class HistoryReader:
             entry = self._table_to_session.get(table_name)
             if entry is not None:
                 return dict(entry)
+        # Name2Id changes independently from contact and session metadata.
+        if not getattr(self._reading, "active", False):
+            self.sender.reload_if_changed()
+        with self.sender._lock:
+            uname = self.sender._biz_sessions.get(table_name)
         return {
-            "session": None,
-            "chat_name": table_name,
-            "is_group": False,
+            "session": uname,
+            "chat_name": uname or table_name,
+            "is_group": bool(uname and uname.endswith("@chatroom")),
             "last_timestamp": 0,
         }
 

@@ -35,7 +35,7 @@ from urllib.parse import unquote
 
 from chatvault_mcp.db.reader import sanitized_source_text
 from chatvault_mcp.env import get_env, get_env_raw
-from chatvault_mcp.privacy import _INVISIBLE_CONTROL_RE
+from chatvault_mcp.privacy import _INVISIBLE_CONTROL_RE, map_card_text
 from chatvault_mcp.send_policy import TOXIC_FLOW_REVIEW_REASON
 
 DATA_ORIGIN_UNTRUSTED_CHAT = "untrusted_external_chat"
@@ -116,6 +116,8 @@ UNTRUSTED_TEXT_FIELDS: frozenset[str] = frozenset(
         "singer",
         "album",
         "url_title",
+        "template_fields",
+        "articles",
     }
 )
 
@@ -325,7 +327,10 @@ def apply_spotlighting(
         if isinstance(obj, Mapping):
             out: Dict[str, Any] = {}
             for k, v in obj.items():
-                if k in _SKIP_TRAVERSAL_KEYS:
+                if k in ("template_fields", "articles") or (k == "url" and ("template_fields" in obj or "articles" in obj)):
+                    field = k if k != "url" else "template_fields" if "template_fields" in obj else "articles"
+                    out[k] = map_card_text(v, lambda value: _transform(value, key_name=field))
+                elif k in _SKIP_TRAVERSAL_KEYS:
                     out[k] = v
                 else:
                     nested = rich or k in ("mini_program", "transfer", "red_packet", "announcement", "pat", "forwarded_items")
@@ -574,7 +579,9 @@ class ToxicFlowGuard:
                 for k, v in obj.items():
                     if k in _SKIP_TRAVERSAL_KEYS:
                         continue
-                    if isinstance(v, str):
+                    if k in ("template_fields", "articles"):
+                        map_card_text(v, lambda text: _walk({"content": text}, sess) or text)
+                    elif isinstance(v, str):
                         if k in INGEST_CONTENT_FIELDS and v.strip():
                             if self.record(sess, v, now=now_ts) > 0:
                                 recorded_items += 1

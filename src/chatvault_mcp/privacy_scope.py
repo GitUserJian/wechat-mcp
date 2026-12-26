@@ -608,6 +608,16 @@ class SessionMetaIndex:
             else:
                 meta_map[tbl] = canon_entry
 
+        # A sender ID alone cannot establish names or tags. Hide a backfilled
+        # service chat before disclosing its existence, summary or hit counts.
+        snapshot_biz = getattr(sender, "snapshot_biz_sessions", None)
+        if callable(snapshot_biz):
+            for table, uid in snapshot_biz().items():
+                if uid not in contact_cache:
+                    entry = meta_map.setdefault(uid, {"username": uid, "is_contact": False})
+                    entry["unverified_biz"] = True
+                    meta_map[table] = entry
+
         person_name_index = (policy or PrivacyPolicy()).build_name_meta_index(meta_map)
         all_name_index = _build_all_name_index(meta_map)
         index = cls(meta_map, name_index=person_name_index, all_name_index=all_name_index)
@@ -684,6 +694,8 @@ def is_session_excluded(
         return False
     meta_map, _, _ = _unwrap_meta(meta)
     entry = meta_map.get(session_id) or {}
+    if entry.get("unverified_biz"):
+        return True
     resolved_is_group = (
         is_group
         if is_group is not None
@@ -1578,8 +1590,8 @@ def filter_index_hit(
     out = dict(hit)
     if hit.get("source_kind") == "chat":
         mapping, names, _ = _unwrap_meta(meta)
-        metadata = hit.get("metadata") or {}
-        message = {"type": metadata.get("type"), "sub_type": metadata.get("sub_type"), "title": None}
+        metadata = hit.get("metadata") if isinstance(hit.get("metadata"), Mapping) else {}
+        message = {"type": metadata.get("type"), "sub_type": metadata.get("sub_type"), "title": None, "shard": metadata.get("shard")}
         if str(message["type"]) == "49" and hasattr(type(reader), "enrich_payment"):
             message["server_id"] = metadata.get("server_id")
             message["content"] = hit.get("text") or hit.get("content") or ""
@@ -1911,6 +1923,34 @@ def _history_counts(reader: Any, policy: PrivacyPolicy) -> Dict[str, Any]:
                     if is_session_excluded(policy, table, meta):
                         continue
                     name = table.replace('"', '""')
+                    if not policy.is_empty and label.startswith("biz_"):
+                        # Cards can name hidden participants independent of the sender.
+                        from chatvault_mcp.db.decompress import decompress_content
+
+                        session = str((meta.meta_map.get(table) or {}).get("username") or "")
+                        if not session:
+                            continue
+                        columns = {row[1].lower() for row in db.execute(f'PRAGMA main.table_info("{name}")')}
+                        ct_col = "WCDB_CT_message_content" if "wcdb_ct_message_content" in columns else "NULL"
+                        compressed_col = "compress_content" if "compress_content" in columns else "NULL"
+                        for rid, ts, raw, ct, compressed, sid, kind in db.execute(
+                            f'SELECT real_sender_id, create_time, message_content, {ct_col}, {compressed_col}, '
+                            f'server_id, local_type '
+                            f'FROM main."{name}"'
+                        ):
+                            actor, display = reader.sender.resolve(label, rid or 0)
+                            msg = {"shard": label, "session": session, "sender_wxid": actor, "sender": display,
+                                   "content": decompress_content(raw, ct, compressed), "server_id": sid,
+                                   "type": (kind or 0) & 0xFFFFFFFF, "sub_type": (kind or 0) >> 32}
+                            if msg["type"] == 49:
+                                reader.enrich_payment(msg, session)
+                            if policy.filter_message(msg, meta.meta_map, _name_index=meta.name_index) is None:
+                                continue
+                            total += 1
+                            if ts and ts > 0:
+                                first = min(first or ts, ts)
+                                last = max(last or ts, ts)
+                        continue
                     for rid, count, lo, hi in db.execute(
                         f'SELECT real_sender_id, COUNT(*), MIN(CASE WHEN create_time>0 THEN create_time END), '
                         f'MAX(create_time) FROM main."{name}" GROUP BY real_sender_id'

@@ -27,18 +27,40 @@ import sqlite3
 import threading
 from typing import Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
+from chatvault_mcp.env import include_biz_messages
 from chatvault_mcp.platform.fs import register_replace_suspender
 from chatvault_mcp.privacy import redact_sensitive
 
 logger = logging.getLogger("chatvault_mcp.db.shards")
 
 _EAGER_VIEW_THRESHOLD = 32
+_BIZ_OPTIONAL_COLUMNS = ("source", "compress_content", "WCDB_CT_message_content", "status", "sort_seq")
 _SHARD_NUM_RE = re.compile(r"message_([0-9]+)\.db")
+_BIZ_SHARD_NUM_RE = re.compile(r"biz_message_([0-9]+)\.db")
 
 
 def md5_table(username: str) -> str:
     """Generate Msg_<hash> table name from talker username."""
     return "Msg_" + hashlib.md5(username.encode("utf-8")).hexdigest()
+
+
+def discover_message_shards(directory: Path) -> List[Path]:
+    """Share file order and labels between SQLite views and sender resolution."""
+    include_biz = include_biz_messages()
+    candidates = []
+    try:
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                biz = entry.name.startswith("biz_")
+                if biz and not include_biz:
+                    continue
+                match = (_BIZ_SHARD_NUM_RE if biz else _SHARD_NUM_RE).fullmatch(entry.name)
+                if match and entry.is_file(follow_symlinks=False):
+                    digits = match.group(1)
+                    candidates.append((biz, int(digits), len(digits), Path(entry.path)))
+    except FileNotFoundError:
+        return []
+    return [p for _, _, _, p in sorted(candidates)]
 
 
 class SnapshotUnstable(sqlite3.OperationalError):
@@ -66,6 +88,9 @@ def _shard_label(shard_path: Path, fallback_idx: int) -> str:
     if m:
         num = int(m.group(1))
         return "main" if num == 0 else f"shard_{num}"
+    bm = _BIZ_SHARD_NUM_RE.fullmatch(shard_path.name)
+    if bm:
+        return f"biz_{bm.group(1)}"
     return f"shard_{fallback_idx}"
 
 
@@ -127,18 +152,8 @@ class ShardManager:
                     self._pin_fresh = False
 
     def discover_shards(self) -> List[Path]:
-        """Discover sorted message_0.db ... message_N.db files."""
-        if not self.message_dir.exists():
-            return []
-
-        candidates = []
-        for p in self.message_dir.glob("message_*.db"):
-            m = re.fullmatch(r"message_([0-9]+)\.db", p.name)
-            if m and not p.is_symlink():
-                candidates.append((int(m.group(1)), p))
-
-        candidates.sort(key=lambda x: x[0])
-        return [p for _, p in candidates]
+        """Discover sorted message_0..N.db and biz_message_0..N.db files."""
+        return discover_message_shards(self.message_dir)
 
     def _open_ro_shard(self, shard_path: Path) -> Optional[sqlite3.Connection]:
         """Open a standalone read-only connection to a single shard, skipping corrupted DBs."""
@@ -150,6 +165,14 @@ class ShardManager:
                 check_same_thread=False,
             )
             conn.row_factory = sqlite3.Row
+            if shard_path.name.startswith("biz_message_"):
+                # Standalone overflow readers do not use the attached union views.
+                for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'Msg_*'"):
+                    table = '"' + name.replace('"', '""') + '"'
+                    present = {row[1].lower() for row in conn.execute(f"PRAGMA main.table_info({table})")}
+                    missing = [f"NULL AS {col}" for col in _BIZ_OPTIONAL_COLUMNS if col.lower() not in present]
+                    if missing:
+                        conn.execute(f'CREATE TEMP VIEW {table} AS SELECT *, {", ".join(missing)} FROM main.{table}')
             conn.execute("PRAGMA query_only = ON;")
             conn.execute("SELECT 1 FROM sqlite_master LIMIT 1;").fetchone()
             return conn
@@ -179,15 +202,18 @@ class ShardManager:
         if not columns:
             raise sqlite3.DatabaseError("Incompatible message shard columns")
         projection = ", ".join('"' + name.replace('"', '""') + '"' for name in columns)
+        # A legacy shard must not remove an optional column from every other source.
+        optional = ["packed_info_data"]
+        if any(self._shard_labels[s].startswith("biz_") for s in owner_schemas):
+            optional += _BIZ_OPTIONAL_COLUMNS
+        optional = [col for col in dict.fromkeys(optional) if col.lower() not in common]
         selects = []
         for schema, layout in zip(owner_schemas, layouts):
-            extra = ""
-            if "packed_info_data" not in common:
-                packed = "packed_info_data" if "packed_info_data" in {c.lower() for c in layout} else "NULL"
-                extra = f", {packed} AS packed_info_data"
-            selects.append(
-                f"""SELECT {projection}{extra}, '{self._shard_labels[schema]}' AS _shard FROM {schema}."{safe_tname}" """
-            )
+            fields = projection
+            present = {name.lower() for name in layout}
+            for col in optional:
+                fields += f", {col}" if col.lower() in present else f", NULL AS {col}"
+            selects.append(f"""SELECT {fields}, '{self._shard_labels[schema]}' AS _shard FROM {schema}."{safe_tname}" """)
         union_sql = " UNION ALL ".join(selects)
         if self._query_only_enabled:
             conn.execute("PRAGMA query_only = OFF;")

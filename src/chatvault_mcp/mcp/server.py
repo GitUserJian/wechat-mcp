@@ -717,6 +717,10 @@ def create_mcp_server(
         kept = [messages[i] for i in kept_indices]
         if len(kept) == 1 and used > budget:
             single = dict(kept[0])
+            if "template_fields" in single or "articles" in single:
+                for key in ("template_fields", "articles", "url", "title"):
+                    single.pop(key, None)
+                single["details_truncated"] = True
             # Remove optional duplicate payloads before shortening the only remaining message.
             extras = ("forwarded_items", "item_count", "mini_program", "transfer", "red_packet",
                       "announcement", "pat", "voice_transcript")

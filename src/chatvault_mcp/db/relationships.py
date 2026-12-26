@@ -599,9 +599,17 @@ class RelationshipAnalyzer:
             if not discovered:
                 return False, set(), {}, {}
             shards.get_connection()
-            dm_table_names: Set[str] = set(shards._table_shards.keys())
+            # Push notifications are not personal interactions, even when the
+            # service has a contact entry without the usual official-account flag.
+            dm_table_names = {
+                table for table, schemas in shards._table_shards.items()
+                if any(not shards._shard_labels[s].startswith("biz_") for s in schemas)
+            }
             if shards._overflow_shards:
-                dm_table_names.update(shards.get_overflow_tables().keys())
+                dm_table_names.update(
+                    table for table, entries in shards.get_overflow_tables().items()
+                    if any(not label.startswith("biz_") for label, _ in entries)
+                )
 
         self.reader.sender.reload_if_changed()
         name2id_snap = self.reader.sender.snapshot_name2id()
@@ -655,7 +663,7 @@ class RelationshipAnalyzer:
                 sources.append((conn, schema, shard_labels.get(schema, schema)))
         for label, oconn in overflow_tables.get(table_name, ()):
             sources.append((oconn, None, label))
-        return sources
+        return [src for src in sources if not src[2].startswith("biz_")]
 
     @staticmethod
     def _empty_dm_stats() -> Dict[str, Any]:

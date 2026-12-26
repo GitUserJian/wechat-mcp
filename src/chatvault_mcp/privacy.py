@@ -110,6 +110,13 @@ class PaymentInfo(dict):
     parties: dict[str, str]
 
 
+class CardPreview(str):
+    """Keep the original card for policy checks even when the preview was truncated."""
+
+    __slots__ = ("source",)
+    source: str
+
+
 class NoticePreview(str):
     """Keep participant IDs of a system notice until the compact text is authorized."""
 
@@ -546,6 +553,11 @@ def _parse_entries(raw: Any) -> Tuple[str, ...]:
     return tuple(items)
 
 
+def is_regular_message_shard(shard: Any) -> bool:
+    """Only known file labels establish that a share belongs to ordinary history."""
+    return isinstance(shard, str) and (shard == "main" or re.fullmatch(r"shard_[0-9]+", shard) is not None)
+
+
 def _is_group_session_id(session_id: str) -> bool:
     low = (session_id or "").strip().lower()
     return low.endswith(_GROUP_SUFFIXES)
@@ -876,12 +888,7 @@ class PrivacyPolicy:
         """Match known participants and remaining plain-text mentions in a group record."""
         if any(self._is_person_excluded(uid, name, meta, index, room) for uid, name in people):
             return True
-        cached = getattr(self, "_hidden_keys", None)
-        if cached is None or cached[0] is not index:
-            keys = {key for key in index if self._is_person_excluded("", key, meta, index)}
-            cached = index, keys | getattr(self, "_contacts_norm")
-            object.__setattr__(self, "_hidden_keys", cached)
-        hidden = _names_in_room(cached[1], room)
+        hidden = self._hidden_names(index, meta, room)
         if not hidden:
             return False
         visible: Dict[str, set[str]] = {}
@@ -889,6 +896,35 @@ class PrivacyPolicy:
             if uid in meta:
                 visible.setdefault(uid, _names_in_room(_person_names(meta[uid]), room)).add(_plain_text(name) or uid)
         return any(_names_hidden_person(text, hidden, visible.values()) for text in texts)
+
+    def _hidden_names(self, index, meta, room: str) -> set[str]:
+        cached = getattr(self, "_hidden_keys", None)
+        if cached is None or cached[0] is not index:
+            keys = {key for key in index if self._is_person_excluded("", key, meta, index)}
+            cached = index, keys | getattr(self, "_contacts_norm")
+            object.__setattr__(self, "_hidden_keys", cached)
+        return _names_in_room(cached[1], room)
+
+    def _card_hidden(self, source: str, meta, index, sid: str) -> bool:
+        """Treat a notification as one unit, including fields omitted from its preview."""
+        from chatvault_mcp.db.message_format import _safe_parse_xml
+
+        root = _safe_parse_xml(source)
+        if root is None:
+            return True
+        hidden = self._hidden_names(index, meta, sid) | set(self._groups_norm)
+        for node in root.iter():
+            for value in (node.text, node.tail, *node.attrib.values()):
+                if not value or not value.strip():
+                    continue
+                text = _plain_text(_unescape_bounded(value))
+                # A verified service can share its display name with a hidden contact.
+                if (node.tag == "display_name" and value == node.text and sid in meta
+                        and text in _person_names(meta[sid])):
+                    continue
+                if text in hidden or _names_hidden_person(text, hidden, ()):
+                    return True
+        return False
 
     def filter_record_xml(self, text: str, meta, index) -> Optional[Element]:
         return _clean_record_xml(text, lambda node: self.record_author_hidden(*_forward_sources(node), meta, index))[0]
@@ -970,9 +1006,24 @@ class PrivacyPolicy:
                 for uid, name in payment.parties.items()
             ):
                 return None
+        if str(msg.get("shard") or "").startswith("biz_"):
+            if (
+                not meta or not meta.get("is_contact", True)
+                or str(meta.get("username") or sid).startswith("Msg_")
+                or not sender_wxid or not getattr(msg.get("sender_wxid"), "verified", sender_wxid in meta_lookup)
+            ):
+                return None
 
         out = dict(msg)
         content = out.get("content")
+        source = content.source if isinstance(content, (ForwardPreview, CardPreview, QuotePreview)) else content
+        # A restored message inherits the revoke row's label, not its source.
+        shard = None if msg.get("restored_from_recall") else msg.get("shard")
+        if not is_regular_message_shard(shard) and isinstance(source, str) and "<mmreader" in source.lower():
+            if self._card_hidden(source, meta_lookup, name_index, sid):
+                return None
+        elif "template_fields" in msg or "articles" in msg:
+            return None  # Service-only fields require the original card evidence.
         source = content.source if isinstance(content, ForwardPreview) else content
 
         def excluded(value: str) -> bool:
@@ -1030,7 +1081,7 @@ class PrivacyPolicy:
             out["content"] = str(content)
             if source != content.source:
                 quote_modified = True
-                fmt = format_message_for_agent(source, 49, 57)
+                fmt = format_message_for_agent(source, 49, 57, shard=shard)
                 out["content"] = str(fmt["text"])
                 if not quote_redacted and quoted_obj is not None:
                     out["quoted"] = fmt.get("quoted")
@@ -1069,7 +1120,7 @@ class PrivacyPolicy:
                 if not removed and isinstance(quoted_obj, Mapping):
                     from chatvault_mcp.db.message_format import format_message_for_agent
 
-                    out["quoted"] = format_message_for_agent(cleaned, 49, 57).get("quoted")
+                    out["quoted"] = format_message_for_agent(cleaned, 49, 57, shard=shard).get("quoted")
 
         if (
             not quote_redacted
@@ -1120,15 +1171,17 @@ class PrivacyPolicy:
                     if "snippet" in sanitized and isinstance(sanitized.get("snippet"), str):
                         sanitized["snippet"] = "撤回了一条消息"
                     return sanitized
+        # Judge the original XML, so a compact card gives the same answer as the raw message.
+        source = content.source if isinstance(content, (CardPreview, NoticePreview)) else str(content or "")
         source_ids = None
         if isinstance(content, MiniProgramPreview):
             source_ids = content.source_ids
         elif out.get("type") in (49, "49", None) and isinstance(content, str) and (
             str(out.get("sub_type")) in ("33", "36")
-            or out.get("sub_type") in (None, 0, "0") and _MINI_PROGRAM_RE.search(content)
+            or out.get("sub_type") in (None, 0, "0") and _MINI_PROGRAM_RE.search(source)
         ):
             try:
-                source_ids = mini_program_sources(_parse_envelope(content), out.get("sub_type"))
+                source_ids = mini_program_sources(_parse_envelope(source), out.get("sub_type"))
             except (ParseError, ExpatError, ValueError, RecursionError):
                 return None
         if source_ids is not None:
@@ -1136,10 +1189,8 @@ class PrivacyPolicy:
                 return None
             return out
 
-        compact = isinstance(content, NoticePreview)
-        source = content.source if compact else str(content or "")
         is_notice = (
-            compact or str(out.get("sub_type")) in ("62", "87", "2000", "2001")
+            isinstance(content, NoticePreview) or str(out.get("sub_type")) in ("62", "87", "2000", "2001")
             or str(out.get("type")) != "1" and _NOTICE_APP_RE.search(source)
             or (is_grp or _is_group_session_id(sid)) and out.get("type") in (10000, 10002)
         )
@@ -1413,6 +1464,20 @@ def redact_data(data: Any) -> Any:
     return data
 
 
+def map_card_text(value: Any, transform: Callable[[str], str], *, dynamic_keys: bool = False) -> Any:
+    """Visit all external strings, including the template's user-defined field names."""
+    if isinstance(value, str):
+        return transform(value)
+    if isinstance(value, list):
+        return [map_card_text(item, transform) for item in value]
+    if isinstance(value, dict):
+        return {
+            (transform(key) if dynamic_keys else key): map_card_text(item, transform, dynamic_keys=key == "fields")
+            for key, item in value.items()
+        }
+    return value
+
+
 def redact_message(
     msg: Mapping[str, Any],
     *,
@@ -1438,6 +1503,11 @@ def redact_message(
                   "pat", "announcement", "quoted"):
         if field in copied:
             copied[field] = scrub(copied[field])
+
+    for key in ("template_fields", "articles", "url"):
+        if key in copied:
+            copied[key] = map_card_text(copied[key], scrub)
+
     media_text = copied.get("media_text")
     if isinstance(media_text, dict) and "text" in media_text:
         media_text["text"] = scrub(media_text["text"])
