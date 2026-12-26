@@ -64,6 +64,7 @@ from chatvault_mcp.db.media_crypto import (
 )
 from chatvault_mcp.db.media_output import MediaScope, publish_media
 from chatvault_mcp.db.opus_audio import OPUS_HEADER_BYTES, is_opus_raw_v1
+from chatvault_mcp.db.packed import _protobuf_bytes
 from chatvault_mcp.db.reader import HistoryReader
 from chatvault_mcp.db.shards import md5_table
 from chatvault_mcp.db.wxgf import decode_wxgf
@@ -203,44 +204,6 @@ def _int_text(root: ET.Element, xpath: str) -> int:
         return int((root.findtext(xpath) or "").strip() or 0)
     except (TypeError, ValueError):
         return 0
-
-
-def _protobuf_bytes(data: bytes, field: int) -> bytes:
-    """Read a single length-delimited field, validating the entire enclosing message."""
-    pos = 0
-
-    def varint() -> int:
-        nonlocal pos
-        value = 0
-        for shift in range(0, 64, 7):
-            byte = data[pos]
-            pos += 1
-            if (shift == 63 and byte > 1) or (shift and byte == 0):
-                raise ValueError
-            value |= (byte & 127) << shift
-            if byte < 128:
-                return value
-        raise ValueError
-
-    result = None
-    while pos < len(data):
-        number, wire = divmod(varint(), 8)
-        if not 0 < number < 2**29 or (number == field and (wire != 2 or result is not None)):
-            raise ValueError
-        if wire == 0:
-            varint()
-        elif wire in (1, 5):
-            pos += 8 if wire == 1 else 4
-        elif wire == 2:
-            length = varint()
-            if number == field:
-                result = data[pos:pos + length]
-            pos += length
-        else:
-            raise ValueError
-    if pos != len(data) or result is None:
-        raise ValueError
-    return result
 
 
 def _packed_media_id(blob: bytes | None, kind: str) -> str:

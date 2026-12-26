@@ -31,6 +31,7 @@ import unicodedata
 from chatvault_mcp.cursors import InvalidCursor
 from chatvault_mcp.db.decompress import MAX_CONTENT_BYTES, _decode_content
 from chatvault_mcp.db.message_format import extract_reply_to_server_id
+from chatvault_mcp.db.packed import extract_voice_transcript, voice_column
 from chatvault_mcp.db.reader import MSG_TYPE_NAMES, HistoryReader, fmt_time, resolve_source
 from chatvault_mcp.db.shards import consistent_read, md5_table
 from chatvault_mcp.db.threads import is_noise_message
@@ -435,6 +436,7 @@ class TimelineReader:
         if fixed_shard is None:
             order_sql += f", COALESCE(_shard, 'main') {dir_sql}"
             cols += ", _shard"
+        cols += f", {voice_column(conn, from_table)} AS _voice"
         where = "WHERE " + " AND ".join(base_clauses) if base_clauses else ""
         filtered = sender_norm or query_norm or privacy_policy or exclude_noise
         # Sort once. A raw-row limit could let another chat advance the global
@@ -460,7 +462,11 @@ class TimelineReader:
                     r["message_content"], r["WCDB_CT_message_content"], r["compress_content"],
                     max_bytes=max_content_bytes,
                 )
-                if prefilter and query_norm not in decoded.casefold():
+                packed = r["_voice"]
+                transcript = extract_voice_transcript(packed, max_content_bytes) if packed else None
+                if prefilter and query_norm not in decoded.casefold() and not (
+                    transcript and query_norm in transcript.casefold()
+                ):
                     continue
                 msg = self._row_to_message(
                     r,
@@ -470,6 +476,10 @@ class TimelineReader:
                     is_group=is_group,
                     forced_shard=fixed_shard,
                 )
+                if transcript:
+                    msg["voice_transcript"] = transcript
+                if msg["type"] == 49:
+                    self.reader.enrich_payment(msg, session)
                 if privacy_policy is not None:
                     filtered_msg = privacy_policy.filter_message(
                         msg,
@@ -491,12 +501,10 @@ class TimelineReader:
                         noise_keys_out.append(_message_key(msg))
                     continue
                 if query_norm is not None:
-                    haystack = (
-                        redact_message(msg, redact_urls=redact_urls)[0].get("content", "")
-                        if redact_for_query
-                        else msg.get("content", "")
-                    )
-                    if query_norm not in str(haystack or "").casefold():
+                    visible = redact_message(msg, redact_urls=redact_urls)[0] if redact_for_query else msg
+                    if query_norm not in visible["content"].casefold() and (
+                        query_norm not in visible.get("voice_transcript", "").casefold()
+                    ):
                         continue
                 matched.append(msg)
                 if len(matched) >= need_count:

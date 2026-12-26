@@ -41,14 +41,17 @@ from chatvault_mcp.db.decompress import (
     truncate_utf8_bytes,
 )
 from chatvault_mcp.db.message_format import (
+    _TRANSFER_SUBTYPE_LABELS,
+    extract_app_type,
     extract_match_snippet,
     extract_reply_to_server_id,
     format_message_for_agent,
 )
+from chatvault_mcp.db.packed import extract_voice_transcript, voice_column
 from chatvault_mcp.db.sender import SenderResolver
 from chatvault_mcp.db.shadow_search import Coverage, ShadowSearch
 from chatvault_mcp.db.shards import ShardManager, SnapshotUnstable, consistent_read, md5_table
-from chatvault_mcp.privacy import redact_sensitive, strip_invisible_controls
+from chatvault_mcp.privacy import PaymentInfo, redact_sensitive, strip_invisible_controls
 
 logger = logging.getLogger("chatvault_mcp.db.reader")
 
@@ -230,6 +233,20 @@ def _message_key(item: tuple[Any, str]) -> tuple[int, int, int, int, str]:
     return row[5] or 0, row[3] or 0, row[0] or 0, row[1] or 0, shard
 
 
+_RED_ENVELOPE_STATUS_LABELS: Dict[int, str] = {
+    1: "可领取",
+    2: "已领取",
+    3: "已领完",
+    4: "已过期",
+}
+
+_RED_ENVELOPE_RECEIVE_LABELS: Dict[int, str] = {
+    0: "未领取",
+    1: "已领取",
+    2: "已领完",
+}
+
+
 def _ordered_window(
     sources: List[Tuple[sqlite3.Connection, str, Optional[str], str]],
     position: tuple | None,
@@ -248,11 +265,12 @@ def _ordered_window(
             where = f"WHERE ({fields}) {'<' if earlier else '>'} (?, ?, ?, ?, ?)"
             params = (() if forced is None else (forced,)) + position
         order = _message_order(earlier, attached=forced is None)
+        packed_col = voice_column(db, table)
         rows = db.execute(
             f"""
             SELECT local_id, server_id, local_type, sort_seq, real_sender_id,
                    create_time, status, source, message_content, compress_content,
-                   WCDB_CT_message_content, {shard}
+                   WCDB_CT_message_content, {shard}, {packed_col}
             FROM {table} {where} {order} LIMIT ?;
             """,
             (*params, size),
@@ -279,6 +297,8 @@ def _apply_compact_formatting(
         sender_wxid=sender_wxid,
         max_chars=max_chars,
     )
+    if base_type == 34 and msg_dict.get("voice_transcript"):
+        fmt["text"] = f"{fmt['text']} {msg_dict['voice_transcript']}"
     msg_dict["content"] = fmt["text"]
     msg_dict["content_kind"] = fmt["kind"]
     msg_dict["is_compact_summary"] = fmt["is_compact_summary"]
@@ -296,9 +316,22 @@ def _apply_compact_formatting(
         "call_outcome",
         "call_status",
         "call_duration_sec",
+        "mini_program",
+        "forwarded_items",
+        "item_count",
+        "transfer",
+        "red_packet",
+        "announcement",
+        "pat",
     ):
         if opt_key in fmt:
-            msg_dict[opt_key] = fmt[opt_key]
+            existing = msg_dict.get(opt_key)
+            if isinstance(existing, PaymentInfo):
+                # A page with recalls compacts raw DB rows after the payment snapshot was applied.
+                for key, value in fmt[opt_key].items():
+                    existing.setdefault(key, value)
+            else:
+                msg_dict[opt_key] = fmt[opt_key]
     return fmt
 
 
@@ -319,6 +352,7 @@ class HistoryReader:
         self.msg_dir = self.db_dir / "message"
         self.fts_db = self.msg_dir / "message_fts.db"
         self.contact_db = self.db_dir / "contact" / "contact.db"
+        self.general_db = self.db_dir / "general" / "general.db"
         self.session_db = self.db_dir / "session" / "session.db"
         self.shards = ShardManager(self.msg_dir)
         self.sender = SenderResolver(self.db_dir)
@@ -380,6 +414,7 @@ class HistoryReader:
         try:
             for _ in range(_READ_ATTEMPTS):
                 self.sender.reload_if_changed()
+                self._reading.payments = None
                 before = self.sender._source_state, session_state()
                 try:
                     result = read()
@@ -387,12 +422,15 @@ class HistoryReader:
                     if before == (self.sender._compute_source_state(), session_state()):
                         raise
                     continue
+                if self._reading.payments is not None and self._reading.payment_state != self._payment_state():
+                    continue
                 if before == (self.sender._compute_source_state(), session_state()):
                     if self.shards.pin_is_stale():
                         break
                     return result
             raise SnapshotUnstable("Databases kept changing during the read. Try again.")
         finally:
+            self._reading.payments = None
             self._reading.active = False
 
     def invalidate_caches(self) -> None:
@@ -1004,10 +1042,88 @@ class HistoryReader:
             "candidates": cleaned,
         }
 
+    def _payment_state(self) -> tuple:
+        return self.shards._shard_fingerprints([self.general_db, Path(str(self.general_db) + "-wal")])
+
+    def _load_payments(self) -> dict:
+        """Read both optional tables in one snapshot, once per consistent read."""
+        path = self.general_db
+        if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
+            return {}
+        payments = {}
+        try:
+            with contextlib.closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.2)) as db:
+                db.execute("BEGIN")
+                for subtype, table in ((2000, "transferTable"), (2001, "redEnvelopeTable")):
+                    columns = {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
+                    if not {"message_server_id", "session_name"} <= columns:
+                        continue
+                    fields = (
+                        ("second_message_server_id", "pay_sub_type", "pay_receiver", "pay_payer")
+                        if subtype == 2000 else ("sender_user_name", "hb_status", "receive_status")
+                    )
+                    projection = ", ".join(name if name in columns else "NULL" for name in fields)
+                    for session, sid, *values in db.execute(
+                        f"SELECT session_name, message_server_id, {projection} FROM {table}"
+                    ):
+                        if not isinstance(session, str) or not 0 < len(session) <= 256:
+                            continue
+                        ids = (sid, values[0]) if subtype == 2000 else (sid,)
+                        for server_id in set(ids):
+                            if type(server_id) is int and server_id > 0:
+                                key = (session, subtype, server_id)
+                                payments[key] = values if key not in payments else None
+        except (sqlite3.Error, OSError):
+            return {}
+        return payments
+
+    def enrich_payment(self, msg: dict, session: str) -> None:
+        subtype = msg.get("sub_type")
+        if not subtype:
+            source = msg.get("content") or ""
+            source = getattr(source, "source", source)
+            if "<wcpayinfo" in source:
+                subtype = extract_app_type(source)
+        if subtype not in (2000, 2001) or not msg.get("server_id") or not session:
+            return
+        if getattr(self._reading, "payments", None) is None:
+            self._reading.payment_state = self._payment_state()
+            self._reading.payments = self._load_payments()
+        row = self._reading.payments.get((session, subtype, msg["server_id"]))
+        if not row:
+            return
+        key = "transfer" if subtype == 2000 else "red_packet"
+        info = PaymentInfo(msg.get(key) or {})
+        if subtype == 2000:
+            _, status, receiver, payer = row
+            if type(status) is int and status in _TRANSFER_SUBTYPE_LABELS:
+                info.update(status=_TRANSFER_SUBTYPE_LABELS[status], pay_sub_type=status)
+            parties = {"receiver": receiver, "payer": payer}
+        else:
+            sender, status, received = row
+            if type(status) is int:
+                info["hb_status"] = status
+            if type(received) is int:
+                info["receive_status"] = received
+            label = _RED_ENVELOPE_RECEIVE_LABELS.get(received) or _RED_ENVELOPE_STATUS_LABELS.get(status)
+            if label:
+                info["status"] = label
+            parties = {"sender": sender}
+        info.parties = {}
+        for role, uid in parties.items():
+            if isinstance(uid, str) and 0 < len(uid.strip()) <= 256:
+                uid = uid.strip()
+                name = str(self.sender.resolve_display_name(uid))[:256]
+                info.parties[uid] = name
+                if subtype == 2000:
+                    info[role] = name
+        msg[key] = info
+
     def _rows_to_messages(
         self,
         tagged_rows: List[Tuple[Any, str]],
         *,
+        session: str = "",
         compact: bool = False,
         max_content_bytes: int = MAX_CONTENT_BYTES,
     ) -> Tuple[List[Dict[str, Any]], int]:
@@ -1028,6 +1144,7 @@ class HistoryReader:
             raw_type = r[2] or 0
             base_type = raw_type & 0xFFFFFFFF if raw_type > 0xFFFFFFFF else raw_type
             sub_type = (raw_type >> 32) & 0xFFFFFFFF if raw_type > 0xFFFFFFFF else 0
+            packed_info = r[12] if len(r) > 12 else None
 
             sender_wxid, sender_name, text = resolve_source(
                 self.sender, shard_tag, r[4] or 0, raw_type, decoded, compact=compact
@@ -1048,6 +1165,8 @@ class HistoryReader:
                 "status": r[6],
                 "shard": shard_tag,
             }
+            if base_type == 34 and (transcript := extract_voice_transcript(packed_info, max_content_bytes)):
+                msg_dict["voice_transcript"] = transcript
             if compact:
                 _apply_compact_formatting(
                     msg_dict, text, base_type, sub_type, sender_wxid
@@ -1056,6 +1175,10 @@ class HistoryReader:
                 reply_sid = extract_reply_to_server_id(text, sender_wxid=sender_wxid)
                 if reply_sid:
                     msg_dict["reply_to_server_id"] = reply_sid
+            if base_type == 34 and compact:
+                msg_dict["content"] = truncate_utf8_bytes(msg_dict["content"], max_content_bytes)
+            elif base_type == 49:
+                self.enrich_payment(msg_dict, session)
             messages.append(msg_dict)
         return messages, max_server_id
 
@@ -1286,12 +1409,13 @@ class HistoryReader:
                         values.extend(ids)
                     predicate = "WHERE " + " AND ".join(clauses) if clauses else ""
                     shard = "NULL" if forced else "_shard"
+                    packed_col = voice_column(db, f'"{source}"')
                     try:
                         cur = db.execute(
                             f"""
                             SELECT local_id, server_id, local_type, sort_seq, real_sender_id,
                                    create_time, status, source, message_content, compress_content,
-                                   WCDB_CT_message_content, {shard} AS _shard
+                                   WCDB_CT_message_content, {shard} AS _shard, {packed_col}
                             FROM "{source}" {predicate} {order_sql};
                             """,
                             values,
@@ -1331,10 +1455,11 @@ class HistoryReader:
                     logger.debug("Error querying message count: %s", e)
                     return empty_result
 
+                att_packed = voice_column(conn, f'"v_{tname}"')
                 query = f"""
                     SELECT local_id, server_id, local_type, sort_seq, real_sender_id,
                            create_time, status, source, message_content, compress_content,
-                           WCDB_CT_message_content, _shard
+                           WCDB_CT_message_content, _shard, {att_packed}
                     FROM "v_{tname}"
                     {att_where_sql}
                     {order_sql}
@@ -1358,6 +1483,7 @@ class HistoryReader:
                         att_clauses.append(att_pred[0])
                         att_params.extend(att_pred[1])
                     att_where_sql = ("WHERE " + " AND ".join(att_clauses)) if att_clauses else ""
+                    att_packed = voice_column(conn, f'"v_{tname}"')
                     try:
                         total_count += conn.execute(
                             f'SELECT COUNT(*) FROM "v_{tname}" {att_where_sql};', att_params
@@ -1366,7 +1492,7 @@ class HistoryReader:
                             f"""
                             SELECT local_id, server_id, local_type, sort_seq, real_sender_id,
                                    create_time, status, source, message_content, compress_content,
-                                   WCDB_CT_message_content, _shard
+                                   WCDB_CT_message_content, _shard, {att_packed}
                             FROM "v_{tname}"
                             {att_where_sql}
                             {order_sql}
@@ -1387,6 +1513,7 @@ class HistoryReader:
                         ov_clauses.append(ovf_preds[shard_tag][0])
                         ov_params.extend(ovf_preds[shard_tag][1])
                     ov_where_sql = ("WHERE " + " AND ".join(ov_clauses)) if ov_clauses else ""
+                    ov_packed = voice_column(oconn, f'"{tname}"')
                     try:
                         total_count += oconn.execute(
                             f'SELECT COUNT(*) FROM "{tname}" {ov_where_sql};', ov_params
@@ -1395,7 +1522,7 @@ class HistoryReader:
                             f"""
                             SELECT local_id, server_id, local_type, sort_seq, real_sender_id,
                                    create_time, status, source, message_content, compress_content,
-                                   WCDB_CT_message_content, NULL AS _shard
+                                   WCDB_CT_message_content, NULL AS _shard, {ov_packed}
                             FROM "{tname}"
                             {ov_where_sql}
                             {order_sql}
@@ -1417,7 +1544,7 @@ class HistoryReader:
                 tagged_rows = list(reversed(tagged_rows))
 
             messages, batch_max_sid = self._rows_to_messages(
-                tagged_rows, compact=compact, max_content_bytes=max_content_bytes
+                tagged_rows, session=username, compact=compact, max_content_bytes=max_content_bytes
             )
             max_server_id = max(since_id, batch_max_sid)
 
@@ -1457,7 +1584,7 @@ class HistoryReader:
                 next_position = _message_key(rows[limit - 1])
                 if next_position >= _message_key(rows[limit]):
                     raise sqlite3.DatabaseError("Ambiguous export position")
-            messages, _ = self._rows_to_messages(rows[:limit], compact=False)
+            messages, _ = self._rows_to_messages(rows[:limit], session=session, compact=False)
             return messages, next_position
 
     def message_revision(self) -> tuple:
@@ -1530,12 +1657,13 @@ class HistoryReader:
                 if type(server_id) is not int or not 0 < server_id <= 2**63 - 1:
                     return empty_ctx
                 for src_conn, tbl_expr, forced_shard, shard_col in sources:
+                    packed_col = voice_column(src_conn, tbl_expr)
                     try:
                         rows = src_conn.execute(
                             f"""
                             SELECT local_id, server_id, local_type, sort_seq, real_sender_id,
                                    create_time, status, source, message_content, compress_content,
-                                   WCDB_CT_message_content, {shard_col}
+                                   WCDB_CT_message_content, {shard_col}, {packed_col}
                             FROM {tbl_expr}
                             WHERE server_id = ?
                             LIMIT 2;
@@ -1553,6 +1681,7 @@ class HistoryReader:
                 target_ts = int(around_time)  # type: ignore[arg-type]
                 anchor_candidates: List[Tuple[Any, str]] = []
                 for src_conn, tbl_expr, forced_shard, shard_col in sources:
+                    packed_col = voice_column(src_conn, tbl_expr)
                     for cond, dir_sql in (
                         ("create_time <= ?", _message_order(True, attached=forced_shard is None)),
                         ("create_time >= ?", _message_order(False, attached=forced_shard is None)),
@@ -1562,7 +1691,7 @@ class HistoryReader:
                                 f"""
                                 SELECT local_id, server_id, local_type, sort_seq, real_sender_id,
                                        create_time, status, source, message_content, compress_content,
-                                       WCDB_CT_message_content, {shard_col}
+                                       WCDB_CT_message_content, {shard_col}, {packed_col}
                                 FROM {tbl_expr}
                                 WHERE {cond}
                                 {dir_sql}
@@ -1598,7 +1727,7 @@ class HistoryReader:
             if self.message_revision() != revision:
                 return {**empty_ctx, "incomplete": True}
             combined_tagged = [*before_pool, anchor, *after_pool]
-            msgs, _ = self._rows_to_messages(combined_tagged, compact=compact)
+            msgs, _ = self._rows_to_messages(combined_tagged, session=session, compact=compact)
             anchor_idx = len(before_pool)
             if 0 <= anchor_idx < len(msgs):
                 msgs[anchor_idx]["is_anchor"] = True
@@ -1743,10 +1872,11 @@ class HistoryReader:
                     streams = []
                     for src_conn, table, forced_shard in sources:
                         shard_column = "_shard" if forced_shard is None else "NULL"
+                        packed_col = voice_column(src_conn, table)
                         order = _message_order(True, attached=forced_shard is None)
                         sql = f"""
                             SELECT local_id, server_id, local_type, create_time, message_content,
-                                   compress_content, WCDB_CT_message_content, {shard_column}, real_sender_id, sort_seq
+                                   compress_content, WCDB_CT_message_content, {shard_column}, real_sender_id, sort_seq, {packed_col}
                             FROM {table} {sql_where} {order}
                         """
                         cur = stack.enter_context(contextlib.closing(src_conn.cursor()))
@@ -1779,29 +1909,22 @@ class HistoryReader:
                         else:
                             content = decomp_fn(mc, r[6], cc)
                         normalized = content.lower()
+                        transcript = extract_voice_transcript(r[10]) if r[10] else None
                         if coverage is not None:
-                            if type(r[0]) is int:
+                            if type(r[0]) is int and (not transcript or coverage.include_voice(r[0])):
                                 coverage.add(r[0], normalized)
                             else:
                                 coverage = None
-                        if query_lower not in normalized:
-                            continue
 
-                        sender_wxid, sender_name = resolve_sender(shard_tag, r[8] or 0, r[2] or 0, content)
-                        if not _sender_matches(sender_raw, sender_low, sender_wxid, sender_name):
+                        if query_lower not in normalized and not (transcript and query_lower in transcript.lower()):
                             continue
 
                         raw_type = r[2] or 0
-                        base_type = (
-                            raw_type & 0xFFFFFFFF
-                            if raw_type > 0xFFFFFFFF
-                            else raw_type
-                        )
-                        sub_type = (
-                            (raw_type >> 32) & 0xFFFFFFFF
-                            if raw_type > 0xFFFFFFFF
-                            else 0
-                        )
+                        base_type = raw_type & 0xFFFFFFFF if raw_type > 0xFFFFFFFF else raw_type
+                        sub_type = (raw_type >> 32) & 0xFFFFFFFF if raw_type > 0xFFFFFFFF else 0
+                        sender_wxid, sender_name = resolve_sender(shard_tag, r[8] or 0, r[2] or 0, content)
+                        if not _sender_matches(sender_raw, sender_low, sender_wxid, sender_name):
+                            continue
 
                         hit: Dict[str, Any] = {
                             "table": tname,
@@ -1823,25 +1946,28 @@ class HistoryReader:
                             "sender_wxid": sender_wxid,
                         }
 
+                        if transcript:
+                            hit["voice_transcript"] = transcript
+                            if not compact:
+                                hit["snippet"] = extract_match_snippet(
+                                    transcript if query_lower in transcript.lower() else content, query
+                                )
                         if compact:
                             fmt = _apply_compact_formatting(
                                 hit, content, base_type, sub_type, sender_wxid
                             )
                             if fmt["is_compact_summary"]:
                                 quoted_c = str(fmt.get("quoted", {}).get("content") or "")
-                                if (
-                                    query_lower not in fmt["text"].lower()
-                                    and query_lower not in quoted_c.lower()
-                                ):
+                                if query_lower not in hit["content"].lower() and query_lower not in quoted_c.lower():
                                     continue
-                            hit["snippet"] = extract_match_snippet(
-                                content if base_type == 1 else fmt["text"], query
-                            )
+                            hit["snippet"] = extract_match_snippet(content if base_type == 1 else hit["content"], query)
+                        if base_type == 49:
+                            self.enrich_payment(hit, resolved_session or tname)
 
                         yield key((r, shard_tag)), hit
 
                     if coverage is not None:
-                        self._shadow.shards[tname] = coverage.digest()
+                        self._shadow.shards[tname] = coverage
 
             # Small global pages need only the best visible hits so far. Visit
             # chats in the original order to preserve the stable cross-chat tie.
@@ -2328,7 +2454,7 @@ class HistoryReader:
                         f"""
                         SELECT local_id, server_id, local_type, sort_seq, real_sender_id,
                                create_time, status, source, message_content, compress_content,
-                               WCDB_CT_message_content, {shard_col}
+                               WCDB_CT_message_content, {shard_col}, {voice_column(src_conn, tbl_expr)}
                         FROM {tbl_expr}
                         {where_sql}
                         {ord_sql}
@@ -2414,7 +2540,7 @@ class HistoryReader:
 
             has_more = len(sliced) > eff_limit
             page_tagged = sliced[:eff_limit]
-            messages, _ = self._rows_to_messages(page_tagged, compact=compact)
+            messages, _ = self._rows_to_messages(page_tagged, session=username, compact=compact)
             paired = [(_row_key(item), msg) for item, msg in zip(page_tagged, messages)]
             return paired, has_more
 

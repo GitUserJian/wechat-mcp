@@ -717,6 +717,12 @@ def create_mcp_server(
         kept = [messages[i] for i in kept_indices]
         if len(kept) == 1 and used > budget:
             single = dict(kept[0])
+            # Remove optional duplicate payloads before shortening the only remaining message.
+            extras = ("forwarded_items", "item_count", "mini_program", "transfer", "red_packet",
+                      "announcement", "pat", "voice_transcript")
+            if any(key in single for key in extras):
+                for field in (*extras, "app_name", "title"):
+                    single.pop(field, None)
             media_text = single.get("media_text")
             if (
                 isinstance(media_text, Mapping)

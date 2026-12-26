@@ -60,6 +60,15 @@ UNTRUSTED_TEXT_FIELDS: frozenset[str] = frozenset(
         "media_text",
         "ocr_text",
         "transcript",
+        "voice_transcript",
+        "suffix",
+        "memo",
+        "sender_title",
+        "receiver_title",
+        "scene_text",
+        "pagepath",
+        "app_name",
+        "amount",
         "markdown",
         "summary",
         "last_summary",
@@ -84,6 +93,8 @@ UNTRUSTED_TEXT_FIELDS: frozenset[str] = frozenset(
         "alias",
         "sender",
         "sender_name",
+        "payer",
+        "receiver",
         "speaker",
         "participants",
         "from_name",
@@ -120,6 +131,15 @@ INGEST_CONTENT_FIELDS: frozenset[str] = frozenset(
         "media_text",
         "ocr_text",
         "transcript",
+        "voice_transcript",
+        "suffix",
+        "memo",
+        "sender_title",
+        "receiver_title",
+        "scene_text",
+        "pagepath",
+        "app_name",
+        "amount",
         "markdown",
         "summary",
         "last_summary",
@@ -288,11 +308,12 @@ def apply_spotlighting(
         *,
         key_name: Optional[str] = None,
         parent_key: Optional[str] = None,
+        rich: bool = False,
     ) -> Any:
         nonlocal total_invisible, total_padding
         if isinstance(obj, str):
             is_location_name = parent_key == "location" and key_name == "name"
-            if key_name in UNTRUSTED_TEXT_FIELDS or is_location_name:
+            if key_name in UNTRUSTED_TEXT_FIELDS or is_location_name or rich:
                 cleaned, stats = sanitize_untrusted_text_with_stats(obj)
                 total_invisible += stats["invisible_chars_stripped"]
                 total_padding += stats["padding_runs_collapsed"]
@@ -307,12 +328,13 @@ def apply_spotlighting(
                 if k in _SKIP_TRAVERSAL_KEYS:
                     out[k] = v
                 else:
-                    out[k] = _transform(v, key_name=str(k), parent_key=key_name)
+                    nested = rich or k in ("mini_program", "transfer", "red_packet", "announcement", "pat", "forwarded_items")
+                    out[k] = _transform(v, key_name=str(k), parent_key=key_name, rich=nested)
             return out
         if isinstance(obj, list):
-            return [_transform(item, key_name=key_name, parent_key=parent_key) for item in obj]
+            return [_transform(item, key_name=key_name, parent_key=parent_key, rich=rich) for item in obj]
         if isinstance(obj, tuple):
-            return tuple(_transform(item, key_name=key_name, parent_key=parent_key) for item in obj)
+            return tuple(_transform(item, key_name=key_name, parent_key=parent_key, rich=rich) for item in obj)
         return obj
 
     transformed = _transform(payload)

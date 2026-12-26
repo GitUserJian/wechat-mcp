@@ -179,10 +179,15 @@ class ShardManager:
         if not columns:
             raise sqlite3.DatabaseError("Incompatible message shard columns")
         projection = ", ".join('"' + name.replace('"', '""') + '"' for name in columns)
-        selects = [
-            f"""SELECT {projection}, '{self._shard_labels[s]}' AS _shard FROM {s}."{safe_tname}" """
-            for s in owner_schemas
-        ]
+        selects = []
+        for schema, layout in zip(owner_schemas, layouts):
+            extra = ""
+            if "packed_info_data" not in common:
+                packed = "packed_info_data" if "packed_info_data" in {c.lower() for c in layout} else "NULL"
+                extra = f", {packed} AS packed_info_data"
+            selects.append(
+                f"""SELECT {projection}{extra}, '{self._shard_labels[schema]}' AS _shard FROM {schema}."{safe_tname}" """
+            )
         union_sql = " UNION ALL ".join(selects)
         if self._query_only_enabled:
             conn.execute("PRAGMA query_only = OFF;")

@@ -1948,7 +1948,9 @@ def test_hidden_exits_match_physical_removal(tmp_path, corpus):
                 for msg in row.get("recent_messages", []):
                     if msg["server_id"] == 10050:
                         # Compact previews regenerate from checked bodies only with an active policy.
-                        expected = ("visible forward " * 20)[:140] if hidden else "聊天记录"
+                        expected = ("visible forward " * 20)[:140] if hidden else (
+                            "聊天记录 — Reader: " + ("visible forward " * 20)[:60] + "… (共1条)"
+                        )
                         assert msg.pop("content") == "[聊天记录] " + expected
                 result[row["username"]] = row
             return result

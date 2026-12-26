@@ -46,6 +46,7 @@ from chatvault_mcp.db.media_crypto import (
     ImageKeyRequiredError,
     MediaDecodeError,
 )
+from chatvault_mcp.db.packed import extract_voice_transcript, voice_column
 from chatvault_mcp.db.shards import md5_table
 from chatvault_mcp.privacy import redact_sensitive
 from chatvault_mcp.private_files import prepare_private_database
@@ -1853,12 +1854,20 @@ class MultimodalIndex:
             chunk_limit: int,
             *,
             strict_cap: bool,
+            refresh_before: Optional[Tuple[int, int]],
         ) -> Tuple[List[Tuple[int, int, Tuple[Any, ...], Optional[str]]], bool]:
             """Fetch one bounded chunk from shards under a short reader.shards.pinned() hold."""
             safe_tname = tname.replace('"', '""')
             where_sql = "WHERE (create_time > ?) OR (create_time = ? AND local_id > ?)"
             order_sql = "ORDER BY create_time ASC, local_id ASC"
             params = (after_ct, after_ct, after_lid, chunk_limit)
+            if refresh_before and (after_ct, after_lid) < refresh_before:
+                # Weixin fills or clears the cache in place, without advancing the message cursor.
+                where_sql = (
+                    "WHERE (create_time, local_id) > (?, ?) AND "
+                    "((local_type & 4294967295) = 34 OR (create_time, local_id) > (?, ?))"
+                )
+                params = (after_ct, after_lid, *refresh_before, chunk_limit)
 
             with reader.shards.pinned():
                 conn = reader.shards.get_connection()
@@ -1867,6 +1876,7 @@ class MultimodalIndex:
                 overflow_entries = overflow_tables.get(tname, ())
                 in_attached = tname in attached_tables and reader.shards.ensure_table_view(tname)
 
+                packed = voice_column(conn, f'"v_{safe_tname}"') if in_attached else "NULL"
                 if not overflow_entries and in_attached:
                     try:
                         cur = conn.cursor()
@@ -1875,7 +1885,7 @@ class MultimodalIndex:
                             f"""
                             SELECT local_id, server_id, local_type, create_time,
                                    message_content, compress_content, WCDB_CT_message_content,
-                                   _shard, real_sender_id
+                                   _shard, real_sender_id, {packed}
                             FROM "v_{safe_tname}"
                             {where_sql}
                             {order_sql} LIMIT ?;
@@ -1899,7 +1909,7 @@ class MultimodalIndex:
                             f"""
                             SELECT local_id, server_id, local_type, create_time,
                                    message_content, compress_content, WCDB_CT_message_content,
-                                   _shard, real_sender_id
+                                   _shard, real_sender_id, {packed}
                             FROM "v_{safe_tname}"
                             {where_sql}
                             {order_sql} LIMIT ?;
@@ -1924,7 +1934,7 @@ class MultimodalIndex:
                             f"""
                             SELECT local_id, server_id, local_type, create_time,
                                    message_content, compress_content, WCDB_CT_message_content,
-                                   NULL, real_sender_id
+                                   NULL, real_sender_id, {voice_column(oconn, f'"{safe_tname}"')}
                             FROM "{safe_tname}"
                             {where_sql}
                             {order_sql} LIMIT ?;
@@ -1962,6 +1972,8 @@ class MultimodalIndex:
             for ct, lid, r, forced_shard in rows:
                 shard_tag = forced_shard or r[7] or "main"
                 text = (decompress_content(r[4], r[6], r[5]) or "").strip()
+                if r[9] and (transcript := extract_voice_transcript(r[9])):
+                    text = f"{text}\n{transcript}".strip()
                 sender = reader.sender.resolve_message(shard_tag, r[8] or 0, r[2] or 0, text) if text else ("", "")
                 loaded.append((ct, lid, r, shard_tag, text, *sender))
             return loaded, has_more
@@ -1975,7 +1987,9 @@ class MultimodalIndex:
                 break
 
             scope = f"chat:{tname}"
-            cur_ct, cur_lid = cursors.get(scope, (0, 0))
+            # A limited run is an append-only batch. A full update also reconciles older voice rows.
+            refresh_before = cursors.get(scope) if row_limit is None else None
+            cur_ct, cur_lid = (0, 0) if refresh_before else cursors.get(scope, (0, 0))
             sess_label = session or table_to_session.get(tname, tname)
 
             while True:
@@ -1991,6 +2005,7 @@ class MultimodalIndex:
                         cur_lid,
                         chunk_limit,
                         strict_cap=(remaining is not None),
+                        refresh_before=refresh_before,
                     )
                 )
                 if not chunk:
@@ -2003,7 +2018,7 @@ class MultimodalIndex:
                         break
                     scanned += 1
                     sid = r[1]
-                    if text:
+                    if text or (r[2] or 0) & 0xFFFFFFFF == 34:
                         raw_type = r[2] or 0
                         base_type = (
                             raw_type & 0xFFFFFFFF
@@ -2029,6 +2044,7 @@ class MultimodalIndex:
                                     "sender": sender_name,
                                     "sender_wxid": sender_wxid,
                                     "type": base_type,
+                                    "sub_type": raw_type >> 32,
                                 },
                             }
                         )
@@ -2040,11 +2056,20 @@ class MultimodalIndex:
                     with self._lock:
                         with contextlib.closing(self._connect_rw()) as idx_conn:
                             for entry in prepared_entries:
+                                if refresh_before and entry["metadata"]["type"] == 34:
+                                    key = (entry["doc_key"],)
+                                    existing = idx_conn.execute(
+                                        "SELECT text, title, session, metadata_json FROM index_entries WHERE doc_key=?", key
+                                    ).fetchone()
+                                    if existing == (entry["text"], entry["title"], entry["session"],
+                                                    json.dumps(entry["metadata"], ensure_ascii=False)):
+                                        continue
+                                    idx_conn.execute("DELETE FROM index_embeddings WHERE doc_key=?", key)
                                 self._upsert_entry(idx_conn, **entry)
-                            if (high_ct, high_lid) > (cur_ct, cur_lid):
+                                indexed += 1
+                            if (high_ct, high_lid) > (refresh_before or (cur_ct, cur_lid)):
                                 self._advance_cursor_monotonic(idx_conn, scope, high_ct, high_lid)
                             idx_conn.commit()
-                    indexed += len(prepared_entries)
 
                 if (high_ct, high_lid) <= (cur_ct, cur_lid):
                     break

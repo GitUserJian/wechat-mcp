@@ -1556,6 +1556,7 @@ def filter_index_hit(
     *,
     session: Optional[str] = None,
     verified_sources: Optional[dict[tuple[str, str], tuple[int, int]]] = None,
+    reader: Any = None,
 ) -> Optional[Dict[str, Any]]:
     """Recheck stored chat XML and derived media. Favorites are always read live instead."""
     if policy.is_empty:
@@ -1577,13 +1578,19 @@ def filter_index_hit(
     out = dict(hit)
     if hit.get("source_kind") == "chat":
         mapping, names, _ = _unwrap_meta(meta)
+        metadata = hit.get("metadata") or {}
+        message = {"type": metadata.get("type"), "sub_type": metadata.get("sub_type"), "title": None}
+        if str(message["type"]) == "49" and hasattr(type(reader), "enrich_payment"):
+            message["server_id"] = metadata.get("server_id")
+            message["content"] = hit.get("text") or hit.get("content") or ""
+            reader.enrich_payment(message, hit.get("session") or "")
         for key in ("text", "content", "snippet"):
             text = out.get(key)
             if not isinstance(text, str):
                 continue
             # This also rechecks a lexical or vector match after any redaction.
             clean = policy.filter_message(
-                {"content": text, "title": None, "type": (hit.get("metadata") or {}).get("type")}, mapping, _name_index=names, query=query, session=hit.get("session") or ""
+                {**message, "content": text}, mapping, _name_index=names, query=query, session=hit.get("session") or ""
             )
             if clean is None:
                 return None
@@ -1635,10 +1642,18 @@ def filter_index_batch(
                 if media_source_visible(policy, reader, *key, meta, item=row):
                     verified[key] = (row["type"], row["create_time"])
             seen.add(key)
-    return [
-        filter_index_hit(policy, hit, meta, query, session=session, verified_sources=verified)
-        for hit in hits
-    ]
+
+    def checked():
+        return [
+            filter_index_hit(policy, hit, meta, query, session=session, verified_sources=verified, reader=reader)
+            for hit in hits
+        ]
+
+    if hasattr(type(reader), "read_consistently") and any(
+        str((hit.get("metadata") or {}).get("type")) == "49" for hit in hits
+    ):
+        return reader.read_consistently(checked)
+    return checked()
 
 
 def _hit_sort_key(hit: Mapping[str, Any]) -> Tuple[int, int, str]:

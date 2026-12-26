@@ -67,7 +67,8 @@ _INVALID_XML = re.compile(
     r"[\x00-\x08\x0b\x0c\x0e-\x1f]|&#(?:0*(?:[0-8]|1[124-9]|2\d|3[01])|x0*(?:[0-8bce-f]|1[\da-f]));"
     r"|<\?xml\s[^?]*\?>", re.I,
 )
-_PAT_RE = re.compile(r"<patinfo\b|<type>\s*(?:<!\[CDATA\[)?62(?:\]\]>)?\s*<", re.I)
+_NOTICE_APP_RE = re.compile(r"<patinfo\b|<type>\s*(?:<!\[CDATA\[)?(?:62|87|2000|2001)(?:\]\]>)?\s*<", re.I)
+_MINI_PROGRAM_RE = re.compile(r"<type>\s*(?:<!\[CDATA\[)?(?:33|36)(?:\]\]>)?\s*<", re.I)
 _NOTICE_QUOTED_RE = re.compile('"([^"]*)"|「([^」]*)」|“([^”]*)”')
 _NOTICE_LIST_RE = re.compile("[、,]")
 _NOTICE_TAG_RE = re.compile(r"</?\w[^>]*>")
@@ -103,11 +104,41 @@ class QuotePreview(str):
     source: str
 
 
+class PaymentInfo(dict):
+    """Bind displayed payment parties to their IDs without serializing private identifiers."""
+
+    parties: dict[str, str]
+
+
 class NoticePreview(str):
     """Keep participant IDs of a system notice until the compact text is authorized."""
 
     __slots__ = ("source",)
     source: str
+
+
+class MiniProgramPreview(str):
+    """Preserve explicit sources without carrying the share URL or raw XML."""
+
+    __slots__ = ("source_ids",)
+    source_ids: tuple[str, ...]
+
+
+def mini_program_sources(root: Element, subtype: Any = 0) -> tuple[str, ...] | None:
+    """Only direct source fields identify an author. Share text and page parameters do not."""
+    app = root if root.tag == "appmsg" else root.find(".//appmsg")
+    if app is None or (app.findtext("type", "").strip() or str(subtype)) not in ("33", "36"):
+        return None
+    parents = (root, app) if root is not app else (app,)
+    return tuple(
+        strip_invisible_controls(child.text).strip()
+        for parent in (*parents, *app.findall("weappinfo"))
+        for child in parent
+        if child.text and (
+            child.tag in ("fromusername", "sourceusername", "sourceusr", "fromusr")
+            or parent.tag == "weappinfo" and child.tag == "username"
+        )
+    )
 
 
 def _forward_sources(node: Element) -> tuple[list[str], list[str], list[str]]:
@@ -162,8 +193,22 @@ def _notice_parts(source: str) -> tuple[list[tuple[str, str]], list[str]]:
     except (ParseError, ExpatError, ValueError, RecursionError):
         raw = [_unescape_bounded(source)]
     else:
+        for announcement in root.findall(".//announcement"):
+            nested = (announcement.text or "").strip()
+            if nested.startswith("<"):
+                try:
+                    record = _parse_envelope(nested)
+                except (ParseError, ExpatError, ValueError, RecursionError):
+                    continue
+                announcement.text = None
+                announcement.append(record)
         raw = [text for text in root.itertext() if not text.strip().isdecimal()]
         for parent in root.iter():
+            if parent.tag == "dataitem":
+                ids, rooms, authors = _forward_sources(parent)
+                people.extend((uid, "") for uid in (*ids, *rooms))
+                if not ids:
+                    people.extend(("", name) for name in authors)
             name = parent.findtext("nickname", "").strip()
             uids = [(child.text or "").strip() for child in parent if child.tag.endswith("username")]
             people.extend((uid, name) for uid in uids or [""] if (uid or name) and not _is_group_session_id(uid))
@@ -462,6 +507,8 @@ _MESSAGE_TEXT_FIELDS = (
     "description",
     "snippet",
     "recall_notice",
+    "voice_transcript",
+    "app_name",
 )
 
 
@@ -912,6 +959,18 @@ class PrivacyPolicy:
         ):
             return None
 
+        if msg.get("voice_transcript") and (not sender_wxid or sender_wxid.isdecimal()) and not (
+            self._is_known_direct_chat({"session": sid}, meta_lookup)
+        ):
+            return None
+        for key in ("transfer", "red_packet"):
+            payment = msg.get(key)
+            if isinstance(payment, PaymentInfo) and any(
+                self._is_person_excluded(uid, name, meta_lookup, name_index, sid)
+                for uid, name in payment.parties.items()
+            ):
+                return None
+
         out = dict(msg)
         content = out.get("content")
         source = content.source if isinstance(content, ForwardPreview) else content
@@ -921,10 +980,12 @@ class PrivacyPolicy:
             return self._is_person_excluded("", name, meta_lookup, name_index, sid)
 
         if isinstance(source, str) and (
-            isinstance(content, ForwardPreview) or msg.get("sub_type") in (19, "19") or is_forward_message(source)
+            isinstance(content, ForwardPreview) or "forwarded_items" in out
+            or msg.get("sub_type") in (19, "19") or is_forward_message(source)
         ):
             root = self.filter_record_xml(source, meta_lookup, name_index)
-            for field in ("snippet", "title", "description", "summary", "quoted", "reply_to_server_id"):
+            for field in ("snippet", "title", "description", "summary", "quoted", "reply_to_server_id",
+                          "forwarded_items", "item_count", "transfer", "red_packet", "mini_program", "pat", "announcement"):
                 out.pop(field, None)
             if root is None:
                 if query and query.strip():
@@ -939,6 +1000,12 @@ class PrivacyPolicy:
                     preview = ForwardPreview("[聊天记录] " + _record_preview(root))
                     preview.source = xml
                     out["content"] = preview
+                    if "forwarded_items" in msg:
+                        from chatvault_mcp.db.message_format import forwarded_items
+
+                        items = forwarded_items(root)
+                        if items:
+                            out.update(forwarded_items=items, item_count=len(items))
                 else:
                     out["content"] = xml
                 if "title" in msg:
@@ -1053,13 +1120,33 @@ class PrivacyPolicy:
                     if "snippet" in sanitized and isinstance(sanitized.get("snippet"), str):
                         sanitized["snippet"] = "撤回了一条消息"
                     return sanitized
-            compact = isinstance(content, NoticePreview)
-            source = content.source if compact else str(content or "")
-            if (
-                compact or out.get("type") in (10000, 10002) or out.get("sub_type") in (62, "62")
-                or str(out.get("type")) != "1" and _PAT_RE.search(source)
-            ) and self._notice_hidden(source, meta_lookup, name_index, sid):
+        source_ids = None
+        if isinstance(content, MiniProgramPreview):
+            source_ids = content.source_ids
+        elif out.get("type") in (49, "49", None) and isinstance(content, str) and (
+            str(out.get("sub_type")) in ("33", "36")
+            or out.get("sub_type") in (None, 0, "0") and _MINI_PROGRAM_RE.search(content)
+        ):
+            try:
+                source_ids = mini_program_sources(_parse_envelope(content), out.get("sub_type"))
+            except (ParseError, ExpatError, ValueError, RecursionError):
                 return None
+        if source_ids is not None:
+            if any(self._is_person_excluded(uid, "", meta_lookup, name_index, sid) for uid in source_ids):
+                return None
+            return out
+
+        compact = isinstance(content, NoticePreview)
+        source = content.source if compact else str(content or "")
+        is_notice = (
+            compact or str(out.get("sub_type")) in ("62", "87", "2000", "2001")
+            or str(out.get("type")) != "1" and _NOTICE_APP_RE.search(source)
+            or (is_grp or _is_group_session_id(sid)) and out.get("type") in (10000, 10002)
+        )
+        if is_notice and (not out.get("restored_from_recall") or str(out.get("type")) == "49") and (
+            self._notice_hidden(source, meta_lookup, name_index, sid)
+        ):
+            return None
 
         return out
 
@@ -1122,7 +1209,7 @@ class PrivacyPolicy:
             if tag_src and self.is_excluded("", tags=tag_src):
                 return True
         # Older index entries may predate sender recovery and contain only a snippet.
-        if str(meta.get("type")) == "43" and hit.get("source_kind") == "chat":
+        if str(meta.get("type")) in ("34", "43") and hit.get("source_kind") == "chat":
             actor = str(meta.get("sender_wxid") or "").strip()
             if (not actor or actor.isdigit()) and not self._is_known_direct_chat(hit, meta_lookup):
                 return True
@@ -1335,21 +1422,24 @@ def redact_message(
     copied: Dict[str, Any] = copy.deepcopy(dict(msg))
     total_counts: Dict[str, int] = {}
 
-    for field_name in _MESSAGE_TEXT_FIELDS:
-        val = copied.get(field_name)
-        if isinstance(val, str) and val:
-            redacted_val, field_counts = redact_text(val, redact_urls=redact_urls)
-            copied[field_name] = redacted_val
-            for k, v in field_counts.items():
-                total_counts[k] = total_counts.get(k, 0) + v
+    def scrub(value: Any) -> Any:
+        if isinstance(value, str) and value:
+            value, counts = redact_text(value, redact_urls=redact_urls)
+            for key, n in counts.items():
+                total_counts[key] = total_counts.get(key, 0) + n
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                value[key] = scrub(item)
+        elif isinstance(value, list):
+            return [scrub(item) for item in value]
+        return value
 
+    for field in (*_MESSAGE_TEXT_FIELDS, "forwarded_items", "transfer", "red_packet", "mini_program",
+                  "pat", "announcement", "quoted"):
+        if field in copied:
+            copied[field] = scrub(copied[field])
     media_text = copied.get("media_text")
-    if isinstance(media_text, dict):
-        mt_val = media_text.get("text")
-        if isinstance(mt_val, str) and mt_val:
-            redacted_mt, mt_counts = redact_text(mt_val, redact_urls=redact_urls)
-            media_text["text"] = redacted_mt
-            for k, v in mt_counts.items():
-                total_counts[k] = total_counts.get(k, 0) + v
+    if isinstance(media_text, dict) and "text" in media_text:
+        media_text["text"] = scrub(media_text["text"])
 
     return copied, total_counts
