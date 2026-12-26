@@ -94,6 +94,8 @@ from tests.fixtures.privacy_corpus import (
     VISIBLE_DM_TEXT,
     VISIBLE_GROUP,
     VISIBLE_GRP_TEXT,
+    VISIBLE_REQUEST_TEXT,
+    VISIBLE_SIGNUP_TEXT,
     VISIBLE_USER,
     PrivacyCorpus,
     build_privacy_corpus,
@@ -133,6 +135,9 @@ COVERED_MCP_TOOLS: Set[str] = {
     "wechat_core_moments_interactions",
     "wechat_core_moments_image_export",
     "wechat_core_moments_cache_export",
+    # Group signups and friend requests
+    "wechat_core_solitaires",
+    "wechat_core_friend_requests",
     # Recalls (2)
     "wechat_core_recalls",
     "wechat_core_recall_stats",
@@ -610,6 +615,8 @@ def test_baseline_all_canaries_readable_without_hide_list(
         ("recalls", "wechat_core_recalls", {"limit": 50}),
         ("favorites", "wechat_core_favorites", {"limit": 50}),
         ("moments", "wechat_core_moments", {"limit": 50}),
+        ("signups", "wechat_core_solitaires", {"limit": 50}),
+        ("friend_requests", "wechat_core_friend_requests", {"limit": 50}),
         ("group_members", "wechat_core_group_members", {"group": VISIBLE_GROUP, "limit": 50}),
         ("imported", "wechat_core_imported_search", {"query": "CNRY_IMPORTED", "limit": 50}),
         ("search_all", "wechat_core_search_all", {"query": "CNRY_", "limit": 100, "include_index": True}),
@@ -681,6 +688,9 @@ def test_mcp_core_and_legacy_clean_exits(corpus: PrivacyCorpus, hidden_mcp):
         ("moments_search_hid_post", "wechat_core_moments_search", {"query": CANARY_TOKENS["moment_post_user"]}, (CANARY_TOKENS["moment_post_user"],)),
         ("legacy_moments_search_hid", "wechat_moments_search", {"query": CANARY_TOKENS["moment_post_tag"]}, (CANARY_TOKENS["moment_post_tag"],)),
         ("moments_interactions_hid", "wechat_core_moments_interactions", {"feed_id": corpus.hidden_post_tid}, ()),
+        ("signups", "wechat_core_solitaires", {"limit": 50}, ()),
+        ("signups_hid_grp", "wechat_core_solitaires", {"chat": HIDDEN_GROUP}, (HIDDEN_GROUP,)),
+        ("friend_requests", "wechat_core_friend_requests", {"limit": 50}, ()),
         ("moments_img_export_hid", "wechat_core_moments_image_export", {"tid": corpus.hidden_post_tid}, ()),
         ("legacy_moments_img_export_hid", "wechat_moments_image_export", {"tid": corpus.hidden_tag_post_tid}, ()),
         ("events_hid_grp", "wechat_core_events", {"group": HIDDEN_GROUP, "limit": 50}, (HIDDEN_GROUP,)),
@@ -708,6 +718,11 @@ def test_mcp_core_and_legacy_clean_exits(corpus: PrivacyCorpus, hidden_mcp):
     assert VISIBLE_DM_TEXT in serialize_result(vis_dm)
     assert not find_leaked_markers(serialize_result(vis_dm))
 
+    signups = hidden_mcp.call_tool_sync("wechat_core_solitaires", {})
+    assert signups["total"] == 1 and VISIBLE_SIGNUP_TEXT in serialize_result(signups)
+    requests = hidden_mcp.call_tool_sync("wechat_core_friend_requests", {})
+    assert requests["total"] == 1 and VISIBLE_REQUEST_TEXT in serialize_result(requests)
+
     # Quoted reply in visible group must scrub hidden member's quote cleanly in messages
     vis_grp_msgs = hidden_mcp.call_tool_sync("wechat_core_messages", {"session": VISIBLE_GROUP, "limit": 50, "compact": True})
     quote_row = next(m for m in vis_grp_msgs["messages"] if m["server_id"] == 30005)
@@ -727,6 +742,8 @@ def test_mcp_search_oracle_equivalence(hidden_mcp):
         ("wechat_core_favorites", lambda q: {"query": q, "limit": 50}, [CANARY_TOKENS["fav_top"], CANARY_TOKENS["fav_tag"]]),
         ("wechat_core_moments_search", lambda q: {"query": q, "limit": 50}, [CANARY_TOKENS["moment_post_user"], CANARY_TOKENS["moment_post_tag"], CANARY_TOKENS["moment_comment"]]),
         ("wechat_moments_search", lambda q: {"query": q, "limit": 50}, [CANARY_TOKENS["moment_post_user"]]),
+        ("wechat_core_solitaires", lambda q: {"query": q}, [CANARY_TOKENS["signup_grp"], CANARY_TOKENS["signup_hidden_room"]]),
+        ("wechat_core_friend_requests", lambda q: {"query": q}, [CANARY_TOKENS["friend_request"]]),
     ]
     for label, arg_fn, queries in search_probes:
         tool_name = label.split("(")[0]

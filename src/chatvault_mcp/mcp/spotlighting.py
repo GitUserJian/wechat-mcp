@@ -52,6 +52,9 @@ SPOTLIGHTING_GUIDANCE = (
 UNTRUSTED_TEXT_FIELDS: frozenset[str] = frozenset(
     {
         "content",
+        "items",
+        "header",
+        "footer",
         "body",
         "text",
         "media_text",
@@ -110,6 +113,8 @@ UNTRUSTED_TEXT_FIELDS: frozenset[str] = frozenset(
 INGEST_CONTENT_FIELDS: frozenset[str] = frozenset(
     {
         "content",
+        "header",
+        "footer",
         "body",
         "text",
         "media_text",

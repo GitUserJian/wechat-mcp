@@ -61,6 +61,8 @@ HIDDEN_REPLY_USER = "wxid_test_hrep"
 NONEXISTENT_QUERY = "CNRY_NONEXISTENT_XYZ987654"
 VISIBLE_DM_TEXT = "Visible Alice DM milestone note"
 VISIBLE_GRP_TEXT = "Visible Alice group sprint update"
+VISIBLE_SIGNUP_TEXT = "Visible signup badges"
+VISIBLE_REQUEST_TEXT = "Visible friend request note"
 
 
 @dataclass(frozen=True)
@@ -136,6 +138,10 @@ CANARY_SPECS: Tuple[CanarySpec, ...] = (
     # Event journal
     CanarySpec("event_grp", "CNRY_EVENT_M1", "events", "group_member", "Event journal payload from hidden member in visible group"),
     CanarySpec("event_hidden_room", "CNRY_EVENT_ROOM_U1", "events", "group", "Event journal payload in excluded group"),
+    # Group signups and friend requests
+    CanarySpec("signup_grp", "CNRY_SIGNUP_M1", "group_signup", "group_member", "Signup in visible group that lists hidden member"),
+    CanarySpec("signup_hidden_room", "CNRY_SIGNUP_ROOM", "group_signup", "group", "Signup in excluded group"),
+    CanarySpec("friend_request", "CNRY_FRIEND_REQUEST_U1", "friend_request", "username", "Friend request from hidden user"),
 )
 
 CANARIES: Dict[str, CanarySpec] = {spec.key: spec for spec in CANARY_SPECS}
@@ -321,6 +327,8 @@ def build_privacy_corpus(root: Path) -> PrivacyCorpus:
         dec / "favorite",
         dec / "sns",
         dec / "hardlink",
+        dec / "solitaire",
+        dec / "general",
         container,
         runtime_dir,
         media_export_dir,
@@ -950,6 +958,25 @@ def build_privacy_corpus(root: Path) -> PrivacyCorpus:
                     text=CANARY_TOKENS["moment_post_tag"],
                 ),
             ),
+        )
+
+    # solitaire/solitaire.db + general/general.db
+    with closing(sqlite3.connect(dec / "solitaire" / "solitaire.db")) as soldb, soldb:
+        for room, body in (
+            (VISIBLE_GROUP, f"1. {CANARY_TOKENS['nick_member']} {CANARY_TOKENS['signup_grp']}"),
+            (HIDDEN_GROUP, f"1. AliceVisible {CANARY_TOKENS['signup_hidden_room']}"),
+            (PLACEHOLDER_GROUP, f"1. AliceVisible {VISIBLE_SIGNUP_TEXT}"),
+        ):
+            table = f"Solitaire_{hashlib.md5(room.encode()).hexdigest()}"
+            soldb.execute(f'CREATE TABLE "{table}"(content TEXT, active_time INTEGER)')
+            soldb.execute(f'INSERT INTO "{table}" VALUES (?, ?)', (body, base_ts))
+    with closing(sqlite3.connect(dec / "general" / "general.db")) as gendb, gendb:
+        gendb.execute(
+            "CREATE TABLE FMessageTable(user_name_ TEXT, type_ INT, timestamp_ INT, content_ TEXT, is_sender_ INT)"
+        )
+        gendb.executemany(
+            "INSERT INTO FMessageTable VALUES (?, 37, ?, ?, 0)",
+            ((HIDDEN_USER, base_ts, CANARY_TOKENS["friend_request"]), (VISIBLE_USER, base_ts, VISIBLE_REQUEST_TEXT)),
         )
 
     # Cached Moments images in Sns/Img and business/sns/bkg

@@ -823,7 +823,10 @@ class PrivacyPolicy:
 
     def _notice_hidden(self, source: str, meta, index, room: str) -> bool:
         """System notices have no author, so any hidden participant hides the whole notice."""
-        people, texts = _notice_parts(source)
+        return self.participants_hidden(*_notice_parts(source), meta, index, room)
+
+    def participants_hidden(self, people, texts, meta, index, room: str) -> bool:
+        """Match known participants and remaining plain-text mentions in a group record."""
         if any(self._is_person_excluded(uid, name, meta, index, room) for uid, name in people):
             return True
         cached = getattr(self, "_hidden_keys", None)
@@ -832,6 +835,8 @@ class PrivacyPolicy:
             cached = index, keys | getattr(self, "_contacts_norm")
             object.__setattr__(self, "_hidden_keys", cached)
         hidden = _names_in_room(cached[1], room)
+        if not hidden:
+            return False
         visible: Dict[str, set[str]] = {}
         for uid, name in people:
             if uid in meta:

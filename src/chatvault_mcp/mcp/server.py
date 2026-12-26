@@ -54,6 +54,7 @@ from chatvault_mcp.db.favorites import (
     normalize_favorites_pagination,
     strip_internal_favorite_fields,
 )
+from chatvault_mcp.db.local_extras import FriendRequestReader, SolitaireReader
 from chatvault_mcp.db.media import MediaManager, media_list_counts, prepare_inline_image
 from chatvault_mcp.db.media_crypto import MediaDecodeError
 from chatvault_mcp.db.moments import MAX_MOMENTS_BYTES, MomentsReader
@@ -156,9 +157,9 @@ from chatvault_mcp.watcher.recall_merge import (
 
 logger = logging.getLogger("chatvault_mcp.mcp.server")
 
-# Authoritative required argument schema for all 49 FastMCP tools
+# Authoritative required argument schema for all registered FastMCP tools
 TOOL_REQUIRED: Dict[str, List[str]] = {
-    # 39 Core tools
+    # Core tools
     "wechat_core_health": [],
     "wechat_core_sessions": [],
     "wechat_core_stats": [],
@@ -173,6 +174,8 @@ TOOL_REQUIRED: Dict[str, List[str]] = {
     "wechat_core_dossier": ["contact"],
     "wechat_core_relationships": [],
     "wechat_core_favorites": [],
+    "wechat_core_solitaires": [],
+    "wechat_core_friend_requests": [],
     "wechat_core_timeline": [],
     "wechat_core_recalls": [],
     "wechat_core_recall_stats": [],
@@ -3262,6 +3265,53 @@ def create_mcp_server(
             source_session=user or "__moments__",
             ingest_toxic_flow=True,
         )
+
+    solitaire_reader = SolitaireReader(recall_dir)
+    friend_request_reader = FriendRequestReader(recall_dir)
+
+    @_register_tool()
+    def wechat_core_solitaires(
+        chat: Optional[str] = None,
+        query: Optional[str] = None,
+        since: int = 0,
+        until: Optional[int] = None,
+        limit: int = 50,
+        offset: int = 0,
+        refresh: bool = False,
+        redact: bool = False,
+    ) -> dict:
+        """List visible group signups (群接龙) by group, text and time, newest first."""
+        def _impl() -> dict:
+            if refresh and not resolved_read_only:
+                _refresh_reader()
+            return solitaire_reader.list_solitaires(
+                chat=chat, query=query, since=since, until=until, limit=limit, offset=offset,
+                policy=_get_privacy_policy(), redact=redact,
+            )
+
+        return safe_untrusted(_impl, source_session=chat or "__solitaires__")
+
+    @_register_tool()
+    def wechat_core_friend_requests(
+        direction: str = "all",
+        query: Optional[str] = None,
+        since: int = 0,
+        until: Optional[int] = None,
+        limit: int = 50,
+        offset: int = 0,
+        refresh: bool = False,
+        redact: bool = False,
+    ) -> dict:
+        """List visible friend requests (好友申请), newest first. Direction is all, incoming or outgoing."""
+        def _impl() -> dict:
+            if refresh and not resolved_read_only:
+                _refresh_reader()
+            return friend_request_reader.list_requests(
+                direction=direction, query=query, since=since, until=until, limit=limit, offset=offset,
+                policy=_get_privacy_policy(), redact=redact,
+            )
+
+        return safe_untrusted(_impl, source_session="__friend_requests__")
 
     def _sync_wechat_core_moments_image_export(
         tid: int,

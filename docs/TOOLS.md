@@ -52,7 +52,11 @@ See the [desktop catalog](DESKTOP.md#read-only-stdio-tools) for the eight option
 
 ## Core FastMCP Tools (40 Tools)
 
-`wechat_core_moments_interactions` is an extra opt-in tool and is not part of the 40.
+Three extra tools are opt-in and not part of the 40. Use `--toolsets moments`, `social`, `core` or `all` to include Moments interactions.
+
+Use `--toolsets read`, `core` or `all` to include group signups and friend requests. Both tools read local snapshots only. With `--read-only`, `refresh` never starts a sync for these tools. An unresolved group or a hidden participant hides the entire signup. Requests that repeat a ticket or encrypted identity in a public field are omitted. Search and paging use the visible text after optional redaction.
+
+A missing archive or table returns an empty page. If the hide list requires unavailable or incomplete contact data, both tools return `PrivacyMetadataError` without results. Other read failures return an error. Retry `snapshot_unstable` after the snapshot settles.
 
 All tool outputs conform to `wechat.core.v1` envelopes (or redacted `wechat.core.error.v1` error envelopes).
 
@@ -74,6 +78,8 @@ For media, decoded images, WAV files and Moments exports, follow the path in the
 | `wechat_core_dossier` | `contact: str` (req), `days: int = 90`, `max_messages: int = 100`, `format: str = "markdown"`, `refresh: bool = False` | Compiles an offline pre-meeting contact dossier across DMs, shared groups, Moments, recalls, and Favorites (enforces `PrivacyPolicy`). | `found`, `contact`, `format`, `markdown` or structured dossier dict |
 | `wechat_core_relationships` | `tag: str?`, `dormant_days: int?`, `min_messages: int = 0`, `sort_by: str = "recency"`, `limit: int = 50`, `between: list[str]?`, `redact: bool = False`, `refresh: bool = False` | Analyzes local contact relationship signals (cadence, dormant contacts, shared groups/artifacts, or pairwise comparison via `between`; enforces `PrivacyPolicy`). | `contacts: list[dict]` or pairwise `between` summary |
 | `wechat_core_favorites` | `query: str?`, `fav_type: str?`, `tag: str?`, `limit: int = 20`, `offset: int = 0`, `refresh: bool = False` | Lists or searches parsed Favorites (`favorite.db`) with CDN/auth keys stripped and `PrivacyPolicy` filtering. | `available`, `favorites: list[dict]`, `total`, `has_more` |
+| `wechat_core_solitaires` | `chat: str?`, `query: str?`, `since: int = 0`, `until: int?`, `limit: int = 50`, `offset: int = 0`, `refresh: bool = False`, `redact: bool = False` | Lists group solitaire records from `solitaire/solitaire.db` (enforces `PrivacyPolicy`). | `solitaires: list[dict]`, `total`, `has_more` |
+| `wechat_core_friend_requests` | `direction: str = "all"`, `query: str?`, `since: int = 0`, `until: int?`, `limit: int = 50`, `offset: int = 0`, `refresh: bool = False`, `redact: bool = False` | Lists friend requests from `general/general.db` `FMessageTable` without exposing auth tickets (enforces `PrivacyPolicy`). | `requests: list[dict]`, `total`, `has_more` |
 | `wechat_core_timeline` | `session_type: str = "all"`, `since: int?`, `until: int?`, `query: str?`, `limit: int = 50`, `order: str = "desc"`, `cursor: str?`, `redact: bool = False`, `refresh: bool = False`, `include_recalls: bool = True`, `enrich_media: str = "none"`, `max_enrich: int = 3`, `exclude_noise: bool = False` | Cross-session chronological timeline across DMs/groups with opaque cursor pagination, `PrivacyPolicy` filtering, in-place recall restoration, optional noise filtering, inline media enrichment, and PII/secret redaction. | `messages: list[dict]`, `count`, `has_more`, `next_cursor`, `meta` |
 | `wechat_core_recalls` | `session: str?`, `since: int?`, `limit: int = 50`, `offset: int = 0`, `refresh: bool = True`, `compact: bool = True` | Lists withdrawn messages preserved by the anti-recall archive (`compact=True` summarizes XML & strips internal CDN URLs and local paths). | `recalls: list[dict]`, `total`, `freshness` |
 | `wechat_core_recall_stats` | None | Summarizes recall coverage, indexed messages, tip vs diff counts. | `total`, `indexed_messages`, `tip`, `diff` |

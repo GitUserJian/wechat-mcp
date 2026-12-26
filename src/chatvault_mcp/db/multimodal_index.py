@@ -436,6 +436,30 @@ def _discover_whisper_model(explicit_path: Optional[Union[str, Path]] = None) ->
     return None
 
 
+_BREW_PREFIXES = (Path("/opt/homebrew"), Path("/usr/local"))
+
+
+def _homebrew_whisper() -> str:
+    if sys.platform != "darwin":
+        return ""
+    for prefix in _BREW_PREFIXES:
+        try:
+            # Brew links bin/whisper-cli into its Cellar. Reject unrelated targets.
+            path = (prefix / "bin/whisper-cli").resolve(strict=True)
+            info = path.stat()
+            if (
+                path.is_relative_to(prefix)
+                and stat.S_ISREG(info.st_mode)
+                and info.st_uid in (0, os.geteuid())
+                and not info.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+                and os.access(path, os.X_OK)
+            ):
+                return str(path)
+        except (OSError, RuntimeError):
+            continue
+    return ""
+
+
 class WhisperCliTranscriber:
     """Local whisper.cpp CLI transcriber."""
 
@@ -449,7 +473,7 @@ class WhisperCliTranscriber:
         prompt: str = "",
         timeout_seconds: int = 120,
     ) -> None:
-        self.binary = binary or shutil.which("whisper-cli") or ""
+        self.binary = binary or shutil.which("whisper-cli") or _homebrew_whisper()
         self.model_path = _discover_whisper_model(model_path)
         self.language = language or "auto"
         self.prompt = " ".join(str(prompt or "").split())

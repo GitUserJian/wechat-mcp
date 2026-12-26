@@ -9,9 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Moments interactions:** The opt-in tool `wechat_core_moments_interactions` lists the likes and comments in your Moments notifications. Enable it with `--toolsets moments`, `social`, `core` or `all`. The default catalog stays at 50 tools. Interactions are left out when the author, the actor or the person replied to is hidden. Thanks to @lidongjun2004 (#98).
+- **Group signups and friend requests:** The opt-in tools `wechat_core_solitaires` and `wechat_core_friend_requests` read group signup lists (群接龙) and friend requests from the local archive. Enable them with `--toolsets read`, `core` or `all`. A signup is left out when any participant is hidden. Thanks to @lidongjun2004 (#99).
 - **Richer Moments posts:** Posts and search now include shared link titles, descriptions and cleaned links, Channels cards and place names (#98).
 
 ### Fixed
+- **Voice transcription finds Homebrew's `whisper-cli`** when a desktop app starts the server without Homebrew on its `PATH` (#99).
 - **Timeline search finds every match:** It no longer skips matches in other chats after a long run of filtered messages in one chat, and pages no longer stop at a scan cap.
 
 ### Changed

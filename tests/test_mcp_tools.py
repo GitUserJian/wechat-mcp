@@ -415,8 +415,10 @@ def test_all_50_tools_registered(test_reader: HistoryReader):
 
     tool_names = set(t.name for t in tools)
     assert len(tool_names) == 50
-    assert tool_names == set(TOOL_REQUIRED) - {"wechat_core_moments_interactions"}
-    assert server.call_tool_sync("wechat_core_moments_interactions")["error_type"] == "ToolNotFound"
+    opt_in = {"wechat_core_moments_interactions", "wechat_core_solitaires", "wechat_core_friend_requests"}
+    assert tool_names == set(TOOL_REQUIRED) - opt_in
+    for name in opt_in:
+        assert server.call_tool_sync(name)["error_type"] == "ToolNotFound"
 
     # Check key core tools
     assert "wechat_core_health" in tool_names
@@ -1325,7 +1327,7 @@ def test_toolsets_and_read_only_env_var_precedence(
     # CHATVAULT_MCP_TOOLSETS overrides WECHAT_MCP_TOOLSETS
     monkeypatch.setenv("CHATVAULT_MCP_TOOLSETS", "read,search")
     srv_primary_ts = create_mcp_server(reader=test_reader)
-    assert len(asyncio.run(srv_primary_ts.list_tools())) == 16
+    assert len(asyncio.run(srv_primary_ts.list_tools())) == 18
 
     # Legacy WECHAT_MCP_READ_ONLY=1 overrides --toolsets outbound fail-closed
     monkeypatch.setenv("WECHAT_MCP_READ_ONLY", "1")
@@ -1346,7 +1348,7 @@ def test_toolsets_and_read_only_env_var_precedence(
     monkeypatch.setenv("WECHAT_MCP_READ_ONLY", "0")
     monkeypatch.setenv("CHATVAULT_MCP_READ_ONLY", "1")
     srv_ro_primary = create_mcp_server(reader=test_reader, toolsets="all")
-    assert len(asyncio.run(srv_ro_primary.list_tools())) == 35
+    assert len(asyncio.run(srv_ro_primary.list_tools())) == 37
 
 
 @pytest.mark.asyncio
