@@ -26,12 +26,14 @@ import sqlite3
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import unicodedata
 
-from chatvault_mcp.db.decompress import _decode_content
+from chatvault_mcp.cursors import InvalidCursor
+from chatvault_mcp.db.decompress import MAX_CONTENT_BYTES, _decode_content
 from chatvault_mcp.db.message_format import extract_reply_to_server_id
 from chatvault_mcp.db.reader import MSG_TYPE_NAMES, HistoryReader, fmt_time, resolve_source
-from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.db.shards import consistent_read, md5_table
 from chatvault_mcp.db.threads import is_noise_message
 from chatvault_mcp.privacy import PrivacyPolicy, redact_message
+from chatvault_mcp.privacy_scope import SessionMetaIndex, is_session_excluded
 
 logger = logging.getLogger("chatvault_mcp.db.timeline")
 
@@ -86,20 +88,20 @@ def _encode_cursor(
 
 def _decode_cursor(cursor: str, *, expected_order: str) -> Tuple[int, str, int, str]:
     if not isinstance(cursor, str) or not cursor.strip():
-        raise ValueError("Invalid timeline cursor")
+        raise InvalidCursor("Invalid timeline cursor")
     token = cursor.strip()
     pad = "=" * (-len(token) % 4)
     try:
         decoded = base64.urlsafe_b64decode(token + pad)
         payload = json.loads(decoded.decode("utf-8"))
     except Exception as exc:
-        raise ValueError("Invalid timeline cursor") from exc
+        raise InvalidCursor("Invalid timeline cursor") from exc
 
     if not isinstance(payload, dict) or payload.get("v") != 1:
-        raise ValueError("Invalid timeline cursor version")
+        raise InvalidCursor("Invalid timeline cursor version")
     order = payload.get("order")
     if order not in _VALID_ORDERS or order != expected_order:
-        raise ValueError("Timeline cursor order does not match query order")
+        raise InvalidCursor("Timeline cursor order does not match query order")
 
     ts = payload.get("ts")
     session = payload.get("session")
@@ -114,13 +116,13 @@ def _decode_cursor(cursor: str, *, expected_order: str) -> Tuple[int, str, int, 
         or not isinstance(local_id, int)
         or not isinstance(shard, str)
     ):
-        raise ValueError("Invalid timeline cursor payload")
+        raise InvalidCursor("Invalid timeline cursor payload")
     return ts, session, local_id, shard
 
 
 def load_contact_tags(contact_db: Optional[Path]) -> Dict[str, List[str]]:
     """Read optional contact tags/labels if contact.db exposes them."""
-    if not isinstance(contact_db, Path) or not contact_db.is_file():
+    if not isinstance(contact_db, Path) or contact_db.is_symlink() or not contact_db.is_file():
         return {}
 
     tags_by_user: Dict[str, List[str]] = {}
@@ -237,6 +239,8 @@ class TimelineReader:
                 continue
             if uname.startswith("Msg_") and uname in reverse_table_map:
                 uname = reverse_table_map[uname]
+            elif not uname.startswith("Msg_"):
+                reverse_table_map.setdefault(md5_table(uname), uname)
             _append_session(uname, chat)
 
         # Include any Msg_<hash> tables present in shards (attached + overflow) that were absent from session.db
@@ -281,6 +285,7 @@ class TimelineReader:
         session_display_name: str,
         is_group: bool,
         forced_shard: Optional[str] = None,
+        max_content_bytes: int = MAX_CONTENT_BYTES,
     ) -> Dict[str, Any]:
         keys = set(row.keys())
         if forced_shard is not None:
@@ -291,7 +296,9 @@ class TimelineReader:
         real_sender = row["real_sender_id"] or 0
 
         wc_ct = row["WCDB_CT_message_content"] if "WCDB_CT_message_content" in keys else None
-        decoded = _decode_content(row["message_content"], wc_ct, row["compress_content"])
+        decoded = _decode_content(
+            row["message_content"], wc_ct, row["compress_content"], max_bytes=max_content_bytes
+        )
 
         raw_type = row["local_type"] or 0
         sender_wxid, sender_name, content = resolve_source(
@@ -350,6 +357,7 @@ class TimelineReader:
         fixed_shard: Optional[str] = None,
         exclude_noise: bool = False,
         noise_keys_out: Optional[List[Tuple[int, str, int, str]]] = None,
+        max_content_bytes: int = MAX_CONTENT_BYTES,
     ) -> Tuple[List[Dict[str, Any]], bool]:
         """Fetch bounded slice of matching rows for one session using 4-part keyset seek."""
         if not _MSG_TABLE_NAME_RE.fullmatch(tname):
@@ -469,6 +477,7 @@ class TimelineReader:
                     session_display_name=session_display_name,
                     is_group=is_group,
                     forced_shard=fixed_shard,
+                    max_content_bytes=max_content_bytes,
                 )
                 for r in rows
             ]
@@ -512,12 +521,13 @@ class TimelineReader:
                     session_display_name=session_display_name,
                     is_group=is_group,
                     forced_shard=fixed_shard,
+                    max_content_bytes=max_content_bytes,
                 )
                 if privacy_policy is not None:
                     filtered_msg = privacy_policy.filter_message(
                         msg,
                         session_meta_map=session_meta_map,
-                        _name_index=name_index,
+                        _name_index=name_index, query=query_norm,
                     )
                     if filtered_msg is None:
                         continue
@@ -575,6 +585,7 @@ class TimelineReader:
 
         return matched, scan_capped
 
+    @consistent_read
     def query_timeline(
         self,
         *,
@@ -591,6 +602,7 @@ class TimelineReader:
         redact_urls: bool = False,
         session: Optional[str] = None,
         exclude_noise: bool = False,
+        max_content_bytes: int = MAX_CONTENT_BYTES,
     ) -> Dict[str, Any]:
         """Query chronological messages across all eligible decrypted chat sessions."""
         norm_order = (order or "desc").strip().lower()
@@ -613,6 +625,22 @@ class TimelineReader:
         )
         sender_norm = _norm(sender_only) if (sender_only and str(sender_only).strip()) else None
         query_norm = str(query).strip().casefold() if (query is not None and str(query).strip()) else None
+
+        active_policy = (
+            self.privacy_policy
+            if (
+                self.privacy_policy is not None
+                and not include_hidden
+                and not self.privacy_policy.is_empty
+            )
+            else None
+        )
+        # Fail closed before reading messages if privacy metadata cannot be loaded.
+        privacy_meta_index = (
+            SessionMetaIndex.build(self.reader, include_chats=True, policy=active_policy)
+            if active_policy is not None
+            else SessionMetaIndex.empty()
+        )
 
         all_sessions = self._collect_session_metadata()
         session_filter = str(session).strip() if session is not None and str(session).strip() else None
@@ -649,14 +677,20 @@ class TimelineReader:
         sessions_excluded = 0
         included_sessions: List[Dict[str, Any]] = []
         for sess in typed_sessions:
-            if self.privacy_policy is not None and not include_hidden:
-                if self.privacy_policy.is_excluded(
+            if active_policy is not None:
+                if is_session_excluded(
+                    active_policy,
                     sess["username"],
-                    display_name=sess["display_name"],
-                    remark=sess["remark"],
-                    tags=sess["tags"],
-                    nick_name=sess["nick_name"],
-                    alias=sess["alias"],
+                    privacy_meta_index,
+                    extra_display=sess["display_name"],
+                    extra_remark=sess["remark"],
+                    extra_nick=sess["nick_name"],
+                    extra_alias=sess["alias"],
+                    extra_tags=(
+                        None
+                        if sess["username"] in privacy_meta_index.meta_map
+                        else sess["tags"]
+                    ),
                     is_group=sess["is_group"],
                 ):
                     sessions_excluded += 1
@@ -715,7 +749,7 @@ class TimelineReader:
                 had_error = True
                 sessions_errored = sessions_included
             else:
-                with shards._lock:
+                with shards.pinned():
                     discovered_shards = shards.discover_shards()
                     snapshot_at = _compute_snapshot_at(discovered_shards)
                     if not discovered_shards:
@@ -755,51 +789,14 @@ class TimelineReader:
                                 if sender is not None
                                 else {}
                             )
-                            active_policy = (
-                                self.privacy_policy
-                                if (
-                                    self.privacy_policy is not None
-                                    and not include_hidden
-                                    and not self.privacy_policy.is_empty
-                                )
-                                else None
-                            )
                             session_meta_map: Dict[str, Dict[str, Any]] = {}
                             name_index: Dict[str, List[Mapping[str, Any]]] = {}
                             if active_policy is not None:
-                                tags_by_user = self._load_contact_tags()
+                                session_meta_map = dict(privacy_meta_index.meta_map)
                                 for s_meta in all_sessions:
                                     s_uname = str(s_meta.get("username") or "").strip()
-                                    if s_uname:
+                                    if s_uname and s_uname not in session_meta_map:
                                         session_meta_map[s_uname] = dict(s_meta)
-                                for c_uname, c_info in contact_cache.items():
-                                    if (
-                                        not c_uname
-                                        or c_uname in session_meta_map
-                                        or not isinstance(c_info, Mapping)
-                                    ):
-                                        continue
-                                    c_remark = str(c_info.get("remark") or "")
-                                    c_nick = str(c_info.get("nick_name") or "")
-                                    c_alias = str(c_info.get("alias") or "")
-                                    c_disp = str(
-                                        c_info.get("display_name")
-                                        or c_remark
-                                        or c_nick
-                                        or c_alias
-                                        or c_uname
-                                    )
-                                    session_meta_map[c_uname] = {
-                                        "username": c_uname,
-                                        "display_name": c_disp,
-                                        "remark": c_remark,
-                                        "nick_name": c_nick,
-                                        "alias": c_alias,
-                                        "tags": tags_by_user.get(c_uname, []),
-                                        "is_group": c_uname.lower().endswith(
-                                            ("@chatroom", "@im.chatroom")
-                                        ),
-                                    }
                                 name_index = active_policy.build_name_meta_index(session_meta_map)
                             need_count = clamped_limit + 1
                             for sess in included_sessions:
@@ -848,6 +845,7 @@ class TimelineReader:
                                             noise_keys_out=(
                                                 skipped_noise_keys if exclude_noise else None
                                             ),
+                                            max_content_bytes=max_content_bytes,
                                         )
                                         session_msgs.extend(slice_msgs)
                                         if capped:
@@ -884,6 +882,7 @@ class TimelineReader:
                                             noise_keys_out=(
                                                 skipped_noise_keys if exclude_noise else None
                                             ),
+                                            max_content_bytes=max_content_bytes,
                                         )
                                         session_msgs.extend(ov_msgs)
                                         if ov_capped:
@@ -921,7 +920,8 @@ class TimelineReader:
             reverse=(norm_order == "desc"),
         )
 
-        has_more = len(collected) > clamped_limit
+        # After a capped scan, the next page can go on from the last message returned.
+        has_more = len(collected) > clamped_limit or (scan_capped and bool(collected))
         page = collected[:clamped_limit]
         next_cursor: Optional[str] = None
         if has_more and page:

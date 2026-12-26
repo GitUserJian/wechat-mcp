@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import functools
 import hashlib
 import logging
 import os
@@ -27,6 +28,7 @@ import threading
 from typing import Dict, Iterator, List, Optional, Set, Tuple
 
 from chatvault_mcp.platform.fs import register_replace_suspender
+from chatvault_mcp.privacy import redact_sensitive
 
 logger = logging.getLogger("chatvault_mcp.db.shards")
 
@@ -37,6 +39,26 @@ _SHARD_NUM_RE = re.compile(r"message_([0-9]+)\.db")
 def md5_table(username: str) -> str:
     """Generate Msg_<hash> table name from talker username."""
     return "Msg_" + hashlib.md5(username.encode("utf-8")).hexdigest()
+
+
+class SnapshotUnstable(sqlite3.OperationalError):
+    """The databases were replaced during every attempt to read them."""
+
+
+def consistent_read(method):
+    """Run a multi-step read through its reader's ``read_consistently``."""
+
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        reader = getattr(self, "reader", self)
+        if not hasattr(type(reader), "read_consistently"):
+            return method(self, *args, **kwargs)
+        # A rerun must see the same arguments, so one-shot iterators are stored first.
+        args = tuple(tuple(a) if isinstance(a, Iterator) else a for a in args)
+        kwargs = {k: tuple(v) if isinstance(v, Iterator) else v for k, v in kwargs.items()}
+        return reader.read_consistently(lambda: method(self, *args, **kwargs))
+
+    return wrapper
 
 
 def _shard_label(shard_path: Path, fallback_idx: int) -> str:
@@ -57,6 +79,8 @@ class ShardManager:
     def __init__(self, message_dir: Path | str):
         self.message_dir = Path(message_dir)
         self._lock = threading.RLock()
+        self._pins = 0
+        self._pin_fresh = False
         self._connection: Optional[sqlite3.Connection] = None
         self._shards: List[Path] = []
         self._shard_state: Tuple[Tuple[Path, int, int, int, int], ...] = ()
@@ -76,6 +100,22 @@ class ShardManager:
     def lock(self) -> threading.RLock:
         """Thread synchronization lock for shared connection operations."""
         return self._lock
+
+    @contextmanager
+    def pinned(self) -> Iterator[None]:
+        """Hold the lock and keep one connection for a whole read.
+
+        A sync in another process can republish shards mid-scan. Without the pin, the next
+        lookup would close the connection that the running cursors still use.
+        """
+        with self._lock:
+            self._pins += 1
+            try:
+                yield
+            finally:
+                self._pins -= 1
+                if not self._pins:
+                    self._pin_fresh = False
 
     def discover_shards(self) -> List[Path]:
         """Discover sorted message_0.db ... message_N.db files."""
@@ -105,7 +145,7 @@ class ShardManager:
             conn.execute("SELECT 1 FROM sqlite_master LIMIT 1;").fetchone()
             return conn
         except (sqlite3.OperationalError, sqlite3.DatabaseError) as e:
-            logger.warning("Skipping unreadable shard %s: %s", shard_path, e)
+            logger.warning("Skipping unreadable shard %s: %s", shard_path.name, redact_sensitive(str(e)))
             if conn is not None:
                 try:
                     conn.close()
@@ -185,7 +225,7 @@ class ShardManager:
                     self._overflow_shards = list(shards[idx:])
                     break
                 if "file is not a database" in err_msg or "malformed" in err_msg or "corrupt" in err_msg:
-                    logger.warning("Skipping corrupted non-SQLite shard %s: %s", shard_path, e)
+                    logger.warning("Skipping corrupted non-SQLite shard %s: %s", shard_path.name, redact_sensitive(str(e)))
                     continue
                 raise
 
@@ -234,6 +274,8 @@ class ShardManager:
     def get_connection(self) -> sqlite3.Connection:
         """Get or initialize thread-safe pooled connection."""
         with self._lock:
+            if self._pin_fresh and self._connection is not None:
+                return self._connection
             current_shards = self.discover_shards()
             current_state = self._shard_fingerprints(current_shards)
             if (
@@ -243,7 +285,20 @@ class ShardManager:
             ):
                 self._close_internal()
                 self._connection = self._init_connection()
+            self._pin_fresh = self._pins > 0
             return self._connection
+
+    def connection_is_current(self) -> bool:
+        """Whether the open connection still reads the shard files now on disk."""
+        with self._lock:
+            return self._connection is not None and self._shard_state == self._shard_fingerprints(
+                self.discover_shards()
+            )
+
+    def pin_is_stale(self) -> bool:
+        """Whether this thread's own outer pin holds a connection to files since replaced."""
+        with self._lock:
+            return self._pins > 0 and self._connection is not None and not self.connection_is_current()
 
     def attached_schemas(self) -> List[str]:
         """Return schemas successfully attached to the primary pooled connection."""
