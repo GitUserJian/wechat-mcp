@@ -182,6 +182,7 @@ TOOL_REQUIRED: Dict[str, List[str]] = {
     "wechat_core_imported_search": ["query"],
     "wechat_core_moments": [],
     "wechat_core_moments_search": ["query"],
+    "wechat_core_moments_interactions": [],
     "wechat_core_moments_image_export": ["tid"],
     "wechat_core_moments_cache_export": [],
     "wechat_core_refresh": [],
@@ -2988,15 +2989,11 @@ def create_mcp_server(
 
     def _redact_moment_post(post: Mapping[str, Any]) -> Dict[str, Any]:
         out = dict(post)
-        for fld in ("text", "title", "description", "nickname"):
+        for fld in ("text", "title", "description", "nickname", "url"):
             if fld in out:
                 out[fld] = _redact_text_value(out[fld])
-        if isinstance(out.get("location"), Mapping):
-            loc_copy = dict(out["location"])
-            for fld in ("name", "city", "address", "country"):
-                if fld in loc_copy:
-                    loc_copy[fld] = _redact_text_value(loc_copy[fld])
-            out["location"] = loc_copy
+        # Place names, street addresses and coordinates need no recognizable PII pattern.
+        out["location"] = None
         if isinstance(out.get("finder"), Mapping):
             finder_copy = dict(out["finder"])
             for fld in ("nickname", "description"):
@@ -3145,7 +3142,7 @@ def create_mcp_server(
         refresh: bool = False,
         redact: bool = False,
     ) -> dict:
-        """Search Moments (朋友圈) posts by text, shared title/description, or author name."""
+        """Search Moments (朋友圈) posts by text, shared title/description, author name, or location."""
         def _impl() -> dict:
             if refresh:
                 _refresh_reader()
@@ -3223,6 +3220,43 @@ def create_mcp_server(
             if redact:
                 payload["redacted"] = True
             return payload
+        return safe_untrusted(
+            _impl,
+            source_session=user or "__moments__",
+            ingest_toxic_flow=True,
+        )
+
+    @_register_tool()
+    def wechat_core_moments_interactions(
+        limit: int = 50,
+        offset: int = 0,
+        feed_id: Optional[Union[int, str]] = None,
+        interaction_type: str = "all",
+        user: Optional[str] = None,
+        since: int = 0,
+        until: Optional[int] = None,
+        refresh: bool = False,
+        redact: bool = False,
+    ) -> dict:
+        """Moments notifications by actor or recipient. Types: all, like, comment."""
+        def _impl() -> dict:
+            if refresh:
+                _refresh_reader()
+            policy = _get_privacy_policy()
+            meta = _build_session_meta_index(policy)
+
+            def visible(uid: str, nickname: str) -> bool:
+                return not is_moment_author_excluded(
+                    policy, {"user_name": uid, "nickname": nickname}, meta
+                )
+
+            return moments_reader.interactions(
+                limit=limit, offset=offset, feed_id=feed_id,
+                interaction_type=interaction_type,
+                user=user, since=since, until=until,
+                visible=None if policy.is_empty else visible,
+                redact=_redact_text_value if redact else None,
+            )
         return safe_untrusted(
             _impl,
             source_session=user or "__moments__",

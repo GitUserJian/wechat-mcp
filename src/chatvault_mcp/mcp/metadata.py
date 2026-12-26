@@ -97,7 +97,7 @@ CONNECTION_SERVER_INSTRUCTIONS = (
 )
 
 TOOL_ANNOTATIONS: dict[str, ToolAnnotations] = {
-    # 39 Core tools (server.py)
+    # Core tools (server.py)
     "wechat_core_health": READ_ONLY_LOCAL,
     "wechat_core_sessions": READ_ONLY_LOCAL,
     "wechat_core_stats": READ_ONLY_LOCAL,
@@ -121,6 +121,7 @@ TOOL_ANNOTATIONS: dict[str, ToolAnnotations] = {
     "wechat_core_imported_search": READ_ONLY_LOCAL,
     "wechat_core_moments": READ_ONLY_LOCAL,
     "wechat_core_moments_search": READ_ONLY_LOCAL,
+    "wechat_core_moments_interactions": READ_ONLY_LOCAL,
     "wechat_core_moments_image_export": LOCAL_STATE_IDEMPOTENT,
     "wechat_core_moments_cache_export": LOCAL_STATE_IDEMPOTENT,
     "wechat_core_refresh": LOCAL_STATE_IDEMPOTENT,
@@ -214,7 +215,10 @@ def is_read_only_tool(name: str) -> bool:
     return bool(annotation is not None and annotation.readOnlyHint is True)
 
 
-# Disjoint atomic toolsets partitioning 100% of the 50 main server tools (40 core + 10 legacy).
+# Extra local archives require an explicit toolset. Keep the default wire catalog stable.
+_OPT_IN_TOOLS = frozenset({"wechat_core_moments_interactions"})
+
+# Disjoint atomic toolsets partitioning the main server tools.
 TOOLSETS: dict[str, frozenset[str]] = {
     "read": frozenset(
         {
@@ -249,6 +253,7 @@ TOOLSETS: dict[str, frozenset[str]] = {
         {
             "wechat_core_moments",
             "wechat_core_moments_search",
+            "wechat_core_moments_interactions",
             "wechat_core_moments_image_export",
             "wechat_core_moments_cache_export",
         }
@@ -396,7 +401,7 @@ def resolve_allowed_tools(
       overriding any requested mutating/outbound toolset.
     """
     if toolsets is None:
-        selected = _CORE_TOOLS if core_only else _ALL_MAIN_TOOLS
+        selected = (_CORE_TOOLS if core_only else _ALL_MAIN_TOOLS) - _OPT_IN_TOOLS
     else:
         names = parse_toolsets(toolsets)
         union_tools: set[str] = set()

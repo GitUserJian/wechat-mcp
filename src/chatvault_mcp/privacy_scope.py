@@ -1295,6 +1295,8 @@ def is_moment_author_excluded(
     author_id = str(
         post.get("user_name") or post.get("username") or post.get("author") or ""
     ).strip()
+    if not author_id:
+        return True
     nickname = str(
         post.get("nickname") or post.get("nick_name") or post.get("display_name") or ""
     ).strip()
@@ -1358,7 +1360,7 @@ def filter_moment_post(
         return None
 
     cleaned = dict(post)
-    desc_from_finder = bool(cleaned.pop("_description_from_finder", False))
+    cleaned.pop("_description_from_finder", None)
 
     # 1. Scrub excluded Finder share source and any derived/share-level metadata/media
     finder_excluded = False
@@ -1371,13 +1373,10 @@ def filter_moment_post(
     ):
         finder_excluded = True
         cleaned.pop("finder", None)
-        finder_desc = str(raw_finder.get("description") or "").strip()
-        cur_desc = str(cleaned.get("description") or "").strip()
-        if desc_from_finder or is_finder_share or (finder_desc and cur_desc == finder_desc):
-            cleaned["description"] = ""
-        if is_finder_share:
-            cleaned["title"] = ""
-            cleaned["url"] = ""
+        # Mixed posts (type 7) can also carry the Finder title and share link.
+        cleaned["description"] = ""
+        cleaned["title"] = ""
+        cleaned["url"] = ""
 
     raw_media = cleaned.get("media")
     if isinstance(raw_media, list):

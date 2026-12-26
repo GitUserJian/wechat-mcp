@@ -689,7 +689,7 @@ def test_mcp_timeline_and_privacy_policy_enforcement(
     )
 
     server = create_mcp_server(config=cfg, reader=reader, recall_archive=recall_archive)
-    assert len(TOOL_REQUIRED) == 50
+    assert len(server.TOOL_REQUIRED) == 50
     assert TOOL_REQUIRED["wechat_core_timeline"] == []
     tools = asyncio.run(server.list_tools())
     assert len(tools) == 50

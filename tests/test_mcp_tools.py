@@ -415,7 +415,8 @@ def test_all_50_tools_registered(test_reader: HistoryReader):
 
     tool_names = set(t.name for t in tools)
     assert len(tool_names) == 50
-    assert tool_names == set(TOOL_REQUIRED.keys())
+    assert tool_names == set(TOOL_REQUIRED) - {"wechat_core_moments_interactions"}
+    assert server.call_tool_sync("wechat_core_moments_interactions")["error_type"] == "ToolNotFound"
 
     # Check key core tools
     assert "wechat_core_health" in tool_names
@@ -1345,7 +1346,7 @@ def test_toolsets_and_read_only_env_var_precedence(
     monkeypatch.setenv("WECHAT_MCP_READ_ONLY", "0")
     monkeypatch.setenv("CHATVAULT_MCP_READ_ONLY", "1")
     srv_ro_primary = create_mcp_server(reader=test_reader, toolsets="all")
-    assert len(asyncio.run(srv_ro_primary.list_tools())) == 34
+    assert len(asyncio.run(srv_ro_primary.list_tools())) == 35
 
 
 @pytest.mark.asyncio

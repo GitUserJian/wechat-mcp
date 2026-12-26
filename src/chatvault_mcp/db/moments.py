@@ -35,7 +35,7 @@ import zlib
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
-from chatvault_mcp.db.decompress import clean_content
+from chatvault_mcp.db.decompress import MAX_CONTENT_BYTES, clean_content
 from . import media_crypto, sns_crypto
 from .favorites import sanitize_public_url
 from .media_output import ExportConflict, MediaScope, publish_media
@@ -197,7 +197,17 @@ def _safe_int(val: Any, default: int = 0) -> int:
 
 
 def _sanitize_content_url(url: str) -> str:
-    return sanitize_public_url(url)
+    raw = url.strip()
+    if not raw or len(raw) > 8192 or re.search(r"[\x00-\x20\x7f\\]", raw):
+        return ""
+    try:
+        parts = urllib.parse.urlsplit(raw)
+        if parts.scheme not in ("http", "https") or not parts.hostname or parts.username is not None:
+            return ""
+        _ = parts.port  # Reject malformed or out-of-range ports.
+    except ValueError:
+        return ""
+    return sanitize_public_url(raw)
 
 
 def _parse_local_comments(local: Optional[ET.Element]) -> List[Dict[str, Any]]:
@@ -265,6 +275,25 @@ def _parse_local_likes(local: Optional[ET.Element]) -> List[Dict[str, Any]]:
             }
         )
     return likes
+
+
+_INTERACTION_TYPE_NAMES = {
+    1: "like",
+    2: "comment",
+    4: "comment",
+}
+
+
+def _extract_comment_proto_text(buf: Any) -> str:
+    """Fallback extraction of comment text from SnsMessage_tmp3.serialized_comment_buf (field 8)."""
+    from .media import _protobuf_bytes
+
+    if not isinstance(buf, bytes) or len(buf) > MAX_CONTENT_BYTES:
+        return ""
+    try:
+        return _protobuf_bytes(buf, 8).decode("utf-8").strip()
+    except (IndexError, ValueError):
+        return ""
 
 
 class MomentsReader:
@@ -376,7 +405,6 @@ class MomentsReader:
         )
 
         finder: Optional[Dict[str, Any]] = None
-        description_from_finder = False
         if cobj is not None:
             ff = cobj.find("finderFeed")
             fl = cobj.find("finderLive")
@@ -389,9 +417,12 @@ class MomentsReader:
                     "description": ff_desc,
                     "username": _text(ff, "username").strip(),
                 }
+                for tag, key in (("objectId", "object_id"), ("feedType", "feed_type")):
+                    value = _text(ff, tag).strip()
+                    if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value):
+                        finder[key] = value
                 if not description and ff_desc:
                     description = ff_desc
-                    description_from_finder = True
             elif fl is not None:
                 fl_desc = _text(fl, "desc").strip()
                 fl_nick = _text(fl, "nickname").strip()
@@ -407,7 +438,9 @@ class MomentsReader:
                     finder["cover_url"] = _sanitize_content_url(cover)
                 if not description and fl_desc:
                     description = fl_desc
-                    description_from_finder = True
+            elif content_type in (28, 34):
+                # Preserve the share kind so privacy checks see the missing author.
+                finder = {"kind": "feed" if content_type == 28 else "live"}
 
         music: Optional[Dict[str, Any]] = None
         if cobj is not None:
@@ -553,8 +586,6 @@ class MomentsReader:
             "likes_truncated": False,
             "enc_key": enc_key,
         }
-        if description_from_finder:
-            result["_description_from_finder"] = True
         if finder is not None:
             result["finder"] = finder
         if music is not None:
@@ -614,7 +645,7 @@ class MomentsReader:
         preserve_privacy_hints: bool = False,
     ) -> Dict[str, Any]:
         """Strip internal decryption seeds/tokens, sanitize public URLs, and cap interactions."""
-        drop_top = {"enc_key"} if preserve_privacy_hints else {"enc_key", "_description_from_finder"}
+        drop_top = {"enc_key", "_description_from_finder"}
         # Parsed posts are cached, so callers must never receive shared objects.
         clean = copy.deepcopy({k: v for k, v in post.items() if k not in drop_top})
         if isinstance(clean.get("url"), str) and clean["url"]:
@@ -685,6 +716,7 @@ class MomentsReader:
             [
                 str(post.get("text") or ""),
                 str(post.get("title") or ""),
+                str(post.get("url") or ""),
                 str(post.get("description") or ""),
                 str(post.get("nickname") or ""),
                 str(post.get("user_name") or ""),
@@ -779,6 +811,144 @@ class MomentsReader:
             "limit": limit,
             "has_more": offset + limit < len(matches),
         }
+
+    def _interaction_post_visible(
+        self, db: sqlite3.Connection, tid: int, visible: Callable[[str, str], bool]
+    ) -> bool:
+        # Resolve the author from the same SQLite snapshot, independently of the reply target.
+        row = db.execute(
+            "SELECT user_name, content FROM SnsTimeLine WHERE tid = ? "
+            "AND length(CAST(content AS BLOB)) <= ? AND length(CAST(user_name AS BLOB)) <= 1024",
+            (tid, MAX_MESSAGE_XML_BYTES),
+        ).fetchone()
+        if not row:
+            return False
+        author = clean_content(row[0]).strip()
+        post = self._parse(tid, author, row[1])
+        return bool(
+            post and author and post["user_name"].strip() == author
+            and (not post["id"] or post["id"].strip() in (str(tid), str(tid % (1 << 64))))
+            and visible(author, post["nickname"].strip())
+        )
+
+    def interactions(
+        self,
+        limit: int = 50,
+        offset: int = 0,
+        feed_id: int | str | None = None,
+        interaction_type: str = "all",
+        user: Optional[str] = None,
+        since: int = 0,
+        until: Optional[int] = None,
+        *,
+        visible: Optional[Callable[[str, str], bool]] = None,
+        redact: Optional[Callable[[str], str]] = None,
+    ) -> Dict[str, Any]:
+        """Page visible Moments notifications. Count identities before loading any comment bodies."""
+        limit = max(1, min(int(limit), 200))
+        offset = max(0, int(offset))
+        kind = interaction_type.strip().lower()
+        if kind not in ("all", "like", "comment"):
+            raise ValueError("Expected interaction_type 'all', 'like', or 'comment'")
+        user = (user or "").strip()
+        result = {
+            "schema": "wechat.core.v1", "interactions": [], "total": 0, "offset": offset,
+            "limit": limit, "has_more": False, "freshness": int(time.time()),
+        }
+        if redact:
+            result["redacted"] = True
+        clauses = ["del_status = 0", "type IN (1, 2, 4)"]
+        params = []
+        if feed_id is not None:
+            # Timeline XML uses unsigned decimal IDs, SQLite stores signed 64-bit values.
+            if isinstance(feed_id, str):
+                if not re.fullmatch(r"-?[0-9]{1,20}", feed_id):
+                    raise ValueError("Expected a decimal feed ID")
+                feed_id = int(feed_id)
+            if not -(1 << 63) <= feed_id < 1 << 64:
+                return result
+            clauses.append("feed_id = ?")
+            params.append(feed_id if feed_id < 1 << 63 else feed_id - (1 << 64))
+        if kind == "like":
+            clauses.append("type = 1")
+        elif kind == "comment":
+            clauses.append("type IN (2, 4)")
+        if since >= 1 << 63 or (until is not None and until < -(1 << 63)):
+            return result
+        if since and since > -(1 << 63):
+            clauses.append("create_time >= ?")
+            params.append(since)
+        if until is not None and until < 1 << 63:
+            clauses.append("create_time <= ?")
+            params.append(until)
+        for field in ("from_username", "from_nickname", "to_username", "to_nickname"):
+            clauses.append(f"length(CAST(coalesce({field}, '') AS BLOB)) <= 1024")
+
+        db = self._connect()
+        if db is None:
+            return result
+        total = 0
+        page = []
+        authors: dict[int, bool] = {}
+        try:
+            db.text_factory = bytes
+            db.execute("BEGIN")
+            rows = db.execute(
+                f"""SELECT local_id, create_time, type, feed_id, is_unread,
+                           from_username, from_nickname, to_username, to_nickname, is_relative_me, rowid
+                    FROM SnsMessage_tmp3 WHERE {" AND ".join(clauses)}
+                    ORDER BY create_time DESC, local_id DESC""",
+                params,
+            )
+            for row in rows:
+                lid, ts, code, tid, unread = row[:5]
+                if not all(isinstance(v, int) for v in (lid, ts, code, tid)):
+                    continue
+                actor, name, target, nick = (clean_content(v).strip() for v in row[5:9])
+                if visible:
+                    if any("\x00" in value or "\ufffd" in value for value in (actor, name, target, nick)):
+                        continue
+                    if not actor or not target or not visible(actor, name) or not visible(target, nick):
+                        continue
+                    if tid not in authors:
+                        authors[tid] = self._interaction_post_visible(db, tid, visible)
+                    if not authors[tid]:
+                        continue
+                if user and user not in (actor, target):
+                    names = (redact(name), redact(nick)) if redact else (name, nick)
+                    if user not in names:
+                        continue
+                total += 1
+                if total <= offset or len(page) >= limit:
+                    continue
+                if redact:
+                    actor, name, target, nick = map(redact, (actor, name, target, nick))
+                body = ""
+                if code != 1:
+                    content, proto = db.execute(
+                        """SELECT CASE WHEN length(CAST(content AS BLOB)) <= ? THEN content END,
+                                  CASE WHEN length(CAST(serialized_comment_buf AS BLOB)) <= ? THEN serialized_comment_buf END
+                           FROM SnsMessage_tmp3 WHERE rowid = ?""",
+                        (MAX_CONTENT_BYTES, MAX_CONTENT_BYTES, row[10]),
+                    ).fetchone()
+                    body = clean_content(content).strip() or _extract_comment_proto_text(proto)
+                    if len(body.encode("utf-8")) > MAX_CONTENT_BYTES:
+                        body = ""
+                page.append({
+                    "local_id": lid, "feed_id": tid, "feed_id_str": str(tid), "type": _INTERACTION_TYPE_NAMES[code],
+                    "raw_type": code, "create_time": ts, "time": _format_time(ts),
+                    "from_username": actor, "from_nickname": name,
+                    "to_username": target, "to_nickname": nick,
+                    "content": redact(body) if redact else body,
+                    "is_unread": unread == 1, "del_status": 0, "is_relative_me": row[9] == 1,
+                })
+        except sqlite3.OperationalError as exc:
+            if str(exc).startswith(("no such table:", "no such column:")):
+                return result
+            raise
+        finally:
+            db.close()
+        return {**result, "interactions": page, "total": total, "has_more": offset + limit < total}
 
     # ------------------------------------------------------------------
     # Media export

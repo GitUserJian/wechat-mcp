@@ -400,6 +400,7 @@ CONTENT_RETURNING_TOOLS = frozenset(
         "wechat_core_imported_search",
         "wechat_core_moments",
         "wechat_core_moments_search",
+        "wechat_core_moments_interactions",
         "wechat_core_events",
         "wechat_core_media_status",
         "wechat_core_media_inbox",
@@ -447,7 +448,7 @@ def test_all_mcp_tools_spotlighting_and_error_coverage(tmp_path: Path) -> None:
     """Automatically verify every registered MCP tool is classified, Spotlighted, and safely error-wrapped."""
     cfg, reader = _build_synthetic_db(tmp_path, bidi_canary=True)
     try:
-        server = create_mcp_server(config=cfg, reader=reader, core_only=False)
+        server = create_mcp_server(config=cfg, reader=reader, core_only=False, toolsets="all")
         registered = {t.name for t in server._tool_manager.list_tools()}
 
         # Fail immediately if a new MCP tool is added without explicit classification here.
@@ -493,6 +494,7 @@ def test_all_mcp_tools_spotlighting_and_error_coverage(tmp_path: Path) -> None:
             "wechat_core_imported_search": {"query": "urgent"},
             "wechat_core_moments": {},
             "wechat_core_moments_search": {"query": "test"},
+            "wechat_core_moments_interactions": {},
             "wechat_core_events": {"group": "room_team@chatroom"},
             "wechat_core_media_status": {"group": "wxid_alice", "source_server_id": "1001"},
             "wechat_core_media_inbox": {},

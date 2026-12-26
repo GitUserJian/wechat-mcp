@@ -127,9 +127,10 @@ COVERED_MCP_TOOLS: Set[str] = {
     "wechat_core_imported_search",
     # Favorites (1)
     "wechat_core_favorites",
-    # Moments (4)
+    # Moments
     "wechat_core_moments",
     "wechat_core_moments_search",
+    "wechat_core_moments_interactions",
     "wechat_core_moments_image_export",
     "wechat_core_moments_cache_export",
     # Recalls (2)
@@ -679,6 +680,7 @@ def test_mcp_core_and_legacy_clean_exits(corpus: PrivacyCorpus, hidden_mcp):
         ("legacy_moments_hid", "wechat_moments", {"user": HIDDEN_USER, "limit": 20}, (HIDDEN_USER,)),
         ("moments_search_hid_post", "wechat_core_moments_search", {"query": CANARY_TOKENS["moment_post_user"]}, (CANARY_TOKENS["moment_post_user"],)),
         ("legacy_moments_search_hid", "wechat_moments_search", {"query": CANARY_TOKENS["moment_post_tag"]}, (CANARY_TOKENS["moment_post_tag"],)),
+        ("moments_interactions_hid", "wechat_core_moments_interactions", {"feed_id": corpus.hidden_post_tid}, ()),
         ("moments_img_export_hid", "wechat_core_moments_image_export", {"tid": corpus.hidden_post_tid}, ()),
         ("legacy_moments_img_export_hid", "wechat_moments_image_export", {"tid": corpus.hidden_tag_post_tid}, ()),
         ("events_hid_grp", "wechat_core_events", {"group": HIDDEN_GROUP, "limit": 50}, (HIDDEN_GROUP,)),

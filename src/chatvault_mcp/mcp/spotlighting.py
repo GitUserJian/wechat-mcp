@@ -84,6 +84,8 @@ UNTRUSTED_TEXT_FIELDS: frozenset[str] = frozenset(
         "speaker",
         "participants",
         "from_name",
+        "from_nickname",
+        "to_nickname",
         "author",
         "chat_name",
         "session_display_name",

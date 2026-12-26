@@ -201,6 +201,7 @@ def test_moments_parses_comments_likes_shared_content_finder_livephoto_and_locat
         "<contentUrl>https://example.com/share?id=7&amp;token=SECRET_TOK&amp;pass_ticket=PT1</contentUrl>"
         "<finderFeed>"
         "<nickname>Channel Author</nickname><desc>Finder Clip Summary</desc><username>finder_u1</username>"
+        "<objectId>obj_123</objectId><feedType>4</feedType>"
         "<mediaList>"
         "<media><mediaType>4</mediaType><url>https://example.com/v1</url><thumbUrl>https://example.com/t1</thumbUrl></media>"
         "<media><mediaType>2</mediaType><thumbUrl>https://example.com/t2_only</thumbUrl></media>"
@@ -247,6 +248,9 @@ def test_moments_parses_comments_likes_shared_content_finder_livephoto_and_locat
     assert post["url"] == "https://example.com/share?id=7"
     assert "SECRET_TOK" not in str(post) and "PT1" not in str(post)
     assert post["finder"]["kind"] == "feed" and post["finder"]["nickname"] == "Channel Author"
+    assert post["finder"]["object_id"] == "obj_123" and post["finder"]["feed_type"] == "4"
+    assert reader.search("example.com/share?id=7")["matches"] == 1
+    assert reader.search("token=")["matches"] == 0
     assert post["location"]["name"] == "Harbor Cafe"
     assert post["location"]["city"] == "Shanghai"
     assert post["location"]["address"] == "100 Bund Rd"
@@ -624,6 +628,7 @@ def test_moments_r2_strips_hidden_missing_inconsistent_and_ambiguous_parent_refs
         ],
         "likes": [],
     }
+    assert filter_moment_post(policy, {"nickname": "Unknown", "url": "https://example.org/"}, meta) is None
     filtered = filter_moment_post(policy, post, meta)
     assert filtered is not None
     by_id = {c["id"]: c for c in filtered["comments"] if c["id"] != "30"}
@@ -635,7 +640,8 @@ def test_moments_r2_strips_hidden_missing_inconsistent_and_ambiguous_parent_refs
     assert by_id["49"]["reply_comment_id"] == "20"
 
 
-def test_moments_r3_filters_hidden_finder_share_before_search_and_count(tmp_path):
+@pytest.mark.parametrize("share_type, source", [(28, "wxid_secret"), (7, "wxid_secret"), (28, ""), (28, None)])
+def test_moments_r3_filters_hidden_finder_share_before_search_and_count(tmp_path, share_type, source):
     """R3: Visible user sharing hidden Finder author must scrub finder/derived description before search/counting."""
     from chatvault_mcp.config import Config
     from chatvault_mcp.db.reader import HistoryReader
@@ -662,11 +668,13 @@ def test_moments_r3_filters_hidden_finder_share_before_search_and_count(tmp_path
         "<SnsDataItem><TimelineObject>"
         "<id>401</id><username>wxid_alice</username><createTime>1700003000</createTime>"
         "<contentDesc>Alice comment on clip</contentDesc>"
-        "<ContentObject><type>28</type>"
+        '<location latitude="30" longitude="110" poiName="HiddenPlace" city="HiddenCity"/>'
+        f"<ContentObject><type>{share_type}</type>"
         "<title>HiddenFinderClipTitle</title>"
         "<contentUrl>https://example.com/finder/401</contentUrl>"
         "<finderFeed>"
-        "<username>wxid_secret</username><nickname>SecretChannel</nickname>"
+        f"<username>{source}</username><nickname>OtherName</nickname>"
+        "<objectId>obj_123</objectId><feedType>4</feedType>"
         "<desc>UniqueFinderSecretPhrase</desc>"
         "<mediaList><media><mediaType>4</mediaType><url>https://example.com/v401</url></media></mediaList>"
         "</finderFeed>"
@@ -675,6 +683,8 @@ def test_moments_r3_filters_hidden_finder_share_before_search_and_count(tmp_path
     )
     sdb = sqlite3.connect(dec / "sns" / "sns.db")
     sdb.execute("CREATE TABLE SnsTimeLine(tid INTEGER PRIMARY KEY DESC, user_name TEXT, content TEXT, pack_info_buf TEXT)")
+    if source is None:
+        finder_xml = finder_xml.split("<finderFeed>")[0] + finder_xml.split("</finderFeed>")[1]
     sdb.execute("INSERT INTO SnsTimeLine VALUES (401, 'wxid_alice', ?, '')", (finder_xml,))
     sdb.commit()
     sdb.close()
@@ -702,10 +712,15 @@ def test_moments_r3_filters_hidden_finder_share_before_search_and_count(tmp_path
     assert post["title"] == ""
     assert post["url"] == ""
     assert post["media"] == []
-    assert "SecretChannel" not in str(post) and "UniqueFinderSecretPhrase" not in str(post)
+    assert "OtherName" not in str(post) and "UniqueFinderSecretPhrase" not in str(post)
+
+    redacted = server.call_tool_sync("wechat_core_moments", {"redact": True})
+    assert redacted["posts"][0]["location"] is None
+    for query in ("HiddenPlace", "HiddenCity"):
+        assert server.call_tool_sync("wechat_core_moments_search", {"query": query, "redact": True})["matches"] == 0
 
     # Search for hidden Finder author / derived description / title must return 0 matches!
-    for secret_q in ("UniqueFinderSecretPhrase", "SecretChannel", "HiddenFinderClipTitle"):
+    for secret_q in ("UniqueFinderSecretPhrase", "OtherName", "HiddenFinderClipTitle", "example.com/finder/401"):
         srch = server.call_tool_sync("wechat_core_moments_search", {"query": secret_q, "limit": 10})
         assert srch["matches"] == 0 and srch["posts"] == []
 
@@ -876,7 +891,7 @@ def test_moments_r6_r7_legacy_contracts_redact_and_dat_video_integrity(tmp_path)
         "</media></mediaList></extraWrap>"
         "<ContentObject><type>3</type>"
         "<title>Call 13800138000</title>"
-        "<contentUrl>https://example.com/share?keyword=keepme&amp;author=alice&amp;uin=123&amp;session_id=xyz&amp;token=t9</contentUrl>"
+        "<contentUrl>https://example.com/share?keyword=keepme&amp;author=alice&amp;phone=13800138000&amp;uin=123&amp;session_id=xyz&amp;token=t9</contentUrl>"
         "</ContentObject>"
         "</TimelineObject><LocalExtraInfo><tid>601</tid><nickname>Alice</nickname>"
         f"<comment_user_list>{hidden_cs}{visible_cs}</comment_user_list>"
@@ -892,7 +907,7 @@ def test_moments_r6_r7_legacy_contracts_redact_and_dat_video_integrity(tmp_path)
     # Check direct MomentsReader (no privacy policy): R6, R7, and legacy contracts
     mr = MomentsReader(dec)
     p_open = mr.posts(limit=5)["posts"][0]
-    assert p_open["url"] == "https://example.com/share?keyword=keepme&author=alice"
+    assert p_open["url"] == "https://example.com/share?keyword=keepme&author=alice&phone=13800138000"
     assert p_open["location"] == {"latitude": "0.0", "longitude": "0.0"}
     assert len(p_open["media"]) == 1
     assert p_open["media"][0]["id"] == "nested_1" and p_open["media"][0]["type"] == "4"
@@ -917,6 +932,10 @@ def test_moments_r6_r7_legacy_contracts_redact_and_dat_video_integrity(tmp_path)
     reader = HistoryReader(dec)
     server = create_mcp_server(config=cfg, reader=reader, core_only=True)
     p_priv = server.call_tool_sync("wechat_core_moments", {"limit": 5, "redact": True})["posts"][0]
+    assert p_priv["url"] == "https://example.com/share?keyword=keepme&author=alice&phone=[REDACTED_PHONE]"
+    assert p_priv["location"] is None
+    link_hits = server.call_tool_sync("wechat_core_moments_search", {"query": "keepme", "redact": True})
+    assert link_hits["matches"] == 1 and link_hits["posts"][0]["url"] == p_priv["url"]
     assert len(p_priv["comments"]) == 100 and p_priv["comment_count"] == 110 and p_priv["comments_truncated"] is True
     assert len(p_priv["likes"]) == 100 and p_priv["like_count"] == 105 and p_priv["likes_truncated"] is True
     assert "13800138000" not in str(p_priv) and "ops@example.com" not in str(p_priv)
@@ -1465,3 +1484,133 @@ def test_moments_round3_caps_idempotent_jpeg_padding_and_pagination_parse_count(
     mr_pag.posts(limit=1, offset=400)
     assert parse_calls == 401
     reader.shards.close()
+
+
+def _interaction_db(tmp_path):
+    _make_db(tmp_path)
+    db = sqlite3.connect(tmp_path / "sns" / "sns.db")
+    db.execute("""CREATE TABLE SnsMessage_tmp3(
+        local_id INTEGER PRIMARY KEY, create_time INTEGER, type INTEGER, feed_id INTEGER,
+        is_unread INTEGER, from_username TEXT, from_nickname TEXT,
+        to_username TEXT, to_nickname TEXT, content TEXT,
+        serialized_comment_buf BLOB, del_status INTEGER, is_relative_me INTEGER)""")
+    return db
+
+
+def test_moments_interactions_from_sns_message_tmp3(tmp_path):
+    db = _interaction_db(tmp_path)
+    db.executemany(
+        """INSERT INTO SnsMessage_tmp3 VALUES(?, 100, ?, 42, 0, 'wxid_bob', 'Bob',
+           'wxid_alice', 'Alice', ?, ?, ?, 1)""",
+        [(1, 1, "", None, 0), (2, 2, "Great shot", None, 0),
+         (3, 2, "", b"\x42\x08Awesome!", 0), (4, 2, "deleted", None, 1)],
+    )
+    db.commit()
+    db.close()
+    reader = MomentsReader(tmp_path)
+    page = reader.interactions(feed_id=42)
+    assert page["total"] == 3
+    assert [item["content"] for item in page["interactions"]] == ["Awesome!", "Great shot", ""]
+    assert page["interactions"][2]["type"] == "like"
+    assert reader.interactions(interaction_type="like")["total"] == 1
+    assert reader.interactions(interaction_type="comment")["total"] == 2
+    with pytest.raises(ValueError):
+        reader.interactions(interaction_type="unknown")
+
+
+def test_interaction_visibility_before_counts_and_paging(tmp_path):
+    from chatvault_mcp.config import Config
+    from chatvault_mcp.db.reader import HistoryReader
+    from chatvault_mcp.mcp.server import create_mcp_server
+
+    (tmp_path / "contact").mkdir()
+    contacts = sqlite3.connect(tmp_path / "contact" / "contact.db")
+    contacts.execute("CREATE TABLE contact(id INT, username TEXT, alias TEXT, remark TEXT, nick_name TEXT)")
+    contacts.executemany(
+        "INSERT INTO contact VALUES(?, ?, '', '', 'Twin')", [(1, 'wxid_hidden'), (2, 'wxid_visible')]
+    )
+    contacts.commit()
+    contacts.close()
+    db = _interaction_db(tmp_path)
+    hidden = ROW.replace("wxid_alice", "wxid_hidden").replace("42", "43")
+    db.execute("INSERT INTO SnsTimeLine VALUES(43, 'wxid_hidden', ?, '')", (hidden,))
+    db.execute("INSERT INTO SnsTimeLine VALUES(44, 'wxid_alice', '<broken>', '')")
+    db.execute("INSERT INTO SnsTimeLine VALUES(45, 'wxid_hidden', ?, '')", (ROW,))
+    db.executemany(
+        """INSERT INTO SnsMessage_tmp3 VALUES(?, 100, 2, ?, 0, ?, 'Twin', ?, 'Other',
+           'call 13800138000', NULL, 0, 1)""",
+        [
+            (1, 42, "wxid_visible", "wxid_other"),
+            (2, 42, "wxid_visible", "wxid_other"),
+            (3, 43, "wxid_visible", "wxid_other"),
+            (4, 42, "wxid_hidden", "wxid_other"),
+            (5, 42, "wxid_visible", "wxid_hidden"),
+            (6, 99, "wxid_visible", "wxid_other"),
+            (7, 44, "wxid_visible", "wxid_other"),
+            (8, 45, "wxid_visible", "wxid_other"),
+            (9, 42, "", "wxid_other"),
+            (10, 42, "wxid_visible", ""),
+        ],
+    )
+    db.commit()
+    db.close()
+    cfg = Config(db_dir=tmp_path, wechat_base_dir=tmp_path, keys_file=tmp_path / "keys.json",
+                 decrypted_dir=tmp_path, decoded_image_dir=tmp_path / "decoded",
+                 runtime_dir=tmp_path / "runtime", wxid="wxid_self", excluded_contacts=["wxid_hidden"])
+    reader = HistoryReader(tmp_path)
+    try:
+        def tool():
+            server = create_mcp_server(config=cfg, reader=reader, read_only=True, toolsets="moments")
+            return lambda **kw: server.call_tool_sync("wechat_core_moments_interactions", kw)
+
+        call = tool()
+        page = call(limit=1, user="Twin")
+        assert page["total"] == 2 and page["has_more"]
+        assert page["interactions"][0]["local_id"] == 2
+        page = call(limit=1, offset=1, redact=True)
+        assert page["total"] == 2 and not page["has_more"]
+        assert page["interactions"][0]["local_id"] == 1
+        assert page["redacted"] and "13800138000" not in str(page)
+        assert {"from_nickname", "to_nickname", "content"} <= set(page["spotlighting"]["untrusted_fields"])
+        assert call(feed_id="42")["interactions"][0]["feed_id_str"] == "42"
+        assert call(feed_id=43)["total"] == call(feed_id=99)["total"] == 0
+        assert call(offset=2)["interactions"] == []
+        assert "bad-input" not in str(call(feed_id="bad-input"))
+        assert call(user="wxid_hidden")["interactions"] == []
+        cfg.excluded_contacts = ["Twin"]
+        assert tool()()["total"] == 0
+        cfg.excluded_contacts = []
+        opened = tool()
+        assert "13800138000" not in str(opened(redact=True))
+        assert opened(feed_id="42", user="wxid_visible", redact=True)["total"] == 4
+    finally:
+        reader.shards.close()
+
+
+def test_interaction_bounds_and_legacy_schema(tmp_path):
+    from chatvault_mcp.db.decompress import MAX_CONTENT_BYTES
+    reader = MomentsReader(tmp_path)
+    db = _interaction_db(tmp_path)
+    db.executemany(
+        """INSERT INTO SnsMessage_tmp3 VALUES(?, 100, 4, -2, 0, 'a', 'A', 'b', 'B', ?, ?, 0, 1)""",
+        [(i, "", b"\x42\x02ok") for i in range(201)]
+        + [(201, "", b"\x42\x03bad\x80"), (202, "x" * (MAX_CONTENT_BYTES + 1), None)],
+    )
+    db.commit()
+    page = reader.interactions(limit=999, offset=-1, interaction_type="comment", since=100, until=100)
+    assert len(page["interactions"]) == page["limit"] == 200 and page["has_more"]
+    assert not page["interactions"][0]["content"]
+    assert not page["interactions"][1]["content"]
+    assert page["interactions"][2]["content"] == "ok"
+    assert reader.interactions(feed_id=2**64 - 2)["total"] == 203
+    assert reader.interactions(since=101)["total"] == reader.interactions(until=99)["total"] == 0
+    db.execute("DROP TABLE SnsMessage_tmp3")
+    db.close()
+    assert reader.interactions()["total"] == 0
+    assert reader.posts()["total"] == 1
+
+
+@pytest.mark.parametrize("url", ["file:///tmp/demo", "https://a:b@example.org/", "https://[bad/", "https://x:bad/"])
+def test_moments_rejects_unsafe_share_urls(url):
+    xml = ROW.replace("<type>7</type>", f"<type>3</type><contentUrl>{url}</contentUrl>")
+    assert MomentsReader._parse(42, "", xml)["url"] == ""
