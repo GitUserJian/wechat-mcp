@@ -788,6 +788,18 @@ def _silent_idle(*, changed_at: float, quiet_since: Optional[float] = None, wait
         time.sleep(0.2)
 
 
+def _remove_restored_journal(path: Path, data: Dict[str, object]) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        # Keep ownership but discard completed device changes so a restart
+        # cannot replay them over edits made after hang-up.
+        owner = {k: data[k] for k in ("schema", "pid", "pid_lstart") if k in data}
+        if owner != data:
+            _write_private_json(path, owner)
+        raise
+
+
 def restore_pending_audio_state(state_path: Optional[Path] = None) -> bool:
     """Restore routes saved by a previous run that was killed before cleanup."""
     path = Path(state_path) if state_path else DEFAULT_AUDIO_STATE_PATH
@@ -810,9 +822,9 @@ def restore_pending_audio_state(state_path: Optional[Path] = None) -> bool:
     ok = _restore_state_payload(data)
     if ok:
         try:
-            path.unlink()
+            _remove_restored_journal(path, data)
         except OSError:
-            pass
+            return False
     else:
         _write_private_json(path, data)
     return ok
@@ -876,6 +888,7 @@ class VirtualAudioSession:
         self._live = False
         self._mic_off_since: Optional[float] = None
         self._journal_payload: Optional[Dict[str, object]] = None
+        self._pending_unlink: Optional[os.stat_result] = None
         self.warnings: List[str] = []
 
     def _save_state(self, data: Dict[str, object]) -> None:
@@ -1251,6 +1264,15 @@ class VirtualAudioSession:
 
     def close(self) -> None:
         try:
+            self._close_audio()
+        except (OSError, RuntimeError):
+            # Preserve the call result and let the next close or launch retry recovery.
+            warning = "Audio cleanup incomplete. Check your devices and restart the assistant after hang-up."
+            if warning not in self.warnings:
+                self.warnings.append(warning)
+
+    def _close_audio(self) -> None:
+        try:
             if self._capture is not None:
                 capture, self._capture = self._capture, None
                 capture.close()
@@ -1261,12 +1283,27 @@ class VirtualAudioSession:
                     self.warnings.append("Cannot confirm hang-up. End the call and restart to restore audio.")
                 else:
                     self._restore_route()
+            elif self._pending_unlink is not None and self.state_path is not None:
+                # A later call may already own a new journal at the same path.
+                try:
+                    current = self.state_path.lstat()
+                    if (os.path.samestat(current, self._pending_unlink)
+                            and current.st_mtime_ns == self._pending_unlink.st_mtime_ns):
+                        self.state_path.unlink()
+                except FileNotFoundError:
+                    pass
+                self._pending_unlink = None
 
     def _restore_route(self) -> None:
-        if _restore_state_payload(self._journal_payload):
+        data = self._journal_payload
+        if _restore_state_payload(data):
             self._journal_payload = None
             if self.state_path is not None:
-                self.state_path.unlink(missing_ok=True)
+                try:
+                    _remove_restored_journal(self.state_path, data)
+                except OSError:
+                    self._pending_unlink = self.state_path.lstat()
+                    raise
         else:
             self.warnings.append("Audio restoration incomplete. Recovery will retry on next launch.")
             self._save_state(self._journal_payload)

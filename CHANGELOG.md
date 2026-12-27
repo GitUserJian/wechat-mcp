@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **[Call agent](docs/CONFIG.md#call-agent)**. With GPT-Live, use `--agent FILE` to share public facts, type directions during a call or save local follow-ups. Each permission is off by default. Review tasks with `calls --tasks`.
+
 ## 0.10.0 (release candidate)
 
 This candidate adds live call transcripts on macOS, offline tools for reviewing messages and orders, and a read-only starting point for agents.

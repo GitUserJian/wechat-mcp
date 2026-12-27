@@ -627,6 +627,48 @@ def test_close_retries_failed_restore_and_clears_journal_on_success(route, monke
     _assert_restored(route)
 
 
+@pytest.mark.parametrize("retry", ["close", "restart", "replaced", "read_only"])
+def test_restored_journal_retry_leaves_user_audio_and_other_sessions_alone(route, monkeypatch, retry):
+    session = route.session()
+    session.start()
+    original = Path.unlink
+
+    def unlink(path, *args, **kwargs):
+        if path == route.journal:
+            raise PermissionError("private journal path")
+        return original(path, *args, **kwargs)
+
+    def deny_write(*args, **kwargs):
+        raise PermissionError("private journal path")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", unlink)
+        if retry == "read_only":
+            patch.setattr(audio, "_write_private_json", deny_write)
+        session.close()
+        assert route.muted and route.journal.exists()
+        assert any("Audio cleanup" in warning for warning in session.warnings)
+        assert "private journal path" not in str(session.warnings)
+        route.muted = False  # A user edit after hang-up.
+        route.events.clear()
+        if retry == "restart":
+            assert not restore_pending_audio_state(route.journal)
+
+    if retry == "replaced":
+        replacement = route.journal.with_suffix(".new")
+        replacement.write_text("another owner")
+        replacement.replace(route.journal)
+    if retry == "restart":
+        assert restore_pending_audio_state(route.journal)
+    else:
+        session.close()
+    assert not route.muted and not route.events
+    if retry == "replaced":
+        assert route.journal.read_text() == "another owner"
+    else:
+        assert not route.journal.exists()
+
+
 def test_pending_state_restores_volume_and_defaults_without_ffmpeg(monkeypatch, tmp_path):
     import chatvault_mcp.voice.audio as audio_mod
 
@@ -1508,6 +1550,10 @@ def live_call(route, monkeypatch):
             while True:
                 event = json.loads(ws.recv(timeout=3))
                 state.messages.append(event)
+                if event["type"] == "session.instructions.append" and state.scenario == "steering":
+                    send("session.instructions.appended", client_event_id=event["event_id"])
+                    send("session.output_transcript.delta", delta="请问几点到？")
+                    continue
                 if event["type"] == "session.close":
                     state.closed = True
                     if state.scenario == "no_ack":

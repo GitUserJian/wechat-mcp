@@ -263,6 +263,13 @@ Global flags include `--version`, `-c`/`--config FILE` and `-v`/`--verbose`.
 
 > GPT-Live, silent routing with a separate feed and the transcript viewer require 0.10.0. Check [release notes](../CHANGELOG.md) and `chatvault-mcp call-assistant --help` for your installation.
 
+For the optional call agent, follow the [source install and device checks](CONFIG.md#call-agent).
+
+- `chatvault-mcp call-assistant --engine openai-live --caller test --wait --view --agent ./agent.json` enables the permissions chosen in the agent file.
+- `chatvault-mcp calls --tasks [--done ID] [--limit 100] [-c FILE] [--json]` — list pending private call follow-ups or mark one done.
+
+Use `chatvault-mcp call-assistant --check-audio` with your intended engine and route before a call. Add `--json` for the selected device names and monitoring support. The check reads device capabilities, checks the silent mic/feed pair and leaves any pending audio recovery untouched. It does not open a viewer, contact a model, check credentials or verify that WeChat will switch devices.
+
 Tested on real WeChat 4.2.2 calls: caller speech recognised; replies played through the speakers were clear on the caller's phone.
 
 1. Install ffmpeg and one BlackHole 2ch loopback. For the default local engine, also install whisper.cpp with a local ggml model. Allow microphone access for the terminal if macOS asks. Use `chatvault-mcp call-assistant --list-devices` to check names.
@@ -308,9 +315,11 @@ chatvault-mcp call-assistant --engine openai-live --caller test --wait --live-vo
 - Caller speech and silence continue during replies so the model can handle interruptions. Saying goodbye does not close the session. End the call or press Ctrl+C. The hard time limit includes connection setup after routing begins and excludes the initial wait for a caller. It defaults to 240 seconds unless the policy or `--max-seconds` sets it. A bounded shutdown collects final usage after media stops.
 - `--json` includes the transcript, voice, duration, end reason, latest cumulative `usage`, `usage_finalized`, server reason and `estimated_cost_usd`. The estimate uses approximately US$0.05 per minute. Without final confirmation it also considers elapsed session time. The local notification uses caller words and urgency classification without another model request.
 
+With [an owner-selected agent file](CONFIG.md#call-agent), GPT-Live can use public facts, take typed directions in the viewer and leave a local task. Each permission is independent. Directions use [Live instruction events](https://developers.openai.com/api/docs/guides/live-conversations). The service can accept a direction without saying it aloud.
+
 #### View and reopen calls
 
-Add `--view` to either engine to follow the conversation in your default browser. The assistant appears on the right. The local viewer uses a temporary private address on `127.0.0.1` and stops after serving the final page. Keep the tab open to read it. Viewing alone does not save a file.
+Add `--view` to either engine to follow the conversation in your default browser. The assistant appears on the right. The live view opens at the latest turn. Scroll up to read earlier messages, then use **Jump to latest** to resume following the conversation. The local viewer uses a temporary private address on `127.0.0.1` and stops after serving the final page. Keep the tab open to read it. Viewing alone does not save a file.
 
 Add `--save-transcript` to append text and metadata on this Mac during the call. Saving is off by default. [Configure a permanent preference or disable it for one call](CONFIG.md#local-call-transcripts). The CLI prints the saved ID (`transcript_id` with `--json`). Reopening uses the same viewer without accessing chat databases.
 
@@ -323,11 +332,11 @@ Replace `ID` with an ID from the list. The list includes metadata only. Adding `
 
 **中文设置**　已在微信 Mac 版 4.2.2 真实通话中识别来电方语音。选择 `--route speaker` 后，回复由扬声器播放，经麦克风传给对方。安装一个 BlackHole 2ch 回环设备和 ffmpeg。本地引擎另需带模型的 whisper.cpp。暂停音乐等其他音频。外放模式使用内建麦克风，扬声器跟随系统默认输出。运行上面的命令后自行核对来电人并手动接听。外放时房间里的人能听到 AI，周围的声音也可能传给对方。微信不接受普通双向回环或聚合麦克风。默认静音模式 `--route silent` 需要另装尚未随包发布的驱动，响铃时可提前切换输入和输出，不会自动回退到扬声器。
 
-支持进程监测时，`--wait` 会等微信打开麦克风，再切换默认输出，最多等 12 秒确认微信跟随。切换后的前 30 秒容许麦克风断开 8 秒，之后容许 1.5 秒。断开期间暂停新语音和上传。仅本地外放模式支持旧系统回退。请先手动将通话输出设为 BlackHole 再等待声音，或接听后用 `--no-wait` 自动切换。旧系统无法检测挂断，按 Ctrl+C 停止。默认扬声器音量为 40%，通话中的音量键调节的是 BlackHole。退出或崩溃后下次启动时会恢复设置。默认不打印逐字稿，桌面通知含留言，可用 `--no-notify` 关闭。
+支持进程监测时，外放模式下的 `--wait` 会等微信打开麦克风，再切换默认输出，最多等 12 秒确认微信跟随。切换后的前 30 秒容许麦克风断开 8 秒，之后容许 1.5 秒。断开期间暂停新语音和上传。仅本地外放模式支持旧系统回退。请先手动将通话输出设为 BlackHole 再等待声音，或接听后用 `--no-wait` 自动切换。旧系统无法检测挂断，按 Ctrl+C 停止。默认扬声器音量为 40%，通话中的音量键调节的是 BlackHole。退出或崩溃后下次启动时会恢复设置。默认不打印逐字稿，桌面通知含留言，可用 `--no-notify` 关闭。
 
 默认引擎为 `local`。可选的 `--engine openai-live` 支持边听边说，默认音色为 `bailin`，时限 240 秒。请先按当地规定告知来电人并取得必要的同意。回环设备中的音频将传给 OpenAI，费用约每分钟 0.05 美元。即使设置了 `store:false`，滥用监测数据仍可能保留最多 30 天。GPT-Live 要求能监测到稳定的双向音频。音频活动无法核实来电身份。Ctrl+C 只能停止 AI，请手动挂断。静音模式会等通话音频结束再恢复设备。若监测中断，请挂断后重新启动助手恢复设置。
 
-加 `--view` 可在默认浏览器实时查看双方对话，右侧为 AI。请勿分享本机临时网址。默认不保存逐字稿。加 `--save-transcript` 或设置 `CHATVAULT_SAVE_TRANSCRIPT=1` 后，文本和时间等信息只保存在本机，不保存音频。可用 `--no-save-transcript` 单次关闭。用 `chatvault-mcp calls --transcripts` 列出记录，加 `--open ID` 重看。
+加 `--view` 可在默认浏览器实时查看双方对话，右侧为 AI。实时窗口默认显示最新消息，上翻时保持阅读位置，点「回到最新」继续跟随对话。请勿分享本机临时网址。默认不保存逐字稿。加 `--save-transcript` 或设置 `CHATVAULT_SAVE_TRANSCRIPT=1` 后，文本和时间等信息只保存在本机，不保存音频。可用 `--no-save-transcript` 单次关闭。用 `chatvault-mcp calls --transcripts` 列出记录，加 `--open ID` 重看。
 
 ### Watch trigger delivery
 
