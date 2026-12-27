@@ -3521,6 +3521,8 @@ def calls_cmd(
 @click.option("--capture-gain-db", type=click.FloatRange(0, 60), default=32.0, show_default=True,
               help="Caller gain in dB before limiting and PCM conversion")
 @click.option("--list-devices", is_flag=True, default=False, help="List ffmpeg capture/playback devices and exit")
+@click.option("--check-audio", is_flag=True,
+              help="Check the selected audio route without switching devices, starting a call or contacting a model.")
 @click.option("--policy", type=click.Path(exists=True, dir_okay=False), default=None, help="Screening policy JSON file")
 @click.option("--caller", default=None, help="Caller wxid/name keys (comma-separated) for allowlist/human-only checks")
 @click.option("--disclosure", default=None, help="Override the initial AI disclosure text")
@@ -3542,7 +3544,7 @@ def calls_cmd(
 @click.option("--max-seconds", type=int, default=None, help="Seconds (policy value or 120 local / 240 live)")
 @click.option("--idle-timeout", type=float, default=12.0, show_default=True, help="Stop after this many seconds of silence")
 @click.option("--vad-rms", type=float, default=350.0, show_default=True, help="Speech energy threshold (RMS)")
-@click.option("--wait/--no-wait", "wait_for_audio", default=False, show_default=True, help="Wait for the WeChat mic before routing (older systems wait for audio)")
+@click.option("--wait/--no-wait", "wait_for_audio", default=False, show_default=True, help="Wait for a call. Silent mode may switch input and output while ringing. Answer manually.")
 @click.option("--wait-timeout", type=float, default=120.0, show_default=True, help="Maximum seconds to wait for call audio")
 @click.option("--switch-defaults/--no-switch-defaults", default=True, show_default=True, help="Switch default output (also input for silent and loopback) and restore on exit")
 @click.option("--notify/--no-notify", default=True, show_default=True, help="Send a local desktop notification with the captured message")
@@ -3562,6 +3564,7 @@ def call_assistant_cmd(
     speaker_volume: float,
     capture_gain_db: float,
     list_devices: bool,
+    check_audio: bool,
     policy: Optional[str],
     caller: Optional[str],
     disclosure: Optional[str],
@@ -3598,12 +3601,10 @@ def call_assistant_cmd(
         AudioDeviceError,
         EnergyVad,
         VirtualAudioSession,
-        choose_playback_device,
-        choose_speakers,
-        recover_audio_route,
         list_capture_devices,
         list_playback_devices,
-        resolve_device,
+        recover_audio_route,
+        select_call_devices,
     )
     from chatvault_mcp.voice.screening import (
         DEFAULT_DISCLOSURE,
@@ -3613,6 +3614,8 @@ def call_assistant_cmd(
         decide_incoming_call,
     )
 
+    if check_audio and list_devices:
+        raise click.UsageError("Use --check-audio and --list-devices separately")
     if list_devices:
         try:
             captures = list_capture_devices()
@@ -3637,6 +3640,44 @@ def call_assistant_cmd(
 
     if sys.platform != "darwin":
         raise click.ClickException("call-assistant currently supports macOS virtual audio devices only")
+    if check_audio:
+        import subprocess
+
+        if engine == "openai-live" and route == "loopback":
+            raise click.UsageError("--engine openai-live requires a monitored silent or speaker route")
+        try:
+            cap, play = select_call_devices(route, capture_device, playback_device)
+            session = VirtualAudioSession(
+                capture_device=cap, playback_device=play, mic_device=mic_device, route=route,
+                switch_defaults=switch_defaults, state_path=DEFAULT_AUDIO_STATE_PATH,
+                speaker_volume=speaker_volume, capture_gain_db=capture_gain_db,
+            )
+            monitoring = session.check_audio(live=engine == "openai-live")
+        except AudioDeviceError as exc:
+            raise click.ClickException(str(exc)) from exc
+        except (OSError, RuntimeError, subprocess.SubprocessError, ValueError):
+            raise click.ClickException("Could not inspect CoreAudio or ffmpeg devices. Retry --list-devices.") from None
+        report = {
+            "schema": "wechat.core.call_audio_check.v1", "route": route, "capture": cap.name,
+            "playback": play.name, "mic": mic_device if route == "silent" else None,
+            "monitoring": monitoring,
+        }
+        if as_json:
+            click.echo(json.dumps(report, ensure_ascii=False))
+        else:
+            click.echo(f"Audio device check passed ({route}). No call started.")
+            click.echo(f"Capture: {cap.name}\nPlayback: {play.name}")
+            if route == "silent":
+                click.echo(f"Microphone: {mic_device}")
+            elif route == "speaker":
+                click.echo("Speaker replies will be audible in the room.")
+            if monitoring:
+                click.echo("WeChat audio monitoring available.")
+            else:
+                click.echo("No automatic hang-up detection on this route. Stop with Ctrl+C.")
+            click.echo("This checks device configuration only. Verify two-way audio on a test call.")
+        return
+
     try:
         recover_audio_route(DEFAULT_AUDIO_STATE_PATH)
     except AudioDeviceError as exc:
@@ -3695,20 +3736,7 @@ def call_assistant_cmd(
             raise click.ClickException(f"Call screening declined: {decision.reason}")
 
     try:
-        captures = list_capture_devices()
-        playbacks = list_playback_devices()
-        capture_dev = resolve_device(capture_device, captures, kind="capture")
-        if route == "silent":
-            try:
-                playback_dev = resolve_device(playback_device or "ChatVault Mic Feed", playbacks, kind="feed")
-            except AudioDeviceError as exc:
-                raise AudioDeviceError(f"{exc}. Install the silent driver or use --route speaker.") from exc
-        elif playback_device:
-            playback_dev = resolve_device(playback_device, playbacks, kind="playback")
-        elif route == "speaker":
-            playback_dev = choose_speakers(playbacks)
-        else:
-            playback_dev = choose_playback_device(capture_dev, playbacks)
+        capture_dev, playback_dev = select_call_devices(route, capture_device, playback_device)
         session = VirtualAudioSession(
             capture_device=capture_dev,
             playback_device=playback_dev,
