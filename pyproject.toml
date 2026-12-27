@@ -83,6 +83,7 @@ include = [
     "/desktop/Tests",
     "/desktop/Fixtures",
     "/docs/*.md",
+    "/docs/workflow/*.json*",
     "/docs/assets/*.svg",
     "/docs/key-compatibility.json",
     "/tests",

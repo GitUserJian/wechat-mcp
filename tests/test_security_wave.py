@@ -1748,6 +1748,10 @@ def test_r3_all_cli_commands_enumerated_and_privacy_readers_fail_closed(
         "resolve": ["resolve", "BobSecret", "--db-dir", "{db}", "--config", "{cfg}", "--json"],
         "threads": ["threads", "wxid_alice", "--db-dir", "{db}", "--config", "{cfg}"],
         "timeline": ["timeline", "--db-dir", "{db}", "--config", "{cfg}"],
+        "workflow evaluate": [
+            "--config", "{cfg}", "workflow", "--rules", "{out}/rules.json",
+            "evaluate", "--db-dir", "{db}", "--since", "0", "--dry-run",
+        ],
     }
 
     # Explicit registry of non-privacy-read / server / admin / companion / outbound commands
@@ -1819,6 +1823,12 @@ def test_r3_all_cli_commands_enumerated_and_privacy_readers_fail_closed(
         "triggers check",
         "upgrade",
         "vision",  # Local screen capture only. Never reads account or archive databases.
+        "workflow approve",
+        "workflow dry-run",
+        "workflow execute",
+        "workflow list",
+        "workflow reject",
+        "workflow show",
     }
 
     registered = set(privacy_read_specs) | non_read_commands
@@ -1870,6 +1880,8 @@ def test_r3_all_cli_commands_enumerated_and_privacy_readers_fail_closed(
     )
     out_root = tmp_path / "outs"
     out_root.mkdir()
+    rules_file = Path(__file__).resolve().parents[1] / "docs/workflow/rules.json"
+    (out_root / "rules.json").write_bytes(rules_file.read_bytes())
     runner = CliRunner()
 
     # 1. With intact contact.db, favorites and resolve must hide excluded records
