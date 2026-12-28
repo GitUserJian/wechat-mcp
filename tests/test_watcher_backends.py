@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Platform backend selection: kqueue on macOS/BSD, polling elsewhere."""
+"""Platform backend selection: kqueue on macOS/BSD, inotify on Linux."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -24,6 +24,7 @@ import pytest
 import chatvault_mcp.watcher.factory as factory
 from chatvault_mcp.watcher.base import PollingWatcher
 from chatvault_mcp.watcher.factory import backend_name_for_platform, create_watcher
+from chatvault_mcp.watcher.inotify_backend import HAS_INOTIFY, InotifyWatcher
 from chatvault_mcp.watcher.kqueue_backend import HAS_KQUEUE, KqueueWatcher
 
 
@@ -34,8 +35,8 @@ from chatvault_mcp.watcher.kqueue_backend import HAS_KQUEUE, KqueueWatcher
         ("freebsd14", "kqueue"),
         ("openbsd7", "kqueue"),
         ("netbsd9", "kqueue"),
-        ("linux", "polling"),
-        ("linux2", "polling"),
+        ("linux", "inotify"),
+        ("linux2", "inotify"),
         ("win32", "polling"),
         ("cygwin", "polling"),
         ("sunos5", "polling"),
@@ -48,7 +49,10 @@ def test_backend_name_for_platform(platform: str, expected: str) -> None:
 def test_create_watcher_selects_native_backend_for_this_platform(tmp_path: Path) -> None:
     watcher = create_watcher(tmp_path, auto_rescan=True)
     try:
-        if sys.platform == "darwin" and HAS_KQUEUE:
+        if sys.platform.startswith("linux") and HAS_INOTIFY:
+            assert isinstance(watcher, InotifyWatcher)
+            assert watcher.is_event_driven is True
+        elif sys.platform == "darwin" and HAS_KQUEUE:
             assert isinstance(watcher, KqueueWatcher)
             assert watcher.is_event_driven is True
         else:
@@ -74,7 +78,7 @@ def test_create_watcher_falls_back_when_native_backend_unavailable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(factory, "_backend_class", lambda _name: None)
-    watcher = create_watcher(tmp_path, platform="darwin")
+    watcher = create_watcher(tmp_path, platform="linux")
     try:
         assert isinstance(watcher, PollingWatcher)
     finally:
@@ -103,7 +107,7 @@ def test_create_watcher_falls_back_when_native_backend_not_event_driven(
     # A backend that opens but reports no live descriptor (e.g. kqueue()
     # failed) must degrade to polling, not silently sleep in wait().
     monkeypatch.setattr(factory, "_backend_class", lambda _name: PollingWatcher)
-    watcher = create_watcher(tmp_path, platform="darwin")
+    watcher = create_watcher(tmp_path, platform="linux")
     try:
         assert isinstance(watcher, PollingWatcher)
         assert watcher.is_event_driven is False

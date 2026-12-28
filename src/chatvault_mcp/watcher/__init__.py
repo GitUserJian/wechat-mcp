@@ -13,10 +13,11 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Watcher module: native DB monitoring (kqueue/polling) and event journaling."""
+"""Watcher module: native DB monitoring (kqueue/inotify/polling) and event journaling."""
 from chatvault_mcp.watcher.journal import EventJournal, ReferenceEventJournal
 from chatvault_mcp.watcher.base import BaseWatcher, PollingWatcher, VnodeFlags, WatcherEvent
 from chatvault_mcp.watcher.factory import backend_name_for_platform, create_watcher
+from chatvault_mcp.watcher.inotify_backend import InotifyWatcher
 from chatvault_mcp.watcher.kqueue import ReferenceKqueueWatcher, VnodeWatch
 from chatvault_mcp.watcher.kqueue_backend import KqueueWatcher
 from chatvault_mcp.watcher.recall import RecallArchive, ReferenceRecallArchive
@@ -30,6 +31,7 @@ from chatvault_mcp.watcher.recall_merge import (
 
 __all__ = [
     "BaseWatcher",
+    "InotifyWatcher",
     "KqueueWatcher",
     "PollingWatcher",
     "ReferenceKqueueWatcher",

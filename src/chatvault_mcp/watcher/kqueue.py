@@ -16,9 +16,9 @@
 """Compatibility shim: the watcher now lives behind a platform factory.
 
 Historically this module held the macOS kqueue monitor. The shared logic
-moved to :mod:`chatvault_mcp.watcher.base`, the native backend to
-``kqueue_backend`` (macOS/BSD), and selection to
-:mod:`chatvault_mcp.watcher.factory`. ``VnodeWatch`` remains
+moved to :mod:`chatvault_mcp.watcher.base`, the native backends to
+``kqueue_backend`` (macOS/BSD) and ``inotify_backend`` (Linux), and
+selection to :mod:`chatvault_mcp.watcher.factory`. ``VnodeWatch`` remains
 importable here and now returns the right backend for the platform;
 new code should call ``create_watcher`` directly.
 """
@@ -29,6 +29,7 @@ from typing import Optional, Union
 
 from chatvault_mcp.watcher.base import BaseWatcher, PollingWatcher, VnodeFlags, WatcherEvent
 from chatvault_mcp.watcher.factory import backend_name_for_platform, create_watcher
+from chatvault_mcp.watcher.inotify_backend import HAS_INOTIFY, InotifyWatcher
 from chatvault_mcp.watcher.kqueue_backend import HAS_KQUEUE, KqueueWatcher
 
 
@@ -50,8 +51,10 @@ def VnodeWatch(
 ReferenceKqueueWatcher = KqueueWatcher
 
 __all__ = [
+    "HAS_INOTIFY",
     "HAS_KQUEUE",
     "BaseWatcher",
+    "InotifyWatcher",
     "KqueueWatcher",
     "PollingWatcher",
     "ReferenceKqueueWatcher",

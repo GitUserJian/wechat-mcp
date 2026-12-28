@@ -1920,7 +1920,7 @@ def run_sync_watch(
     stop_event: Optional[threading.Event] = None,
     on_cycle: Optional[Callable[[SyncSummary, str], None]] = None,
 ) -> SyncSummary:
-    """Run continuous native-watch (kqueue) incremental sync with fallback sweeps."""
+    """Run continuous native-watch (kqueue/inotify) incremental sync with fallback sweeps."""
     from chatvault_mcp.watcher.factory import create_watcher
 
     def _safe_write_status(summary: SyncSummary, cli_exit: Optional[int] = None) -> None:

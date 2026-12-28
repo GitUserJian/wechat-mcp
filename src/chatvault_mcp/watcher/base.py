@@ -15,7 +15,7 @@
 
 """Shared watcher contract and logic for every platform backend.
 
-Backends (kqueue on macOS/BSD, polling elsewhere) only
+Backends (kqueue on macOS/BSD, inotify on Linux, polling elsewhere) only
 translate native file-system events into ``(path, VnodeFlags)`` pairs.
 Everything else -- the watch registry, DB/WAL discovery in :meth:`rescan`,
 debouncing, subscriber dispatch and the ``wait()`` template -- lives here
@@ -141,7 +141,7 @@ class BaseWatcher(ABC):
         self.debounce_interval_ms = float(debounce_interval_ms)
         self.max_watches = max(1, int(max_watches))
         self.watches: Dict[Path, VnodeFlags] = {}
-        # Path -> native handle (kqueue: OS fd).
+        # Path -> native handle (kqueue: OS fd; inotify: shared inotify fd).
         self.handles: Dict[Path, int] = {}
         self._watched_dirs: Set[Path] = set()
         self._cap_warned = False

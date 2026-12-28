@@ -16,10 +16,12 @@
 """Platform selection for watcher backends.
 
     macOS / BSD  -> kqueue   (EVFILT_VNODE)
+    Linux        -> inotify
     anything else, or native backend unavailable -> polling
 
 Backend modules are imported lazily inside :func:`create_watcher`, so a
-non-BSD process never loads kqueue symbols.
+Linux process never loads kqueue symbols and a macOS process never loads
+the inotify ctypes bindings.
 """
 from __future__ import annotations
 
@@ -38,6 +40,8 @@ _BSD_PLATFORMS = ("darwin", "freebsd", "openbsd", "netbsd", "dragonfly")
 def backend_name_for_platform(platform: Optional[str] = None) -> str:
     """Return the preferred native backend name for *platform*."""
     plat = sys.platform if platform is None else platform
+    if plat.startswith("linux"):
+        return "inotify"
     if plat.startswith(_BSD_PLATFORMS):
         return "kqueue"
     return "polling"
@@ -45,6 +49,10 @@ def backend_name_for_platform(platform: Optional[str] = None) -> str:
 
 def _backend_class(name: str) -> Optional[Type[BaseWatcher]]:
     """Import and return the backend class for *name*, if usable here."""
+    if name == "inotify":
+        from chatvault_mcp.watcher.inotify_backend import HAS_INOTIFY, InotifyWatcher
+
+        return InotifyWatcher if HAS_INOTIFY else None
     if name == "kqueue":
         from chatvault_mcp.watcher.kqueue_backend import HAS_KQUEUE, KqueueWatcher
 
