@@ -305,6 +305,8 @@ def test_safety_scope_documentation_and_public_disclaimer():
         "不修改客户端",
         "非官方",
         "not affiliated with",
+        "破坏计算机信息系统罪",
+        "非法获取计算机信息系统数据罪",
         "CHATVAULT_MCP_NO_UPDATE_CHECK",
     ):
         assert required in safety, f"docs/SAFETY.md missing required scope statement: {required}"

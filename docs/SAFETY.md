@@ -28,6 +28,23 @@ This page records the data scope, the plain-language explanation for reviewers, 
 
 **诚实边界：** 技术上确实会把本地加密数据库转成可搜索副本；说“读取本机本地缓存”比说“完全不接触解密”更准确。如果被追问，直接区分“读取本地 SQLCipher 文件”和“破解聊天协议”即可。
 
+## 刑事风险的边界 · Criminal-law context (China)
+
+以下只用于理解风险，不是法律意见，也不构成无罪或不受处罚的保证。
+
+- **破坏计算机信息系统罪（刑法第 286 条）**：对计算机信息系统功能，或对系统中存储、处理、传输的数据和应用程序，实施删除、修改、增加、干扰，造成系统不能正常运行或后果严重等。司法实践中，聊天工具的“外挂/插件”常因注入、Hook、修改客户端功能、批量自动化或干扰运行被追责；通常还要求达到司法解释规定的数量、金额或损失等“后果严重”标准。
+- **非法获取计算机信息系统数据罪（刑法第 285 条第二款）**：侵入系统或采用其他技术手段获取数据，情节严重。该罪**不要求数据加密**，所以“读取非加密内容也可能算”在适用该条时并非没有依据；是否“未经授权/超越授权”、是否采用技术手段、是否达到情节严重，需要结合具体行为判断。
+- **单纯本机只读**：在本机读取用户自己账号的本地缓存，通常不具备修改客户端或干扰系统运行的典型行为，风险相对低；但“通常、相对低”不等于零风险。最终认定取决于是否绕过保护、是否修改客户端或原始数据、使用规模、获利情况、后果，以及具体办案机关的判断。
+- **用户协议与刑事责任不同**：违反聊天软件的用户协议不等同于“违反国家规定”，但可能带来封号、民事或平台投诉风险；刑事责任仍需满足相应罪名的构成要件。
+
+降低争议的做法：
+
+- 优先选择**零侵入路径**：演示数据、导入聊天 ZIP、用户自备密钥或 32 字节口令、读取已有 `keys.json` 或已有快照；不附加进程、不读内存。
+- 默认只读、不注入、不修改客户端和原始数据库、不抓包、不调用聊天服务的私有接口、不内置任何人的密钥。
+- 只在本人设备、本人已登录账号并取得必要授权的情况下使用；不上传或转售密钥，不提供“代取密钥”云服务。
+- 把 `vm`、`lldb`、`shadow` 取钥以及 GUI 自动化、自动回复、外发标注为可选或实验性功能；先用次要账号验证，避免高频群发、营销或骚扰。
+- 对外说明避免“破解微信/攻破加密”的夸张表述；公开反馈注意脱敏。
+
 ## 取钥方式与打扰程度 · Key access methods
 
 按对客户端的影响从轻到重：
@@ -72,6 +89,14 @@ WeChat, Weixin and related marks belong to Tencent and its affiliates. ChatVault
 **Q: Is this cracking or decrypting WeChat?**
 
 A: It is not a protocol crack. On the user's own computer it opens the local SQLCipher cache with a key held by the local client or supplied by the user. It does not contact the chat servers, capture traffic or modify the client. It does turn a local encrypted database into a readable copy, without using account credentials or the chat service protocol.
+
+**问：会不会构成破坏计算机信息系统罪？**
+
+答：存在与聊天工具外挂相关的判例，但通常涉及注入、Hook、修改功能、干扰运行或批量自动化，并需达到“后果严重”等条件。本项目的零侵入路径只在本机读取用户自己的本地缓存（优先用自备密钥、已有快照或导入 ZIP），不修改客户端、不抓包、不调用私有服务接口；这能降低争议，但不等于法律上绝对排除风险。高价值账号或商业分发场景建议咨询执业律师。
+
+**Q: Could this be treated as damaging a computer information system?**
+
+A: Courts have handled chat-tool plug-in cases, usually involving injection, hooks, modified features, interference or bulk automation that meets the serious-consequences threshold. The zero-intrusion paths here only read the user's own local cache on their own machine (preferring a user-supplied key, an existing snapshot or a ZIP import), without modifying the client, capturing traffic or calling private service APIs. That reduces exposure but is not a legal guarantee; consult a qualified lawyer for high-value accounts or commercial distribution.
 
 **问：会不会导致封号？**
 

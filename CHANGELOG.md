@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Clarify the criminal-law context in [docs/SAFETY.md](docs/SAFETY.md), recommend zero-intrusion key and snapshot paths, and add a conservative-use note to both READMEs.
+
 ## [0.10.0] - 2026-12-28
 
 This release adds live call transcripts on macOS, offline tools for reviewing messages and orders, a read-only starting point for agents and a documented safety scope for local reads.

@@ -13,7 +13,7 @@
 [Connect your own chats](#install) · [Features](#features) · [Platform and version support](#platform-and-version-support)
 
 - **Your data stays on your machine:** ChatVault reads a local SQLCipher 4 copy with a key held by the local client or supplied by you, then indexes and searches it locally, with no telemetry. The AI you connect sees what it looks up, so whether that leaves your machine depends on your model.
-- **Read-only by default:** ChatVault does not inject code, intercept traffic or change the chat client or its original data. Sending messages is something you turn on.
+- **Read-only by default:** ChatVault does not inject code, intercept traffic or change the chat client or its original data. Sending messages is something you turn on. For the most conservative setup, import a chat ZIP or use a key you supply against an existing snapshot without touching the client process.
 - **Built for macOS** (client 4.0 / 4.1 / 4.2). Windows and Linux are still in testing: live key extraction and core sync have been verified on a real client, while other features remain mostly synthetic-tested.
 
 Unofficial open-source project, not affiliated with Tencent; all trademarks belong to their respective owners. See [docs/SAFETY.md](docs/SAFETY.md) for the data scope, key access methods and account-safety notes.
