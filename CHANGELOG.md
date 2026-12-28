@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-28
+
+Diagnostics and documentation patch. All features and runtime behavior are preserved.
+
+### Changed
+- Document the read-path versus explicit key-access split: the default package keeps every feature, normal queries do not touch the client process, and normal CLI import does not load process key extractors. Add a dedicated lazy-import regression test.
+- Add safe next-step hints for each shadow-bootstrap diagnostic code and surface zero-intrusion key/ZIP alternatives in extraction failures, doctor hints and the troubleshooting guide.
+- Update README, skill and plugin demo pins to PyPI `0.10.2`.
+
 ## [0.10.1] - 2026-12-28
 
 Documentation-only patch. Runtime behavior, performance and the public CLI/MCP surface are unchanged.
@@ -16,8 +25,6 @@ Documentation-only patch. Runtime behavior, performance and the public CLI/MCP s
 
 ### Changed
 - Clarify the criminal-law context in [docs/SAFETY.md](docs/SAFETY.md), recommend zero-intrusion key and snapshot paths, and add a conservative-use note to both READMEs.
-- Document the read-path versus explicit key-access split: the default package keeps every feature, and normal CLI import does not load process key extractors.
-- Add safe next-step hints for each shadow-bootstrap diagnostic code and surface zero-intrusion key/ZIP alternatives in extraction failures, doctor hints and the troubleshooting guide.
 - Neutralize public architecture diagram wording (local read/sync, local keys, SIP unchanged) so public surfaces avoid decryption and client-specific terminology.
 - Update README, skill and plugin demo pins to PyPI `0.10.1`.
 
@@ -307,7 +314,8 @@ This release fixes privacy leaks in the hide list. Upgrade if you use one.
 - FastMCP server (40 tools: 30 `wechat_core_*` + 10 legacy aliases) with `wechat.core.v1` envelopes, PII redaction, and `wechat-core://events/{group}` push subscriptions.
 - FastAPI REST service (`:8300`), `kqueue` vnode file watcher with `EventJournal`, dual-signal anti-recall archive, 4-stage group link summary pipeline, and automated sanitization test suite.
 
-[Unreleased]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.10.1...HEAD
+[Unreleased]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.10.2...HEAD
+[0.10.2]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.9.1...v0.9.2

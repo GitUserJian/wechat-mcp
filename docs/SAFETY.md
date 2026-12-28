@@ -32,7 +32,7 @@ The default package keeps every feature; no extra installation is required. Dail
 | `keys --image-keys-only` | 显式运行 `keys` | 否（只读本机文件） | 用户指定的 `keys.json` |
 | `keys --method vm` / `lldb` / `shadow` | 显式运行取钥命令 | 是（只读/附加/临时副本） | 用户指定的 `keys.json` |
 
-这条分界也是实现约束：`src/chatvault_mcp/cli.py` 只在执行 `keys()` 时才加载 `lldb_keys`、`vm_scan` 等模块，常规导入不会加载取钥组件；`tests/test_sanitization.py` 有对应的回归检查。
+这条分界也是实现约束：`src/chatvault_mcp/cli.py` 只在执行 `keys()` 时才加载 `lldb_keys`、`vm_scan` 等模块，常规导入不会加载取钥组件；`tests/test_cli_lazy_imports.py` 有对应的回归检查。
 
 ## 它不是什么 · Why it can be described as local cache reading
 

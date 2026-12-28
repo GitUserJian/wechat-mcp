@@ -8,13 +8,13 @@
     "url": "https://github.com/Popcornnnnnnnn/chatvault-mcp",
     "source": "github"
   },
-  "version": "0.10.1",
+  "version": "0.10.2",
   "packages": [
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "popcornnn-chatvault-mcp",
-      "version": "0.10.1",
+      "version": "0.10.2",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

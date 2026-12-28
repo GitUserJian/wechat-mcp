@@ -1,6 +1,6 @@
 # popcornnn-wechat-mcp (deprecated)
 
-Version 0.10.1 installs [ChatVault MCP](https://pypi.org/project/popcornnn-chatvault-mcp/) (`>=0.10.1`).
+Version 0.10.2 installs [ChatVault MCP](https://pypi.org/project/popcornnn-chatvault-mcp/) (`>=0.10.2`).
 Both `wechat-mcp` and `popcornnn-wechat-mcp` run the ChatVault CLI.
 ChatVault MCP also provides the `wechat_mcp` import alias.
 

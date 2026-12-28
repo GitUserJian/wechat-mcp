@@ -35,7 +35,6 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 from typing import List, Set
 
 import pytest
@@ -292,22 +291,6 @@ def test_pyproject_toml_license_and_metadata():
     assert "https://github.com/Popcornnnnnnnn/chatvault-mcp" in text
     assert "/Users/" not in text
     assert "/home/" not in text
-
-
-def test_default_cli_import_keeps_process_extractors_lazy():
-    """Assert ordinary CLI import does not load process-memory key extraction modules."""
-    code = (
-        "import sys, chatvault_mcp.cli\n"
-        "extractors = ('chatvault_mcp.crypto.lldb_keys', 'chatvault_mcp.crypto.vm_scan', "
-        "'chatvault_mcp.crypto.windows_scan', 'chatvault_mcp.crypto.linux_scan', "
-        "'chatvault_mcp.crypto.passphrase_keys', 'chatvault_mcp.platform.macos.shadow_bootstrap')\n"
-        "loaded = [m for m in extractors if m in sys.modules]\n"
-        "assert not loaded, loaded\n"
-    )
-    result = subprocess.run(
-        [sys.executable, "-c", code], cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=30
-    )
-    assert result.returncode == 0, result.stderr or result.stdout
 
 
 def test_safety_scope_documentation_and_public_disclaimer():
