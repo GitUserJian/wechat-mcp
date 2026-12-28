@@ -7,11 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-28
+
+Documentation-only patch. Runtime behavior, performance and the public CLI/MCP surface are unchanged.
+
 ### Added
-- **[Disclaimer](DISCLAIMER.md)**. Add a bilingual risk notice and limitation-of-liability page, link it from both READMEs, the safety guide and the docs index, and include it in the source distribution.
+- **[Disclaimer](DISCLAIMER.md)**. Add a bilingual risk notice and limitation-of-liability page, link it from both READMEs, the safety guide, security policy and docs index, and include it in the source distribution and offline build kit.
 
 ### Changed
 - Clarify the criminal-law context in [docs/SAFETY.md](docs/SAFETY.md), recommend zero-intrusion key and snapshot paths, and add a conservative-use note to both READMEs.
+- Neutralize public architecture diagram wording (local read/sync, local keys, SIP unchanged) so public surfaces avoid decryption and client-specific terminology.
+- Update README, skill and plugin demo pins to PyPI `0.10.1`.
 
 ## [0.10.0] - 2026-12-28
 
@@ -299,7 +305,8 @@ This release fixes privacy leaks in the hide list. Upgrade if you use one.
 - FastMCP server (40 tools: 30 `wechat_core_*` + 10 legacy aliases) with `wechat.core.v1` envelopes, PII redaction, and `wechat-core://events/{group}` push subscriptions.
 - FastAPI REST service (`:8300`), `kqueue` vnode file watcher with `EventJournal`, dual-signal anti-recall archive, 4-stage group link summary pipeline, and automated sanitization test suite.
 
-[Unreleased]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.9.0...v0.9.1
