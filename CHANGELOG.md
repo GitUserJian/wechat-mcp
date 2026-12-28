@@ -7,14 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- **[First query check](docs/CONFIG.md#first-connection)**. Run `chatvault-mcp demo --check` to verify a temporary read-only MCP connection and a sample search without configuring a client. Add `--json` for a machine-readable result.
-- **[Call agent](docs/CONFIG.md#call-agent)**. With GPT-Live, use `--agent FILE` to share public facts, type directions during a call or save local follow-ups. Each permission is off by default. Review tasks with `calls --tasks`.
-- **[Safety scope and talking points](docs/SAFETY.md)**. Document the local SQLCipher data scope, key access methods, account-safety practices, trademark disclaimer and answers for reviewers. The Chinese and English READMEs now link the page and state the project is unofficial.
+## [0.10.0] - 2026-12-28
 
-## 0.10.0 (release candidate)
-
-This candidate adds live call transcripts on macOS, offline tools for reviewing messages and orders, and a read-only starting point for agents.
+This release adds live call transcripts on macOS, offline tools for reviewing messages and orders, a read-only starting point for agents and a documented safety scope for local reads.
 
 ### Upgrading
 - Stop background sync and quit MCP clients before upgrading. Restart them afterward. The default MCP catalog still has 50 tools. Clients should use the input schemas in `tools/list` because calls with unknown fields now fail validation.
@@ -22,6 +17,9 @@ This candidate adds live call transcripts on macOS, offline tools for reviewing 
 - On macOS, `call-assistant` now defaults to silent routing. It requires BlackHole 2ch and a driver providing ChatVault Mic and ChatVault Mic Feed. The package does not include this driver. To play replies aloud, choose `--route speaker` explicitly. It starts at 40% volume. WeChat does not support the old two-loopback route.
 
 ### Added
+- **[First query check](docs/CONFIG.md#first-connection)**. Run `chatvault-mcp demo --check` to verify a temporary read-only MCP connection and a sample search without configuring a client. Add `--json` for a machine-readable result.
+- **[Call agent](docs/CONFIG.md#call-agent)**. With GPT-Live, use `--agent FILE` to share public facts, type directions during a call or save local follow-ups. Each permission is off by default. Review tasks with `calls --tasks`.
+- **[Safety scope and talking points](docs/SAFETY.md)**. Document the local SQLCipher data scope, key access methods, account-safety practices, trademark disclaimer and answers for reviewers. The Chinese and English READMEs now link the page and state the project is unofficial.
 - **[Call assistant](docs/TOOLS.md#call-assistant-on-macos)**. Run `call-assistant --check-audio` to check devices and the silent mic/feed pair without switching devices or contacting a model. You still answer and hang up manually. On supported Macs, `--wait` detects microphone activity and stops the assistant on hang-up.
 - **Live transcripts**. Follow both speakers in a local browser with `--view`. Use `--save-transcript` to save text and metadata on the Mac and `calls --transcripts` to reopen them.
 - **Optional live voice**. The default engine runs locally. With the `live` extra, `--engine openai-live` streams all captured audio to OpenAI and may incur charges. Obtain consent and pause other audio first. Sessions default to 240 seconds and report estimated cost.
@@ -295,7 +293,8 @@ This release fixes privacy leaks in the hide list. Upgrade if you use one.
 - FastMCP server (40 tools: 30 `wechat_core_*` + 10 legacy aliases) with `wechat.core.v1` envelopes, PII redaction, and `wechat-core://events/{group}` push subscriptions.
 - FastAPI REST service (`:8300`), `kqueue` vnode file watcher with `EventJournal`, dual-signal anti-recall archive, 4-stage group link summary pipeline, and automated sanitization test suite.
 
-[Unreleased]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.9.2...HEAD
+[Unreleased]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.8.1...v0.9.0

@@ -10,7 +10,7 @@ For your first query, use a separate **read-only demo**. It contains three synth
 
 - Exit 0 means the local server answered. If your client still cannot connect, check its executable path, arguments and selected server.
 - Exit 1 includes the failing stage and a hint. Share only `stage` and `hint` when reporting a failure.
-- If the option is missing (including on PyPI 0.9.2), use the client example or the two-step CLI check below.
+- If the option is missing (including on 0.9.2 and earlier), use the client example or the two-step CLI check below.
 
 **With an MCP client and uv**, use the [demo entry in the README](../README_EN.md). The client starts the stdio process. An idle terminal after starting the server directly means it may be waiting for MCP requests.
 
@@ -407,9 +407,9 @@ The policy's `disclosure` supplies the requested greeting. The model may paraphr
 
 ## Call agent
 
-**从源码试用（macOS）**　不同的 0.10.0 候选构建可能显示相同的版本号。请在源码目录运行下方命令，确认帮助中有 `--agent` 选项。按[语音服务设置](#optional-gpt-live-call-assistant)配置凭据，安装 ffmpeg 和 BlackHole 2ch。默认静音还需要[单独的驱动](#silent-call-routing)，请核对麦克风和回送设备是否配对。若未安装静音驱动且房间里可以外放，请在检查和通话时都加上 `--route speaker`。暂停其他音频，先告知来电人并取得必要同意，再手动接听。
+**从源码试用（macOS）**　0.10.0 起已包含通话 Agent 参数。请在源码目录运行下方命令，确认帮助中有 `--agent` 选项。按[语音服务设置](#optional-gpt-live-call-assistant)配置凭据，安装 ffmpeg 和 BlackHole 2ch。默认静音还需要[单独的驱动](#silent-call-routing)，请核对麦克风和回送设备是否配对。若未安装静音驱动且房间里可以外放，请在检查和通话时都加上 `--route speaker`。暂停其他音频，先告知来电人并取得必要同意，再手动接听。
 
-**Try from source on macOS.** Candidate builds can share the same version number. Run the commands below from the source directory and check that the help output includes `--agent` before continuing. [Configure GPT-Live](#optional-gpt-live-call-assistant), install ffmpeg and BlackHole 2ch, and check for the [separate silent driver](#silent-call-routing) and its paired mic and feed. Without that driver, add `--route speaker` only if audible replies are appropriate. Pause other audio, obtain any necessary consent and answer manually.
+**Try from source on macOS.** The 0.10.0 release includes the call-agent options. Run the commands below from the source directory and check that the help output includes `--agent` before continuing. [Configure GPT-Live](#optional-gpt-live-call-assistant), install ffmpeg and BlackHole 2ch, and check for the [separate silent driver](#silent-call-routing) and its paired mic and feed. Without that driver, add `--route speaker` only if audible replies are appropriate. Pause other audio, obtain any necessary consent and answer manually.
 
 ```sh
 uv sync --extra live

@@ -24,7 +24,7 @@ Paste this into an agent that can configure MCP. The demo runs without a chat ac
 
 ```text
 Add a stdio MCP server called chatvault-demo to this AI client. Keep all existing entries.
-Launch it with uvx --from popcornnn-chatvault-mcp==0.9.2 chatvault-mcp mcp --demo --read-only --toolsets triage
+Launch it with uvx --from popcornnn-chatvault-mcp==0.10.0 chatvault-mcp mcp --demo --read-only --toolsets triage
 Ask before installing uv or writing configuration. Use only chatvault-demo and confirm
 demo_mode=true before querying.
 List the conversations, then find out when and where I'm meeting Alice tomorrow and what
@@ -35,7 +35,7 @@ we're going to discuss. Quote the original message.
 
 > 明天下午三点在 Coffee Lab 过一遍 v1.0 发布清单，我发你最新设计稿。
 
-**Installed from a recent checkout?** Run `chatvault-mcp demo --check` to start a temporary read-only MCP server, confirm sending is disabled and find Alice’s meeting. Expect 10 read-only tools and 3 conversations. The check cleans up the temporary data and leaves client settings alone. On PyPI 0.9.2, use the example above. [Troubleshoot the first connection](docs/CONFIG.md#first-connection)
+**Want to check locally first?** On 0.10.0 or newer, run `chatvault-mcp demo --check` to start a temporary read-only MCP server, confirm sending is disabled and find Alice’s meeting. Expect 10 read-only tools and 3 conversations. The check cleans up the temporary data and leaves client settings alone. [Troubleshoot the first connection](docs/CONFIG.md#first-connection)
 
 <details>
 <summary>Configure the demo manually in a client that uses mcpServers</summary>
@@ -47,13 +47,13 @@ Install [uv](https://docs.astral.sh/uv/), add the `chatvault-demo` entry to your
   "mcpServers": {
     "chatvault-demo": {
       "command": "uvx",
-      "args": ["--from", "popcornnn-chatvault-mcp==0.9.2", "chatvault-mcp", "mcp", "--demo", "--read-only", "--toolsets", "triage"]
+      "args": ["--from", "popcornnn-chatvault-mcp==0.10.0", "chatvault-mcp", "mcp", "--demo", "--read-only", "--toolsets", "triage"]
     }
   }
 }
 ```
 
-This example uses [PyPI 0.9.2](https://pypi.org/project/popcornnn-chatvault-mcp/0.9.2/). The `--demo` flag selects synthetic data. The `--read-only --toolsets triage` options expose 10 tools for everyday tasks including unread triage, search, timelines and meeting briefs.
+This example uses [PyPI 0.10.0](https://pypi.org/project/popcornnn-chatvault-mcp/0.10.0/). The `--demo` flag selects synthetic data. The `--read-only --toolsets triage` options expose 10 tools for everyday tasks including unread triage, search, timelines and meeting briefs.
 
 [Check the connection](docs/CONFIG.md#first-connection) · [Verify the first query](docs/TOOLS.md#first-query)
 
@@ -61,7 +61,7 @@ This example uses [PyPI 0.9.2](https://pypi.org/project/popcornnn-chatvault-mcp/
 
 ## Features
 
-This list covers MCP tools, CLI commands and optional components. Opt-in features are off by default. Features marked **0.10.0** require the candidate build. The demo above uses the published 0.9.2 package. If you installed the CLI, check `chatvault-mcp --version` and the [changelog](CHANGELOG.md). Candidate builds can share a version number. Check the command’s `--help` for available options.
+This list covers MCP tools, CLI commands and optional components. Opt-in features are off by default. Features marked **0.10.0** are part of this release, and the demo above uses the PyPI 0.10.0 package. If you installed the CLI, check `chatvault-mcp --version` and the [changelog](CHANGELOG.md). Available options can differ between versions; check the command’s `--help`.
 
 Once you've connected your own chats, try asking:
 
@@ -129,7 +129,7 @@ Once you've connected your own chats, try asking:
 | **Sending** (opt-in) | Stage a draft for you to confirm, or send to allowlisted one-to-one chats through the official iLink Bot |
 | **Call agent** (macOS, source build, opt-in) | [Check for the `--agent` option](docs/CONFIG.md#call-agent) and run `chatvault-mcp call-assistant --check-audio --engine openai-live` before answering. With GPT-Live, choose which facts to share, type a direction during a call or keep a local follow-up. Facts and directions go to OpenAI and may reach any caller. Follow-ups store a message excerpt even when transcript saving is off. |
 | **Auto-reply** (opt-in) | Reply by your own rules, with an allowlist, rate limits and a review queue |
-| **Call assistant** (macOS, 0.10.0 candidate) | Answer manually and let AI respond. Follow both sides live (`--view`) or save transcripts locally (`--save-transcript`, off by default). The default silent route needs a separate driver. [Check audio first](docs/SILENT_AUDIO.md#macos-silent-audio-check). The default engine runs locally. Optional GPT-Live sends audio to OpenAI and incurs charges. Inform callers and obtain consent as required. [Setup and costs](docs/TOOLS.md#call-assistant-on-macos) |
+| **Call assistant** (macOS, 0.10.0) | Answer manually and let AI respond. Follow both sides live (`--view`) or save transcripts locally (`--save-transcript`, off by default). The default silent route needs a separate driver. [Check audio first](docs/SILENT_AUDIO.md#macos-silent-audio-check). The default engine runs locally. Optional GPT-Live sends audio to OpenAI and incurs charges. Inform callers and obtain consent as required. [Setup and costs](docs/TOOLS.md#call-assistant-on-macos) |
 
 ### Privacy and integration
 
@@ -230,7 +230,7 @@ For REST bearer tokens, environment variables (`CHATVAULT_*` with legacy fallbac
 
 ## Platform and version support
 
-**macOS is the primary platform.** Windows and Linux are in testing. On Windows and Linux, the PyPI 0.9.2 release needs a matching, authorised key for local database access. You can also use the demo or import a chat ZIP.
+**macOS is the primary platform.** Windows and Linux are in testing. Version 0.10.0 includes verified live key extraction and core sync on Windows and Linux; you can also supply your own authorised key, use the demo or import a chat ZIP.
 
 **Windows and Linux are still in testing, but live key extraction and core sync have been verified on a real desktop client.**
 
