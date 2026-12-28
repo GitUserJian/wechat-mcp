@@ -99,6 +99,7 @@ include = [
     "/README_CN.md",
     "/README_EN.md",
     "/LICENSE",
+    "/DISCLAIMER.md",
     "/config.example.json",
     "/reply-rules.example.json",
     "/server.json",

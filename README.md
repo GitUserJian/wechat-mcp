@@ -17,7 +17,7 @@
 - **默认只读**：不注入、不拦截网络流量，不修改聊天客户端和原始数据。发送消息要你自己开启。最保守的用法是导入聊天 ZIP，或用自备密钥读取已有快照，不接触客户端进程。
 - **主要支持 macOS**（客户端 4.0 / 4.1 / 4.2）。Windows 和 Linux 仍处于测试阶段：活体取钥与核心库同步已在真实客户端实测，其余功能仍主要用模拟数据测试。
 
-非官方开源项目，与腾讯公司无关联；相关商标归其权利人所有。安全边界、取钥方式和对外口径见 [docs/SAFETY.md](docs/SAFETY.md)。
+非官方开源项目，与腾讯公司无关联；相关商标归其权利人所有。使用前请阅读[免责声明](DISCLAIMER.md)：软件按现状提供，使用风险自担。安全边界、取钥方式和对外口径见 [docs/SAFETY.md](docs/SAFETY.md)。
 
 ## 先用演示数据试试
 
@@ -298,6 +298,7 @@ ChatVault 先使用本机密钥读取客户端的本地 SQLCipher 4 数据库，
 | 全部 50/40 个 FastMCP 工具参数、Resources、Prompts、Streamable HTTP、SSE 与 REST 接口 | [docs/TOOLS.md](docs/TOOLS.md) |
 | 配置文件、环境变量、隐私范围、REST 认证、客户端接入与 FAQ | [docs/CONFIG.md](docs/CONFIG.md) |
 | 安全边界、取钥方式、账号安全建议与对外口径 | [docs/SAFETY.md](docs/SAFETY.md) |
+| 使用风险与责任限制 | [DISCLAIMER.md](DISCLAIMER.md) |
 | 外发消息、iLink 桥接、安全护栏、`send-queue`、P1 操作回执与旧队列迁移 | [docs/REPLY.md](docs/REPLY.md) |
 | 多账号连接配置、Swift Companion、`session-counts` 与 Streamable HTTP | [docs/COMPANION.md](docs/COMPANION.md) |
 | 可选双语 macOS 独立桌面工作台 | [docs/DESKTOP.md](docs/DESKTOP.md) |
@@ -308,4 +309,4 @@ ChatVault 先使用本机密钥读取客户端的本地 SQLCipher 4 数据库，
 | 独立能力路线图（P0–P7）、双号边界与实测验收记录 | [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/PROGRESS.md](docs/PROGRESS.md) |
 | Agent Skill 工作流（`npx skills add Popcornnnnnnnn/chatvault-mcp`） | [skills/chatvault-mcp/SKILL.md](skills/chatvault-mcp/SKILL.md) |
 
-基于 [GPL-3.0-or-later](LICENSE) 开源协议发布。非官方开源项目，与腾讯公司及其关联公司无关联；相关商标归其权利人所有。社区讨论：[LINUX DO](https://linux.do/)。
+基于 [GPL-3.0-or-later](LICENSE) 开源协议发布，并附有[免责声明](DISCLAIMER.md)。非官方开源项目，与腾讯公司及其关联公司无关联；相关商标归其权利人所有。社区讨论：[LINUX DO](https://linux.do/)。

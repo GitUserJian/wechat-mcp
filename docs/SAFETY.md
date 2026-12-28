@@ -1,6 +1,6 @@
 # 安全边界与对外口径 · Safety, Scope and Talking Points
 
-本文说明 ChatVault MCP 读取什么、不读取什么，如何向普通用户或平台方解释，以及使用和公开反馈时的注意事项。它不是法律意见，也不承诺账号零风险。
+本文说明 ChatVault MCP 读取什么、不读取什么，如何向普通用户或平台方解释，以及使用和公开反馈时的注意事项。它不是法律意见，也不承诺账号零风险。使用风险与责任限制见 [免责声明](../DISCLAIMER.md)。
 
 This page records the data scope, the plain-language explanation for reviewers, and the account-safety practices. It is not legal advice and does not promise zero account risk.
 

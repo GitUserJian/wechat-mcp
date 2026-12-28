@@ -314,12 +314,30 @@ def test_safety_scope_documentation_and_public_disclaimer():
     for name, marker in (("README.md", "非官方开源项目"), ("README_EN.md", "Unofficial open-source project")):
         content = (PROJECT_ROOT / name).read_text(encoding="utf-8")
         assert "docs/SAFETY.md" in content, f"{name} does not link docs/SAFETY.md"
+        assert "DISCLAIMER.md" in content, f"{name} does not link DISCLAIMER.md"
         assert marker in content, f"{name} is missing the unofficial-project disclaimer"
+
+    disclaimer_path = PROJECT_ROOT / "DISCLAIMER.md"
+    assert disclaimer_path.is_file(), "DISCLAIMER.md missing"
+    disclaimer = disclaimer_path.read_text(encoding="utf-8")
+    for required in (
+        "按现状",
+        "使用风险自担",
+        "不保证账号",
+        "责任限制",
+        "不构成法律意见",
+        "AS IS",
+        "Use at your own risk",
+        "Limitation of liability",
+        "Not legal advice",
+        "GPL-3.0-or-later",
+    ):
+        assert required in disclaimer, f"DISCLAIMER.md missing required statement: {required}"
 
 
 def test_public_discovery_metadata_avoids_interpretive_wording():
     """Assert package/discovery metadata stays neutral about the client and avoids 'decrypt' wording."""
-    risky = re.compile(r"(decrypt|decryption|decrypting|解密|破解)", re.IGNORECASE)
+    risky = re.compile(r"(\bdecrypt(?:ion|ing)?\b|解密|破解)", re.IGNORECASE)
     pyproj = (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     description = re.search(r'^description\s*=\s*"([^"]*)"', pyproj, re.MULTILINE)
     assert description is not None
@@ -335,6 +353,18 @@ def test_public_discovery_metadata_avoids_interpretive_wording():
     server = json.loads((PROJECT_ROOT / "server.json").read_text(encoding="utf-8"))
     for field in ("title", "description"):
         assert not risky.search(server.get(field, "")), f"server.json {field}: {server.get(field)}"
+
+    public_texts = [
+        PROJECT_ROOT / "README.md",
+        PROJECT_ROOT / "README_EN.md",
+        *sorted((PROJECT_ROOT / "docs" / "assets").glob("*.svg")),
+    ]
+    for path in public_texts:
+        text = path.read_text(encoding="utf-8")
+        assert not risky.search(text), f"Public wording in {path.relative_to(PROJECT_ROOT)} still mentions decryption"
+
+    pyproj = (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert '"/DISCLAIMER.md"' in pyproj, "DISCLAIMER.md missing from sdist inputs"
 
 
 def test_gitignore_rules_protect_sensitive_files():

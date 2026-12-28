@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **[Disclaimer](DISCLAIMER.md)**. Add a bilingual risk notice and limitation-of-liability page, link it from both READMEs, the safety guide and the docs index, and include it in the source distribution.
+
 ### Changed
 - Clarify the criminal-law context in [docs/SAFETY.md](docs/SAFETY.md), recommend zero-intrusion key and snapshot paths, and add a conservative-use note to both READMEs.
 

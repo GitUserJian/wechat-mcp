@@ -38,7 +38,7 @@ Do **not** open a public GitHub issue for unpatched security vulnerabilities. Wh
 
 ## Independence and Trademarks
 
-ChatVault MCP is an independent open-source project, not affiliated with, sponsored by, authorized by or endorsed by Tencent or the WeChat team. WeChat, Weixin and related marks belong to Tencent and its affiliates. The project reads local files on the user's own computer using a key held by the local client or supplied by the user; it does not contact the chat service, capture network traffic or modify the client by default. The exact scope, key access methods and reviewer talking points are in [docs/SAFETY.md](docs/SAFETY.md).
+ChatVault MCP is an independent open-source project, not affiliated with, sponsored by, authorized by or endorsed by Tencent or the WeChat team. WeChat, Weixin and related marks belong to Tencent and its affiliates. The project reads local files on the user's own computer using a key held by the local client or supplied by the user; it does not contact the chat service, capture network traffic or modify the client by default. The exact scope, key access methods and reviewer talking points are in [docs/SAFETY.md](docs/SAFETY.md); use risks and limitation of liability are in [DISCLAIMER.md](DISCLAIMER.md).
 
 ## Security Model & macOS Platform Disclaimers
 

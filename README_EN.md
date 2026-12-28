@@ -16,7 +16,7 @@
 - **Read-only by default:** ChatVault does not inject code, intercept traffic or change the chat client or its original data. Sending messages is something you turn on. For the most conservative setup, import a chat ZIP or use a key you supply against an existing snapshot without touching the client process.
 - **Built for macOS** (client 4.0 / 4.1 / 4.2). Windows and Linux are still in testing: live key extraction and core sync have been verified on a real client, while other features remain mostly synthetic-tested.
 
-Unofficial open-source project, not affiliated with Tencent; all trademarks belong to their respective owners. See [docs/SAFETY.md](docs/SAFETY.md) for the data scope, key access methods and account-safety notes.
+Unofficial open-source project, not affiliated with Tencent; all trademarks belong to their respective owners. Before use, read the [disclaimer](DISCLAIMER.md): provided as is, at your own risk. See [docs/SAFETY.md](docs/SAFETY.md) for the data scope, key access methods and account-safety notes.
 
 ## Try the demo data first
 
@@ -299,6 +299,7 @@ ChatVault uses the local key to read the client's local SQLCipher 4 databases in
 | All 50/40 FastMCP tools, Resources, Prompts, Streamable HTTP, SSE, REST endpoints | [docs/TOOLS.md](docs/TOOLS.md) |
 | Configuration, env vars, privacy scope, REST auth, client configs, FAQ | [docs/CONFIG.md](docs/CONFIG.md) |
 | Data scope, key access methods, account safety and reviewer talking points | [docs/SAFETY.md](docs/SAFETY.md) |
+| Use risks and limitation of liability | [DISCLAIMER.md](DISCLAIMER.md) |
 | Outbound send, iLink, guardrails, `send-queue`, P1 operation receipts, queue migration | [docs/REPLY.md](docs/REPLY.md) |
 | Multi-account profiles, Swift Companion, `session-counts`, Streamable HTTP | [docs/COMPANION.md](docs/COMPANION.md) |
 | Optional bilingual macOS Desktop Workspace | [docs/DESKTOP.md](docs/DESKTOP.md) |
@@ -309,4 +310,4 @@ ChatVault uses the local key to read the client's local SQLCipher 4 databases in
 | Capability roadmap (P0 to P7), multi-account boundaries, and live evidence log | [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/PROGRESS.md](docs/PROGRESS.md) |
 | Agent skill workflows (`npx skills add Popcornnnnnnnn/chatvault-mcp`) | [skills/chatvault-mcp/SKILL.md](skills/chatvault-mcp/SKILL.md) |
 
-Licensed under [GPL-3.0-or-later](LICENSE). Unofficial project, not affiliated with Tencent or its affiliates; all trademarks belong to their respective owners. Community: [LINUX DO](https://linux.do/).
+Licensed under [GPL-3.0-or-later](LICENSE) with the [disclaimer](DISCLAIMER.md). Unofficial project, not affiliated with Tencent or its affiliates; all trademarks belong to their respective owners. Community: [LINUX DO](https://linux.do/).
