@@ -16,6 +16,7 @@ Documentation-only patch. Runtime behavior, performance and the public CLI/MCP s
 
 ### Changed
 - Clarify the criminal-law context in [docs/SAFETY.md](docs/SAFETY.md), recommend zero-intrusion key and snapshot paths, and add a conservative-use note to both READMEs.
+- Document the read-path versus explicit key-access split: the default package keeps every feature, and normal CLI import does not load process key extractors.
 - Neutralize public architecture diagram wording (local read/sync, local keys, SIP unchanged) so public surfaces avoid decryption and client-specific terminology.
 - Update README, skill and plugin demo pins to PyPI `0.10.1`.
 

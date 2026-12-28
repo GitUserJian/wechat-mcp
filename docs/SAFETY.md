@@ -18,6 +18,22 @@ This page records the data scope, the plain-language explanation for reviewers, 
 - **输出**：通过命令行、MCP 或本机回环 REST API 返回给用户配置的客户端或 Agent。除用户另行配置的模型、摘要、语义嵌入、Webhook 或外发适配器外，数据不离开本机。
 - **更新检查**：在交互式终端中默认每天检查一次 GitHub 发布记录，发送的只有 `chatvault-mcp` 版本 User-Agent，不包含聊天内容、账号标识或本机路径；设置 `CHATVAULT_MCP_NO_UPDATE_CHECK=1` 可关闭。
 
+## 日常读取与显式取钥是两条路径 · Read path vs key access
+
+**默认安装保留全部功能，不要求另装组件；区别在于什么时候会接触客户端进程。** 日常 MCP / REST / 查询命令只读取本地副本和已有 `keys.json`（或用户自备口令），不会附加客户端进程；只有显式运行取钥命令时才会读取进程内存或附加调试器。
+
+The default package keeps every feature; no extra installation is required. Daily MCP, REST and query commands read the local snapshot and existing keys only. The client process is contacted only when you explicitly run a key-access command.
+
+| 动作 | 触发方式 | 接触客户端进程 | 写入位置 |
+| --- | --- | --- | --- |
+| 演示、导入 ZIP、查询、MCP / REST | 正常命令或服务启动 | 否 | 自己的快照/索引/归档目录 |
+| 已有 `keys.json` 或已有快照 | 正常启动 | 否 | 只读 |
+| 自备密钥 / 32 字节口令（`keys --import`、`--passphrase-file`、`--passphrase-hex`） | 显式运行 `keys` | 否 | 用户指定的 `keys.json` |
+| `keys --image-keys-only` | 显式运行 `keys` | 否（只读本机文件） | 用户指定的 `keys.json` |
+| `keys --method vm` / `lldb` / `shadow` | 显式运行取钥命令 | 是（只读/附加/临时副本） | 用户指定的 `keys.json` |
+
+这条分界也是实现约束：`src/chatvault_mcp/cli.py` 只在执行 `keys()` 时才加载 `lldb_keys`、`vm_scan` 等模块，常规导入不会加载取钥组件；`tests/test_sanitization.py` 有对应的回归检查。
+
 ## 它不是什么 · Why it can be described as local cache reading
 
 - **不是协议逆向或抓包**：不代理、不劫持网络，不调用聊天服务的私有接口，也不伪造客户端请求；聊天数据来自本机文件，不是从服务器重新拉取。
@@ -43,6 +59,7 @@ This page records the data scope, the plain-language explanation for reviewers, 
 - 默认只读、不注入、不修改客户端和原始数据库、不抓包、不调用聊天服务的私有接口、不内置任何人的密钥。
 - 只在本人设备、本人已登录账号并取得必要授权的情况下使用；不上传或转售密钥，不提供“代取密钥”云服务。
 - 把 `vm`、`lldb`、`shadow` 取钥以及 GUI 自动化、自动回复、外发标注为可选或实验性功能；先用次要账号验证，避免高频群发、营销或骚扰。
+- 如果只想保持最低接触面，可以使用零侵入路径；不需要为了合规删掉取钥功能，只要在需要时再显式调用 `keys` 命令。
 - 对外说明避免“破解微信/攻破加密”的夸张表述；公开反馈注意脱敏。
 
 ## 取钥方式与打扰程度 · Key access methods

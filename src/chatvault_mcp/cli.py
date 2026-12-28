@@ -298,7 +298,7 @@ def _merge_keys_file(target_output: Path, updates: dict[str, Any]) -> None:
 
 
 @main.command()
-@click.option("--method", "-m", type=click.Choice(["auto", "lldb", "vm"]), default="auto", help="Key extraction method")
+@click.option("--method", "-m", type=click.Choice(["auto", "lldb", "vm"]), default="auto", help="Key extraction method (vm/lldb read local process memory)")
 @click.option("--output", "-o", type=click.Path(), default=None, help="Path to output keys.json")
 @click.option("--db-dir", type=click.Path(), default=None, help="WeChat db_storage directory to verify keys against")
 @click.option("--pid", type=int, default=None, help="WeChat process PID (auto-discovered if omitted)")
@@ -360,7 +360,7 @@ def keys(
     as_json: bool,
     config: str | None,
 ) -> None:
-    """Extract, derive, discover, or import SQLite and V2 DAT image keys."""
+    """Read keys from the local client process only when explicitly invoked; also derive, discover or import keys."""
     from chatvault_mcp.crypto import passphrase_keys
     from chatvault_mcp.crypto.image_keys import derive_v2_image_keys
     from chatvault_mcp.crypto.lldb_keys import find_wechat_pid, run_lldb_extraction
