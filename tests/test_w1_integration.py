@@ -1681,6 +1681,9 @@ def test_shadow_failure_reports_only_a_safe_category(tmp_path, monkeypatch, capl
     assert plain.exit_code == structured.exit_code == 1
     assert code in plain.output and "completed" not in plain.output
     assert "import-zip" in plain.output
-    assert json.loads(structured.stdout)["diagnostic_code"] == code
+    payload = json.loads(structured.stdout)
+    assert payload["diagnostic_code"] == code
+    assert "import-zip" in payload["diagnostic_hint"]
+    assert "com.apple" not in payload["diagnostic_hint"]
     assert "private-marker-123" not in caplog.text + plain.output + structured.output
     assert not target.exists()

@@ -404,7 +404,7 @@ def _check_sip_and_lldb() -> Dict[str, Any]:
             "SIP & LLDB",
             "info",
             f"SIP={sip_str}, DevToolsSecurity={dev_str}",
-            hint="These settings do not verify app debugging permission. Keep macOS protections enabled. For exported conversations, use chatvault-mcp import-zip <archive.zip>.",
+            hint="These settings do not verify app debugging permission. Keep macOS protections enabled; use `chatvault-mcp keys --method vm` or a supplied key / `chatvault-mcp import-zip <archive.zip>` if attach is blocked.",
             details=details,
         )
 
@@ -569,7 +569,7 @@ def _check_keys_file(
             "Encryption Keys",
             "warn",
             f"keys.json contains 0 database keys (image keys: {img_source})",
-            hint="Run `chatvault-mcp keys` while WeChat is active to extract SQLCipher DB keys.",
+            hint="Run `chatvault-mcp keys` while the local client is active, or avoid process access with `keys --import`, `keys --passphrase-file`, or `chatvault-mcp import-zip <archive.zip>`.",
             details={
                 "exists": True,
                 "permissions_ok": perms_ok,

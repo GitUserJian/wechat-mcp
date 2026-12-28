@@ -254,6 +254,26 @@ def info(ctx: click.Context, config: str | None, db_dir: str | None, wxid: str |
         click.echo(f"  Error discovering accounts: {e}")
 
 
+def _shadow_diagnostic_hint(code: str) -> str:
+    """Return static, secret-free next steps for a shadow bootstrap diagnostic code."""
+    hints = {
+        "permission_denied": "macOS debugging restrictions blocked LLDB attach. Keep SIP and protections enabled, then use a supplied key or `chatvault-mcp import-zip <archive.zip>`; `chatvault-mcp keys --discover-external` can help locate one.",
+        "timeout": "The shadow client did not finish before the timeout. Retry while the client is idle, or use a supplied key or `chatvault-mcp import-zip <archive.zip>`.",
+        "debugger_failed": "LLDB or the shadow client exited before capture. Retry, try `chatvault-mcp keys --method vm` if permissions allow, or use a supplied key or `chatvault-mcp import-zip <archive.zip>`.",
+        "invalid_wechat_bundle": "The client app bundle could not be read. Check `--wechat-app`, or use a supplied key or `chatvault-mcp import-zip <archive.zip>`.",
+        "missing_bundled_wechat_dylib": "The client bundle lacks its bundled dylib. Repair or update the client, or use a supplied key or `chatvault-mcp import-zip <archive.zip>`.",
+        "unsupported_wxld_layout": "This client bundle layout is not supported by shadow bootstrap. Try `chatvault-mcp keys --method vm` or use a supplied key or `chatvault-mcp import-zip <archive.zip>`.",
+        "no_databases": "No local databases were found. Pass `--db-dir` or configure the account.",
+        "no_output": "LLDB produced no capture output. Keep protections enabled and use a supplied key or `chatvault-mcp import-zip <archive.zip>`.",
+        "invalid_output": "Captured output could not be parsed. Retry or use a supplied key or `chatvault-mcp import-zip <archive.zip>`.",
+        "operation_failed": "Shadow bootstrap could not complete. Use a supplied key or `chatvault-mcp import-zip <archive.zip>`, or check `chatvault-mcp doctor`.",
+    }
+    return hints.get(
+        code,
+        "No database key matched Page 1 HMAC. Use a supplied key or `chatvault-mcp import-zip <archive.zip>`, or check `chatvault-mcp doctor`.",
+    )
+
+
 def _redact_key_cli_error(exc: Exception) -> str:
     """Redact paths, wxids, tokens, and 64-hex key/passphrase material from CLI errors."""
     from chatvault_mcp.mcp.errors import redact_sensitive
@@ -704,10 +724,13 @@ def keys(
         except Exception:
             # Exceptions may contain process output, paths or private identifiers.
             res = {"verified_dbs": [], "diagnostic_code": "operation_failed"}
+        shadow_diagnostic = res.get("diagnostic_code") or "unverified"
+        shadow_hint = _shadow_diagnostic_hint(shadow_diagnostic)
         payload = {
             "schema": "wechat.core.keys-shadow.v1",
             "output": str(target_output),
             **({"warnings": preflight_warnings} if preflight_warnings else {}),
+            **({"diagnostic_hint": shadow_hint} if not res.get("verified_dbs") else {}),
             **res,
         }
         if save_passphrase:
@@ -722,9 +745,9 @@ def keys(
                 f"(captured={res.get('captured_count', 0)}, derived={res.get('derived_count', 0)}) -> {target_output}"
             ),
             empty_msg=(
-                f"Shadow bootstrap failed [{res.get('diagnostic_code', 'unverified')}]. "
+                f"Shadow bootstrap failed [{shadow_diagnostic}]. "
                 "No database keys were verified. Keep macOS protections enabled. "
-                "For exported conversations, use chatvault-mcp import-zip <archive.zip>."
+                f"{shadow_hint} For exported conversations, use chatvault-mcp import-zip <archive.zip>."
             ),
         )
         if not as_json:
@@ -859,7 +882,9 @@ def keys(
         else:
             click.secho("Key extraction completed but no matching database keys were found.", fg="yellow")
             click.echo(
-                "Hint: On WeChat 4.1+/4.2+ with SIP enabled, try 'chatvault-mcp keys --shadow-bootstrap' or 'chatvault-mcp keys --discover-external'."
+                "Hint: Keep protections enabled and use a supplied key (`chatvault-mcp keys --passphrase-file FILE` or "
+                "`chatvault-mcp keys --import FILE`) or `chatvault-mcp import-zip <archive.zip>`. "
+                "On macOS you can also try 'chatvault-mcp keys --shadow-bootstrap' or 'chatvault-mcp keys --discover-external'."
             )
         if derived_img:
             click.secho(
