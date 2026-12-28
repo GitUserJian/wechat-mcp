@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Privacy Warning:** NEVER paste `keys.json`, `api-token`, SQLCipher/AES keys, Bearer tokens, real `wxid` or `uin` values, raw chat contents, or personal `/Users/USERNAME` paths in public issues.
+        **Privacy Warning:** NEVER paste `keys.json`, `api-token`, SQLCipher/AES keys, Bearer tokens, real `wxid` or `uin` values, raw chat contents, personal `/Users/USERNAME` paths, or local device names in public issues. Prefer synthetic `demo` data; see `docs/SAFETY.md`.
 
   - type: input
     id: version

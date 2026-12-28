@@ -14,6 +14,7 @@ Start with the demo before connecting an account. The [changelog](../CHANGELOG.m
 | 解决连接问题 / Diagnose a connection | [Troubleshooting](CONFIG.md#troubleshooting--faq) · [Local maintenance](MAINTENANCE.md) |
 | 限制可访问的账号和内容 / Scope account access | [Separate accounts](CONFIG.md#separate-local-accounts) · [Connection profiles](TOOLS.md#connection-profile) |
 | 配置消息发送和人工确认 / Configure outbound approval | [Reply controls](REPLY.md) · [Message actions](MESSAGE_ACTIONS.md) |
+| 了解安全边界与对外口径 / Review data scope and talking points | [安全边界与口径](SAFETY.md) · [Safety scope](SAFETY.md#一句话口径--one-sentence-scope) |
 | 检查 Mac 通话设备 / Check call devices | [静音预检](SILENT_AUDIO.md) · [Silent audio check](SILENT_AUDIO.md#macos-silent-audio-check) · [Call assistant](TOOLS.md#call-assistant-on-macos) · [Transcript settings](CONFIG.md#local-call-transcripts) |
 | 离线整理消息和订单 / Review messages and orders offline | [Local triage](LOCAL_TRIAGE.md) · [Order workflow](WORKFLOW.md) |
 | 识别窗口文字、查询关系 / Read visible text and explore relationships | [Visible chat OCR](VISION_FALLBACK.md) · [Memory graph](MEMORY_GRAPH.md) |
@@ -21,7 +22,7 @@ Start with the demo before connecting an account. The [changelog](../CHANGELOG.m
 ## 开发与维护 · Development
 
 - [MCP and REST reference](TOOLS.md) · [Configuration](CONFIG.md) · [Architecture](ARCHITECTURE.md)
-- [Contributing](../CONTRIBUTING.md) · [Acceptance checks](ACCEPTANCE.md) · [Progress](PROGRESS.md) · [Roadmap](ROADMAP.md)
+- [Contributing](../CONTRIBUTING.md) · [Safety and scope](SAFETY.md) · [Acceptance checks](ACCEPTANCE.md) · [Progress](PROGRESS.md) · [Roadmap](ROADMAP.md)
 
 以下是研究原型，不能用来判断正式版支持哪些功能。 These design studies do not indicate released capabilities.
 

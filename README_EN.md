@@ -12,9 +12,11 @@
 
 [Connect your own chats](#install) · [Features](#features) · [Platform and version support](#platform-and-version-support)
 
-- **Your data stays on your machine:** Decryption, indexing and search run locally, with no telemetry. The AI you connect sees what it looks up, so whether that leaves your machine depends on your model.
-- **Read-only by default:** ChatVault never changes the chat client or its original data. Sending messages is something you turn on.
+- **Your data stays on your machine:** ChatVault reads a local SQLCipher 4 copy with a key held by the local client or supplied by you, then indexes and searches it locally, with no telemetry. The AI you connect sees what it looks up, so whether that leaves your machine depends on your model.
+- **Read-only by default:** ChatVault does not inject code, intercept traffic or change the chat client or its original data. Sending messages is something you turn on.
 - **Built for macOS** (client 4.0 / 4.1 / 4.2). Windows and Linux are still in testing: live key extraction and core sync have been verified on a real client, while other features remain mostly synthetic-tested.
+
+Unofficial open-source project, not affiliated with Tencent; all trademarks belong to their respective owners. See [docs/SAFETY.md](docs/SAFETY.md) for the data scope, key access methods and account-safety notes.
 
 ## Try the demo data first
 
@@ -241,7 +243,7 @@ Other operating systems, architectures and client versions still need separate v
 
 | Capability | macOS 4.0 | macOS 4.1 | macOS 4.2 | Windows (in testing; key extraction/core sync verified) | Linux (in testing; key extraction/core sync verified) |
 | --- | --- | --- | --- | --- | --- |
-| Decrypt, query, MCP, REST, `demo` | Supported | Supported | Supported (4.2.2 verification covers only database access with an existing setup) | Supported | Supported |
+| Read, query, MCP, REST, `demo` | Supported | Supported | Supported (4.2.2 verification covers only database access with an existing setup) | Supported | Supported |
 | Live key extraction (`vm` / `lldb` / `shadow`) | Supported | Supported | `lldb` verified (22/25) | `vm` verified; own key import also works | `vm` verified; own key import also works |
 | Offline V2 `.dat` image keys (`kvcomm`) | V1 fixed key | Supported | Supported | Your own key or manual override | Your own key or manual override |
 | Moments (`sns.db` + cache export) | If present | Verified (4.1.12) | Verified (4.2.1) | Read `sns.db` if present | Read `sns.db` if present |
@@ -261,7 +263,7 @@ Use `daemon task uninstall` before changing configuration paths or removing Pyth
 
 ## Not supported
 
-- **Changing the chat client:** ChatVault does not inject code, patch the client or launch a second copy. Recalled messages therefore appear in ChatVault results, not in the client window.
+- **Changing the chat client:** By default ChatVault does not inject code, patch the client, intercept traffic or rewrite original data. Recalled messages therefore appear in ChatVault results, not in the client window. The optional experimental `shadow` key path launches a temporary client copy; see the [safety notes](docs/SAFETY.md).
 - **Background sending to ordinary friends or groups:** The official iLink Bot covers one-to-one bot chats only.
 - **Sending quoted replies or downloading originals from the server:** ChatVault only handles files already cached on your machine.
 - **Bypassing system protection:** If the system or the client does not allow reading the key, leave that protection on. You can still import a ZIP or use the demo data.
@@ -273,13 +275,13 @@ Use `daemon task uninstall` before changing configuration paths or removing Pyth
   <img alt="ChatVault MCP dual-account and multi-account isolation" src="docs/assets/multi-account-en-light.svg">
 </picture>
 
-- **Full runtime separation**: Run separate config, `keys.json`, decrypted snapshot directory, LaunchAgent daemon, named MCP server instances (e.g. `chatvault`, `chatvault-b`), and optional iLink Bot bridge per running Desktop Chat 4.x account.
+- **Full runtime separation**: Run separate config, `keys.json`, local readable snapshot directory, LaunchAgent daemon, named MCP server instances (e.g. `chatvault`, `chatvault-b`), and optional iLink Bot bridge per running Desktop Chat 4.x account.
 - **Fail-closed verification**: `chatvault-mcp maintenance isolation` blocks overlapping storage paths, and `chatvault-mcp companion session-counts` pins source device/inode identities and rejects crossed snapshots with `snapshot_mismatch`.
 - On macOS, background sync uses `kqueue`. Each account can have its own iLink Bot bridge.
 
 ## Architecture
 
-ChatVault syncs the client's encrypted databases into a decrypted copy on your machine, searches and indexes that copy, and serves the results over MCP, REST or the command line. Decryption uses a built-in pure-Python SQLCipher 4 implementation.
+ChatVault uses the local key to read the client's local SQLCipher 4 databases into a readable copy on your machine, searches and indexes that copy, and serves the results over MCP, REST or the command line. Reading uses a built-in pure-Python SQLCipher 4 implementation.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-en-dark.svg">
@@ -294,6 +296,7 @@ ChatVault syncs the client's encrypted databases into a decrypted copy on your m
 | --- | --- |
 | All 50/40 FastMCP tools, Resources, Prompts, Streamable HTTP, SSE, REST endpoints | [docs/TOOLS.md](docs/TOOLS.md) |
 | Configuration, env vars, privacy scope, REST auth, client configs, FAQ | [docs/CONFIG.md](docs/CONFIG.md) |
+| Data scope, key access methods, account safety and reviewer talking points | [docs/SAFETY.md](docs/SAFETY.md) |
 | Outbound send, iLink, guardrails, `send-queue`, P1 operation receipts, queue migration | [docs/REPLY.md](docs/REPLY.md) |
 | Multi-account profiles, Swift Companion, `session-counts`, Streamable HTTP | [docs/COMPANION.md](docs/COMPANION.md) |
 | Optional bilingual macOS Desktop Workspace | [docs/DESKTOP.md](docs/DESKTOP.md) |
@@ -304,4 +307,4 @@ ChatVault syncs the client's encrypted databases into a decrypted copy on your m
 | Capability roadmap (P0 to P7), multi-account boundaries, and live evidence log | [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/PROGRESS.md](docs/PROGRESS.md) |
 | Agent skill workflows (`npx skills add Popcornnnnnnnn/chatvault-mcp`) | [skills/chatvault-mcp/SKILL.md](skills/chatvault-mcp/SKILL.md) |
 
-Licensed under [GPL-3.0-or-later](LICENSE). Community: [LINUX DO](https://linux.do/).
+Licensed under [GPL-3.0-or-later](LICENSE). Unofficial project, not affiliated with Tencent or its affiliates; all trademarks belong to their respective owners. Community: [LINUX DO](https://linux.do/).

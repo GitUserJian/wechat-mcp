@@ -13,9 +13,11 @@
 
 [安装并接入自己的记录](#安装) · [支持哪些功能](#支持哪些功能) · [平台与版本支持](#平台与版本支持)
 
-- **数据留在本机**：解密、索引和搜索都在本地完成，没有遥测。你接入的 AI 会看到它查到的内容，是否联网取决于你用的模型。
-- **默认只读**：不修改聊天客户端，不改原始数据。发送消息要你自己开启。
+- **数据留在本机**：使用本机客户端已有的密钥或自备密钥读取本地 SQLCipher 4 副本，索引和搜索都在本地完成，没有遥测。你接入的 AI 会看到它查到的内容，是否联网取决于你用的模型。
+- **默认只读**：不注入、不拦截网络流量，不修改聊天客户端和原始数据。发送消息要你自己开启。
 - **主要支持 macOS**（客户端 4.0 / 4.1 / 4.2）。Windows 和 Linux 仍处于测试阶段：活体取钥与核心库同步已在真实客户端实测，其余功能仍主要用模拟数据测试。
+
+非官方开源项目，与腾讯公司无关联；相关商标归其权利人所有。安全边界、取钥方式和对外口径见 [docs/SAFETY.md](docs/SAFETY.md)。
 
 ## 先用演示数据试试
 
@@ -240,7 +242,7 @@ REST Bearer Token、完整环境变量（`CHATVAULT_*`，兼容旧环境变量�
 
 | 能力 | macOS 4.0 | macOS 4.1 | macOS 4.2 | Windows（测试中，取钥/核心同步已实测） | Linux（测试中，取钥/核心同步已实测） |
 | --- | --- | --- | --- | --- | --- |
-| 解密、查询、MCP、REST、`demo` | 支持 | 支持 | 支持（4.2.2 仅验证已有配置读库） | 支持 | 支持 |
+| 读取、查询、MCP、REST、`demo` | 支持 | 支持 | 支持（4.2.2 仅验证已有配置读库） | 支持 | 支持 |
 | 活体取钥（`vm` / `lldb` / `shadow`） | 支持 | 支持 | `lldb` 已实测（22/25） | `vm` 已实测；也可导入自备密钥 | `vm` 已实测；也可导入自备密钥 |
 | V2 `.dat` 图片离线推导密钥（`kvcomm`） | V1 固定密钥 | 支持 | 支持 | 自备或手动指定 | 自备或手动指定 |
 | 朋友圈（`sns.db` + 缓存导出） | 有库则支持 | 已实测（4.1.12） | 已实测（4.2.1） | 有 `sns.db` 可读 | 有 `sns.db` 可读 |
@@ -260,7 +262,7 @@ REST Bearer Token、完整环境变量（`CHATVAULT_*`，兼容旧环境变量�
 
 ## 不支持什么
 
-- **不修改聊天客户端**：不注入、不破解，也不帮你多开。因此撤回的消息只会显示在 ChatVault 的结果里，不会出现在客户端窗口中。
+- **不修改聊天客户端**：默认不注入、不修改客户端、不拦截网络流量，也不改写原始数据。因此撤回的消息只会显示在 ChatVault 的结果里，不会出现在客户端窗口中。可选的实验性 `shadow` 取钥会临时启动一份客户端副本，详见[安全说明](docs/SAFETY.md)。
 - **不能在后台给普通好友或群发消息**：官方 iLink Bot 只支持一对一的 Bot 对话。
 - **不能发送引用回复，也不能从服务器补下载原图**：只处理已经缓存在本机的文件。
 - **不绕过系统保护**：如果系统或客户端不允许读取密钥，请保留这些保护。你仍然可以导入 ZIP 或使用演示数据。
@@ -272,13 +274,13 @@ REST Bearer Token、完整环境变量（`CHATVAULT_*`，兼容旧环境变量�
   <img alt="ChatVault MCP 多实例与多账号隔离架构" src="docs/assets/multi-account-zh-light.svg">
 </picture>
 
-- **全链路账号隔离**：每个运行中的桌面聊天客户端 4.x 账号使用独立配置、`keys.json`、解密快照目录、LaunchAgent 同步守护、命名 MCP 服务实例（如 `chatvault` 与 `chatvault-b`）以及可选的独立 iLink 桥接。
+- **全链路账号隔离**：每个运行中的桌面聊天客户端 4.x 账号使用独立配置、`keys.json`、本地可读快照目录、LaunchAgent 同步守护、命名 MCP 服务实例（如 `chatvault` 与 `chatvault-b`）以及可选的独立 iLink 桥接。
 - **故障关闭防串号**：`chatvault-mcp maintenance isolation` 校验两套存储路径无重叠；`chatvault-mcp companion session-counts` 强绑定源文件设备号与 inode，跨号读取直接返回 `snapshot_mismatch`。
 - macOS 使用 `kqueue` 在后台同步。多账号可各自配置 iLink Bot 桥接。
 
 ## 系统架构
 
-ChatVault 先把客户端的加密数据库同步成本机的解密副本，再在副本上搜索和建立索引，最后通过 MCP、REST 或命令行提供给你。解密由内置的纯 Python SQLCipher 4 实现完成。
+ChatVault 先使用本机密钥读取客户端的本地 SQLCipher 4 数据库，同步成本机的可读副本，再在副本上搜索和建立索引，最后通过 MCP、REST 或命令行提供给你。读取使用内置的纯 Python SQLCipher 4 实现。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-zh-dark.svg">
@@ -293,6 +295,7 @@ ChatVault 先把客户端的加密数据库同步成本机的解密副本，再�
 | --- | --- |
 | 全部 50/40 个 FastMCP 工具参数、Resources、Prompts、Streamable HTTP、SSE 与 REST 接口 | [docs/TOOLS.md](docs/TOOLS.md) |
 | 配置文件、环境变量、隐私范围、REST 认证、客户端接入与 FAQ | [docs/CONFIG.md](docs/CONFIG.md) |
+| 安全边界、取钥方式、账号安全建议与对外口径 | [docs/SAFETY.md](docs/SAFETY.md) |
 | 外发消息、iLink 桥接、安全护栏、`send-queue`、P1 操作回执与旧队列迁移 | [docs/REPLY.md](docs/REPLY.md) |
 | 多账号连接配置、Swift Companion、`session-counts` 与 Streamable HTTP | [docs/COMPANION.md](docs/COMPANION.md) |
 | 可选双语 macOS 独立桌面工作台 | [docs/DESKTOP.md](docs/DESKTOP.md) |
@@ -303,4 +306,4 @@ ChatVault 先把客户端的加密数据库同步成本机的解密副本，再�
 | 独立能力路线图（P0–P7）、双号边界与实测验收记录 | [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/PROGRESS.md](docs/PROGRESS.md) |
 | Agent Skill 工作流（`npx skills add Popcornnnnnnnn/chatvault-mcp`） | [skills/chatvault-mcp/SKILL.md](skills/chatvault-mcp/SKILL.md) |
 
-基于 [GPL-3.0-or-later](LICENSE) 开源协议发布。社区讨论：[LINUX DO](https://linux.do/)。
+基于 [GPL-3.0-or-later](LICENSE) 开源协议发布。非官方开源项目，与腾讯公司及其关联公司无关联；相关商标归其权利人所有。社区讨论：[LINUX DO](https://linux.do/)。

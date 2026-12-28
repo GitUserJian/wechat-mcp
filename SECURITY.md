@@ -2,12 +2,13 @@
 
 ## Supported Versions
 
-Security fixes are released on the latest `0.8.x` release line:
+Security fixes are released on the latest release line (`0.10.x` on `main`; the current PyPI release is `0.9.2`):
 
 | Version | Supported |
 | --- | --- |
-| `0.8.x` | Yes |
-| `< 0.8.0` | No (upgrade to latest `0.8.x`) |
+| `0.10.x` | Yes |
+| `0.9.x` | Yes |
+| `< 0.9.0` | No (upgrade to latest `0.9.x` or newer) |
 
 ## Sensitive Local Artifacts
 
@@ -16,12 +17,12 @@ ChatVault MCP (`chatvault-mcp`) operates strictly on local macOS/Windows Weixin 
 - `~/.config/chatvault-mcp/keys.json` (or legacy `~/.config/wechat-mcp/keys.json`) — SQLCipher 4 database keys and derived V2 `.dat` image AES/XOR keys.
 - `~/.local/share/chatvault-mcp/runtime/api-token` — Bearer authentication token required by the local REST API (`:8300`).
 - `~/.local/share/chatvault-mcp/runtime/mcp-http-token` — Bearer authentication token required by local single-account MCP Streamable HTTP (`:8302/mcp`) and legacy SSE (`:8301/sse`) when `--http-token-file` is not specified.
-- `~/.local/share/chatvault-mcp/decrypted/` — Decrypted SQLite database snapshots.
+- `~/.local/share/chatvault-mcp/decrypted/` — Local readable SQLite snapshots derived from your own SQLCipher databases.
 - `~/.local/share/chatvault-mcp/recall-archive.sqlite`, `multimodal-index.sqlite`, and `outbound.sqlite` — Local recall, FTS5 search index, and outbound idempotency ledgers.
 - `~/.local/share/chatvault-mcp/decoded_images/`, `decoded_audio/`, and `media_export/` — Private derived/exported media files (`0700`/`0600`).
 - `~/.config/chatvault-mcp/config.json` — Optional user settings such as `summary_api_key` or `send_api_token`.
 
-**Never** paste any of these files, raw decryption keys, Bearer tokens, real `wxid`/`uin` identifiers, or chat transcripts in public GitHub issues, pull requests, or discussions.
+**Never** paste any of these files, raw database keys or passphrases, Bearer tokens, real `wxid`/`uin` identifiers, local device names, personal paths, or chat transcripts in public GitHub issues, pull requests, or discussions. See [docs/SAFETY.md](docs/SAFETY.md) for the public-wording and account-safety guide.
 
 ## Reporting a Vulnerability
 
@@ -34,6 +35,10 @@ Do **not** open a public GitHub issue for unpatched security vulnerabilities. Wh
 1. Affected version (`chatvault-mcp --version`) and macOS / Windows / Python / Weixin 4.x versions.
 2. Clear reproduction steps or a minimal proof of concept using synthetic data.
 3. Redacted `chatvault-mcp doctor --json` output if environment-related.
+
+## Independence and Trademarks
+
+ChatVault MCP is an independent open-source project, not affiliated with, sponsored by, authorized by or endorsed by Tencent or the WeChat team. WeChat, Weixin and related marks belong to Tencent and its affiliates. The project reads local files on the user's own computer using a key held by the local client or supplied by the user; it does not contact the chat service, capture network traffic or modify the client by default. The exact scope, key access methods and reviewer talking points are in [docs/SAFETY.md](docs/SAFETY.md).
 
 ## Security Model & macOS Platform Disclaimers
 

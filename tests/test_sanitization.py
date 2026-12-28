@@ -27,6 +27,7 @@ Verifies:
 9. Configuration template (config.example.json) sanitization.
 10. Packaging metadata (pyproject.toml) license and cleanliness.
 11. Gitignore rules protection against sensitive files, configs, and caches.
+12. Safety-scope documentation, public disclaimers, and neutral discovery metadata.
 """
 
 import json
@@ -41,7 +42,7 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 # Set of extensions considered text files for code/content scanning
-SCANNABLE_EXTENSIONS = {".py", ".swift", ".json", ".toml", ".md", ".txt", ".sh", ".yml", ".yaml"}
+SCANNABLE_EXTENSIONS = {".py", ".swift", ".json", ".jsonl", ".toml", ".md", ".txt", ".sh", ".yml", ".yaml", ".cjs", ".js", ".mjs"}
 
 # Directories excluded from repository scans
 EXCLUDED_DIRS = {".git", ".venv", ".pytest_cache", "__pycache__", "build", ".build", "dist", "decrypted"}
@@ -290,6 +291,48 @@ def test_pyproject_toml_license_and_metadata():
     assert "https://github.com/Popcornnnnnnnn/chatvault-mcp" in text
     assert "/Users/" not in text
     assert "/home/" not in text
+
+
+def test_safety_scope_documentation_and_public_disclaimer():
+    """Assert the safety scope exists and both READMEs link it with the unofficial disclaimer."""
+    safety_path = PROJECT_ROOT / "docs" / "SAFETY.md"
+    assert safety_path.is_file(), "docs/SAFETY.md missing"
+    safety = safety_path.read_text(encoding="utf-8")
+    for required in (
+        "SQLCipher 4",
+        "不连接聊天服务器",
+        "不抓包",
+        "不修改客户端",
+        "非官方",
+        "not affiliated with",
+        "CHATVAULT_MCP_NO_UPDATE_CHECK",
+    ):
+        assert required in safety, f"docs/SAFETY.md missing required scope statement: {required}"
+
+    for name, marker in (("README.md", "非官方开源项目"), ("README_EN.md", "Unofficial open-source project")):
+        content = (PROJECT_ROOT / name).read_text(encoding="utf-8")
+        assert "docs/SAFETY.md" in content, f"{name} does not link docs/SAFETY.md"
+        assert marker in content, f"{name} is missing the unofficial-project disclaimer"
+
+
+def test_public_discovery_metadata_avoids_interpretive_wording():
+    """Assert package/discovery metadata stays neutral about the client and avoids 'decrypt' wording."""
+    risky = re.compile(r"(decrypt|decryption|decrypting|解密|破解)", re.IGNORECASE)
+    pyproj = (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    description = re.search(r'^description\s*=\s*"([^"]*)"', pyproj, re.MULTILINE)
+    assert description is not None
+    assert not risky.search(description.group(1)), f"pyproject description: {description.group(1)}"
+    keywords = re.search(r"^keywords\s*=\s*\[([^\]]*)\]", pyproj, re.MULTILINE | re.DOTALL)
+    assert keywords is not None
+    assert not risky.search(keywords.group(1))
+
+    manifest = json.loads((PROJECT_ROOT / "mcpb" / "manifest.json").read_text(encoding="utf-8"))
+    for field in ("display_name", "description", "long_description"):
+        assert not risky.search(manifest.get(field, "")), f"mcpb {field}: {manifest.get(field)}"
+
+    server = json.loads((PROJECT_ROOT / "server.json").read_text(encoding="utf-8"))
+    for field in ("title", "description"):
+        assert not risky.search(server.get(field, "")), f"server.json {field}: {server.get(field)}"
 
 
 def test_gitignore_rules_protect_sensitive_files():

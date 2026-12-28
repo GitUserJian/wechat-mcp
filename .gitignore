@@ -73,6 +73,7 @@ htmlcov/
 config.json
 config.*.json
 !config.example.json
+.commandcode/
 
 # Certificates and private keys
 *.pem
