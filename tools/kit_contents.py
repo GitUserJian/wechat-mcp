@@ -28,6 +28,7 @@ ROOT_FILES = frozenset(
     {
         ".gitignore",
         "CHANGELOG.md",
+        "DISCLAIMER.md",
         "LICENSE",
         "README.md",
         "README_CN.md",
