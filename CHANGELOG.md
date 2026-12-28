@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-28
+
 ### Added
 - **Opt-in group join from QR images (#156)**: watch allowlisted source chats for new image messages, recognize group QR codes with the optional `qr` extra or a local decoder command, fill configurable request messages, and delegate official-client joining to a local desktop adapter. Adds `chatvault-mcp group-join check|state`, `auto_join_group` configuration, JSONL events, loopback webhook delivery, `GET /api/group-join/state`, and strict no-resubmit handling for unclear outcomes. Read-only defaults and the MCP tool catalog are unchanged; see [docs/GROUP_JOIN.md](docs/GROUP_JOIN.md).
 - **Platform watcher backends (#155)**: extract shared watcher logic, keep the macOS/BSD kqueue backend, and add a native Linux inotify backend for `sync --watch` with inode tracking, directory recreation handling and `poll()`-based waits. Polling remains the fallback on other platforms.
@@ -318,7 +320,8 @@ This release fixes privacy leaks in the hide list. Upgrade if you use one.
 - FastMCP server (40 tools: 30 `wechat_core_*` + 10 legacy aliases) with `wechat.core.v1` envelopes, PII redaction, and `wechat-core://events/{group}` push subscriptions.
 - FastAPI REST service (`:8300`), `kqueue` vnode file watcher with `EventJournal`, dual-signal anti-recall archive, 4-stage group link summary pipeline, and automated sanitization test suite.
 
-[Unreleased]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.10.2...HEAD
+[Unreleased]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.10.2...v0.11.0
 [0.10.2]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.9.2...v0.10.0
