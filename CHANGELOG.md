@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Opt-in group join from QR images (#156)**: watch allowlisted source chats for new image messages, recognize group QR codes with the optional `qr` extra or a local decoder command, fill configurable request messages, and delegate official-client joining to a local desktop adapter. Adds `chatvault-mcp group-join check|state`, `auto_join_group` configuration, JSONL events, loopback webhook delivery, `GET /api/group-join/state`, and strict no-resubmit handling for unclear outcomes. Read-only defaults and the MCP tool catalog are unchanged; see [docs/GROUP_JOIN.md](docs/GROUP_JOIN.md).
 - **Platform watcher backends (#155)**: extract shared watcher logic, keep the macOS/BSD kqueue backend, and add a native Linux inotify backend for `sync --watch` with inode tracking, directory recreation handling and `poll()`-based waits. Polling remains the fallback on other platforms.
 
 ## [0.10.2] - 2026-12-28

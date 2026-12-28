@@ -207,6 +207,7 @@ def test_cold_start_api_stats_on_empty_storage(tmp_path: Path):
     ("method", "path"),
     [
         ("GET", "/api/stats"),
+        ("GET", "/api/group-join/state"),
         ("GET", "/api/chats"),
         ("GET", "/api/sessions/resolve?q=Alice"),
         ("GET", "/api/chats/wxid_alice/messages"),

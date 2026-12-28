@@ -235,6 +235,7 @@ COVERED_API_ROUTES: Set[Tuple[str, str]] = {
 
 NON_READ_API_ROUTES: Dict[Tuple[str, str], str] = {
     ("POST", "/api/sync"): "live WeChat sync trigger",
+    ("GET", "/api/group-join/state"): "opt-in group-join configuration and outcomes outside the chat corpus",
 }
 
 COVERED_SOCIAL_METHODS: Set[str] = {
@@ -310,6 +311,8 @@ NON_READ_CLI_COMMANDS: Dict[str, str] = {
     "e2e-sync pull": "restore authenticated files to a new directory",
     "e2e-sync push": "encrypt an explicit static export tree",
     "e2e-sync status": "compare authenticated snapshot versions",
+    "group-join check": "opt-in group-join scanner and desktop adapter dispatch",
+    "group-join state": "opt-in group-join state summary",
     "import-zip": "write/import mutation (imported archive tested via MCP imported_search)",
     "keys": "key extraction/management",
     "maintenance about": "static version metadata",

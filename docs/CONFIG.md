@@ -165,6 +165,8 @@ Copy [config.example.json](../config.example.json) to `~/.config/chatvault-mcp/c
 | `CHATVAULT_AUDIO_EXPORT_DIR` | `~/.local/share/chatvault-mcp/decoded_audio` | Private directory (`0700`) for derived 16 kHz WAV audio |
 | `CHATVAULT_IMAGE_AES_KEY` | Auto-derived offline (`kvcomm`) | Optional 16-byte / 32-hex AES-128 key override for Desktop Chat 4.1+ V2 `.dat` images (when unset and absent from `keys.json`, performs a bounded read-only scan of `msg/attach` `.dat` samples and `kvcomm` `uin` metadata) |
 | `CHATVAULT_IMAGE_XOR_KEY` | Auto-detected | Optional 1-byte XOR tail/legacy key override (e.g. `0xe5`) |
+| `CHATVAULT_GROUP_JOIN_ADAPTER_CMD` | Unset | Overrides `auto_join_group.adapter_cmd` for the opt-in [group-join workflow](GROUP_JOIN.md) |
+| `CHATVAULT_GROUP_JOIN_QR_DECODER_CMD` | Unset | Overrides `auto_join_group.qr_decoder_cmd` for local QR image recognition |
 | `CHATVAULT_SEND_API` | None | Optional HTTP send adapter URL (e.g. `http://127.0.0.1:<port>/send_private_msg`) |
 | `CHATVAULT_SEND_TOKEN` | None | Optional Bearer token for the outbound HTTP send adapter |
 | `CHATVAULT_SEND_ALLOWED_TARGETS` | Empty (`filehelper` always allowed unless blocked) | Comma-separated session allowlist for outbound sending |
@@ -517,6 +519,22 @@ chatvault-mcp daemon task uninstall
 ```
 
 The Windows status command reports task state only. Successful foreground sync does not verify Task Scheduler or systemd login startup.
+
+## Opt-in group join from QR images
+
+Enable `auto_join_group` in `config.json` to watch image messages in allowlisted source chats and call a local desktop adapter. It is off by default and does not change MCP tools. Run `chatvault-mcp group-join check` once or leave it running with `sync --watch`; both work only through the configured adapter. See [Group join from QR images](GROUP_JOIN.md) for configuration, the adapter JSON protocol, events, and the REST state endpoint.
+
+```json
+"auto_join_group": {
+  "enabled": true,
+  "monitor_groups": ["Demo source group"],
+  "apply_reason": "Hi, I'd like to join the project discussion.",
+  "auto_submit": true,
+  "deduplicate": true,
+  "adapter_cmd": "powershell -NoProfile -File C:\\path\\to\\group_join_adapter.ps1",
+  "qr_decoder_cmd": ""
+}
+```
 
 ## Troubleshooting & FAQ
 

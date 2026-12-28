@@ -45,6 +45,9 @@ live = ["websockets>=15"]
 media = [
     "pilk>=0.2.4",
 ]
+qr = [
+    "opencv-python-headless>=4.8",
+]
 dev = [
     "websockets>=15",
     "pytest>=8.0.0",

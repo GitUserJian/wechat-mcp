@@ -981,6 +981,52 @@ def sync(
 
         trigger_engine = None
         trigger_reader = None
+        group_join_watcher = None
+        group_join_reader = None
+        try:
+            from chatvault_mcp.group_join import AutoJoinConfig, GroupJoinWatcher
+
+            gj_config_source = (
+                Path(config_file).expanduser()
+                if config_file
+                else (cfg.config_file or (Path.home() / ".config/chatvault-mcp/config.json"))
+            )
+            gj_config = AutoJoinConfig.from_file(gj_config_source)
+            if gj_config.enabled:
+                from chatvault_mcp.db.media import MediaManager
+                from chatvault_mcp.db.reader import HistoryReader
+
+                group_join_reader = HistoryReader(cfg.decrypted_dir)
+                gj_state_path = gj_config.state_path or (cfg.decrypted_dir / "group-join-state.json")
+                gj_media = MediaManager(
+                    reader=group_join_reader,
+                    wechat_base_dir=cfg.wechat_base_dir,
+                    media_export_dir=cfg.media_export_dir,
+                    decoded_image_dir=cfg.decoded_image_dir,
+                    audio_export_dir=cfg.audio_export_dir,
+                    image_aes_key=cfg.image_aes_key,
+                    image_xor_key=cfg.image_xor_key,
+                    keys_file=cfg.keys_file,
+                )
+                from chatvault_mcp.privacy import PrivacyPolicy
+
+                group_join_watcher = GroupJoinWatcher(
+                    group_join_reader,
+                    gj_config,
+                    media_manager=gj_media,
+                    state_path=gj_state_path,
+                    privacy_policy=PrivacyPolicy.from_env_and_config(cfg),
+                )
+        except Exception as exc:
+            if group_join_reader is not None and hasattr(group_join_reader, "shards"):
+                group_join_reader.shards.close()
+            group_join_reader = None
+            group_join_watcher = None
+            click.secho(
+                f"  Warning: could not initialize auto group join: {_safe_cli_error(exc)}",
+                fg="yellow",
+                err=True,
+            )
         if triggers or triggers_file:
             from chatvault_mcp.db.reader import HistoryReader
             from chatvault_mcp.privacy import PrivacyPolicy
@@ -1021,6 +1067,23 @@ def sync(
                         )
                 except Exception as exc:
                     click.echo(f"  triggers warning: {exc}", err=True)
+            if group_join_watcher is not None and group_join_reader is not None:
+                try:
+                    group_join_reader.refresh()
+                    gj_res = group_join_watcher.evaluate_once()
+                    for ev in gj_res.get("events", []):
+                        label = (
+                            ev.get("group_name")
+                            or ev.get("source_display_name")
+                            or ev.get("source_session")
+                            or "-"
+                        )
+                        detail = ev.get("message") or ev.get("reported_status") or ""
+                        click.echo(f"  group-join: [{ev.get('status')}] {label} {detail}".rstrip())
+                    for err in gj_res.get("errors", []):
+                        click.echo(f"  group-join warning: {err}", err=True)
+                except Exception as exc:
+                    click.echo(f"  group-join warning: {_safe_cli_error(exc)}", err=True)
 
         click.echo(
             f"Starting continuous incremental sync watcher (core_only={core_only}, "
@@ -1041,6 +1104,8 @@ def sync(
         finally:
             if trigger_reader is not None and hasattr(trigger_reader, "shards"):
                 trigger_reader.shards.close()
+            if group_join_reader is not None and hasattr(group_join_reader, "shards"):
+                group_join_reader.shards.close()
             for sig, prev in prev_handlers.items():
                 if prev is None:
                     continue
@@ -7446,6 +7511,177 @@ def triggers_check_cmd(
             f"{ev['sender']}: {ev['preview']}"
         )
 
+
+
+@main.group("group-join")
+def group_join_group() -> None:
+    """Opt-in desktop workflow for joining WeChat groups from QR images."""
+    pass
+
+
+def _resolve_group_join_state_path(
+    cfg: Optional[Config],
+    data_dir: Path,
+    aj_config: Any,
+    state_file: Optional[str],
+) -> Path:
+    if state_file:
+        return Path(state_file).expanduser()
+    if aj_config.state_path is not None:
+        return Path(aj_config.state_path).expanduser()
+    return Path(data_dir) / "group-join-state.json"
+
+
+@group_join_group.command("check")
+@click.option("--dry-run", is_flag=True, default=False, help="Recognize QRs and report without calling the desktop adapter or changing state")
+@click.option("--backfill-seconds", type=int, default=None, help="On cold start, scan this many trailing seconds (defaults to config)")
+@click.option("--state-file", type=click.Path(dir_okay=False), default=None, help="Path to group-join state JSON")
+@click.option("--db-dir", type=click.Path(file_okay=False), default=None, help="Decrypted database directory")
+@click.option("--config", "-c", type=click.Path(dir_okay=False), default=None, help="Path to config.json file")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON")
+@click.pass_context
+def group_join_check_cmd(
+    ctx: click.Context,
+    dry_run: bool,
+    backfill_seconds: Optional[int],
+    state_file: Optional[str],
+    db_dir: Optional[str],
+    config: Optional[str],
+    as_json: bool,
+) -> None:
+    """Evaluate auto_join_group once against newly synced image messages."""
+    from chatvault_mcp.db.media import MediaManager
+    from chatvault_mcp.group_join import (
+        AutoJoinConfig,
+        GroupJoinConfigError,
+        GroupJoinEngine,
+        GroupJoinStateError,
+        GroupJoinWatcher,
+    )
+
+    cfg, data_dir, reader = _load_reader_context(ctx, db_dir, config=config)
+    try:
+        config_file = _resolve_config_path(ctx, config)
+        if config_file:
+            config_path = Path(config_file).expanduser()
+        elif cfg is not None and cfg.config_file is not None:
+            config_path = Path(cfg.config_file)
+        else:
+            from chatvault_mcp.config import config_path as default_config_path
+
+            config_path = default_config_path()
+        try:
+            aj_config = AutoJoinConfig.from_file(config_path)
+        except GroupJoinConfigError as exc:
+            raise click.ClickException(_safe_cli_error(exc)) from exc
+        if not aj_config.enabled:
+            raise click.ClickException(
+                "auto_join_group is not enabled in config.json "
+                "(set enabled, monitor_groups and adapter_cmd)."
+            )
+        state_path = _resolve_group_join_state_path(cfg, data_dir, aj_config, state_file)
+        media = MediaManager(
+            reader=reader,
+            wechat_base_dir=cfg.wechat_base_dir if cfg else None,
+            media_export_dir=cfg.media_export_dir if cfg else None,
+            decoded_image_dir=cfg.decoded_image_dir if cfg else None,
+            audio_export_dir=cfg.audio_export_dir if cfg else None,
+            image_aes_key=cfg.image_aes_key if cfg else None,
+            image_xor_key=cfg.image_xor_key if cfg else None,
+            keys_file=cfg.keys_file if cfg else None,
+        )
+        from chatvault_mcp.privacy import PrivacyPolicy
+
+        engine = GroupJoinEngine(aj_config, state_path=state_path, dry_run=dry_run)
+        watcher = GroupJoinWatcher(
+            reader,
+            aj_config,
+            media_manager=media,
+            engine=engine,
+            state_path=state_path,
+            dry_run=dry_run,
+            backfill_seconds=backfill_seconds,
+            privacy_policy=PrivacyPolicy.from_env_and_config(cfg),
+        )
+        res = watcher.evaluate_once()
+        res["state_path"] = str(state_path)
+    except TimeoutError as exc:
+        raise click.ClickException("Timed out waiting for the group-join state lock. Try again later.") from exc
+    except (GroupJoinStateError, GroupJoinConfigError) as exc:
+        raise click.ClickException(_safe_cli_error(exc)) from exc
+    except ValueError as exc:
+        raise click.ClickException(_safe_cli_error(exc)) from exc
+    finally:
+        if hasattr(reader, "shards") and hasattr(reader.shards, "close"):
+            reader.shards.close()
+
+    if as_json:
+        click.echo(json.dumps(res, ensure_ascii=False, indent=2))
+        return
+    for ev in res.get("events", []):
+        label = (
+            ev.get("group_name")
+            or ev.get("source_display_name")
+            or ev.get("source_session")
+            or "-"
+        )
+        detail = ev.get("message") or ev.get("reported_status") or ""
+        click.echo(f"  [{ev.get('status')}] {label} {detail}".rstrip())
+    for err in res.get("errors", []):
+        click.echo(f"Warning: {err}", err=True)
+    click.echo(
+        f"Group join (sessions={res.get('scanned_sessions', 0)}, "
+        f"images={res.get('scanned_images', 0)}, events={len(res.get('events', []))}, "
+        f"ignored={res.get('ignored', 0)}, dry_run={bool(dry_run)})"
+    )
+
+
+@group_join_group.command("state")
+@click.option("--state-file", type=click.Path(dir_okay=False), default=None, help="Path to group-join state JSON")
+@click.option("--db-dir", type=click.Path(file_okay=False), default=None, help="Decrypted database directory")
+@click.option("--config", "-c", type=click.Path(dir_okay=False), default=None, help="Path to config.json file")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON")
+@click.pass_context
+def group_join_state_cmd(
+    ctx: click.Context,
+    state_file: Optional[str],
+    db_dir: Optional[str],
+    config: Optional[str],
+    as_json: bool,
+) -> None:
+    """Show locally recorded group-join outcomes (digests only, no invite links)."""
+    from chatvault_mcp.group_join import AutoJoinConfig, GroupJoinStateError, read_group_join_state
+
+    config_file = _resolve_config_path(ctx, config)
+    try:
+        cfg, snapshot_dir = _load_cli_config_strict(config_file, db_dir=db_dir, allow_snapshot_fallback=True)
+    except click.ClickException:
+        raise
+    if db_dir:
+        data_dir = Path(db_dir).expanduser().resolve()
+    elif snapshot_dir is not None:
+        data_dir = snapshot_dir
+    elif cfg is not None:
+        data_dir = cfg.decrypted_dir
+    else:
+        raise click.ClickException("No decrypted database directory found.")
+    try:
+        config_path = Path(config_file).expanduser() if config_file else (
+            Path(cfg.config_file) if cfg is not None and cfg.config_file is not None else None
+        )
+        aj_config = AutoJoinConfig.from_file(config_path)
+        state_path = _resolve_group_join_state_path(cfg, data_dir, aj_config, state_file)
+        summary = read_group_join_state(state_path)
+        summary["enabled"] = bool(aj_config.enabled)
+    except (GroupJoinStateError, ValueError) as exc:
+        raise click.ClickException(_safe_cli_error(exc)) from exc
+    if as_json:
+        click.echo(json.dumps(summary, ensure_ascii=False, indent=2))
+        return
+    click.echo(f"Group join state (enabled={summary['enabled']}, records={summary['count']})")
+    for item in summary.get("records", []):
+        gname = item.get("group_name") or item.get("source_session") or "-"
+        click.echo(f"  [{item['status']}] {gname} digest={item['qr_digest'][:12]} {item.get('message', '')}".rstrip())
 
 
 if __name__ == "__main__":

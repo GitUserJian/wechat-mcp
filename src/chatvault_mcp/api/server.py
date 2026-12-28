@@ -429,6 +429,32 @@ def create_api_app(
 
         return read
 
+    @app.get("/api/group-join/state")
+    def get_group_join_state() -> Dict[str, Any]:
+        """Return opt-in group-join configuration and recent recorded outcomes."""
+        from chatvault_mcp.group_join import (
+            AutoJoinConfig,
+            GroupJoinError,
+            read_group_join_state,
+        )
+
+        try:
+            aj_cfg = AutoJoinConfig.from_file(config.config_file) if (
+                config is not None and config.config_file is not None
+            ) else AutoJoinConfig.from_dict({})
+            state_path = aj_cfg.state_path or (base_data_dir / "group-join-state.json")
+            summary = read_group_join_state(state_path)
+        except GroupJoinError:
+            raise HTTPException(status_code=503, detail="Group-join state unavailable") from None
+        summary["enabled"] = bool(aj_cfg.enabled)
+        summary["config"] = {
+            "monitor_groups": list(aj_cfg.monitor_groups),
+            "auto_submit": bool(aj_cfg.auto_submit),
+            "deduplicate": bool(aj_cfg.deduplicate),
+            "adapter_configured": bool(aj_cfg.adapter_cmd),
+        }
+        return summary
+
     @app.get("/api/stats")
     def get_stats() -> Dict[str, Any]:
         """Aggregate statistics across chats, messages, and contacts."""

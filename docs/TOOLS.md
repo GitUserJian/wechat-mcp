@@ -181,6 +181,7 @@ Missing or invalid credentials return HTTP 401. Replace path placeholders and `<
 > **Privacy scope (fail-closed):** The bearer-authenticated loopback REST API enforces canonical `privacy_scope` (`PrivacyPolicy`) hide-lists (`excluded_contacts`, `excluded_groups`, `excluded_tags`) across query endpoints (returning `excluded: true` on directly queried hidden targets) and fails closed with HTTP `503` if privacy metadata is unreadable (`PrivacyMetadataError`).
 
 - `GET /api/stats` — Total chats, messages, and contact statistics.
+- `GET /api/group-join/state` — Opt-in [group-join](GROUP_JOIN.md) configuration summary and recent recorded outcomes (digests only).
 - `GET /api/chats?limit=100&offset=0&unread_only=false` — Paged chat session list with optional `q`, `is_group`, `unread_only` and `since_time` filters.
 - `GET /api/sessions/resolve?q=<query>&limit=10` — Resolve fuzzy name, remark, alias, or wxid into ranked session candidates with ambiguity detection.
 - `GET /api/chats/{username}/messages?limit=100&offset=0&since_id=0&order=asc&latest=false&compact=false&include_recalls=true&exclude_noise=false` — Conversation messages with optional in-place recall restoration and noise filtering (also accepts `type`, `since_time`, `until_time`, `sender`).
