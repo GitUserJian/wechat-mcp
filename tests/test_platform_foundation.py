@@ -59,6 +59,26 @@ from chatvault_mcp.watcher.kqueue import VnodeWatch
 from chatvault_mcp.watcher.triggers import TriggerRule, WatchTriggerEngine
 
 
+def test_default_cli_import_keeps_process_extractors_lazy() -> None:
+    """Assert ordinary CLI import does not load process-memory key extraction modules."""
+    code = (
+        "import sys, chatvault_mcp.cli\n"
+        "extractors = ('chatvault_mcp.crypto.lldb_keys', 'chatvault_mcp.crypto.vm_scan', "
+        "'chatvault_mcp.crypto.windows_scan', 'chatvault_mcp.crypto.linux_scan', "
+        "'chatvault_mcp.crypto.passphrase_keys', 'chatvault_mcp.platform.macos.shadow_bootstrap')\n"
+        "loaded = [m for m in extractors if m in sys.modules]\n"
+        "assert not loaded, loaded\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr or result.stdout
+
+
 def test_sync_imports_without_loading_lldb_keys_or_mcp_errors() -> None:
     """Importing chatvault_mcp.crypto.sync in a fresh interpreter never loads lldb_keys or mcp.errors."""
     repo_src = str((Path(__file__).resolve().parents[1] / "src").resolve())

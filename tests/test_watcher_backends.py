@@ -35,6 +35,7 @@ from chatvault_mcp.watcher.kqueue_backend import HAS_KQUEUE, KqueueWatcher
         ("freebsd14", "kqueue"),
         ("openbsd7", "kqueue"),
         ("netbsd9", "kqueue"),
+        ("dragonfly6", "kqueue"),
         ("linux", "inotify"),
         ("linux2", "inotify"),
         ("win32", "polling"),
@@ -52,7 +53,7 @@ def test_create_watcher_selects_native_backend_for_this_platform(tmp_path: Path)
         if sys.platform.startswith("linux") and HAS_INOTIFY:
             assert isinstance(watcher, InotifyWatcher)
             assert watcher.is_event_driven is True
-        elif sys.platform == "darwin" and HAS_KQUEUE:
+        elif sys.platform.startswith(("darwin", "freebsd", "openbsd", "netbsd", "dragonfly")) and HAS_KQUEUE:
             assert isinstance(watcher, KqueueWatcher)
             assert watcher.is_event_driven is True
         else:
