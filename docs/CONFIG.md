@@ -444,6 +444,7 @@ Pass only information suitable for **every caller**. The assistant cannot verify
 
 - `public_facts` adds up to 12 single-line facts of 120 characters each to the OpenAI session. These are literal strings. The assistant cannot use them to open files or access calendars or chat history.
 - `steering` requires `--view`. Type one direction of up to 120 characters while connected. It goes to OpenAI and the response may reveal it to the caller. Service acceptance confirms receipt only. Check the reply bubble. A lost acknowledgment leaves delivery unconfirmed. No automatic retries. Keep the private viewer URL to yourself.
+- **Take over call** in the GPT-Live live view does not need the agent file or `steering`. It stops audio upload and playback, cancels queued directions and the active response, and restores your microphone and speakers immediately. Repeated clicks and clicks without an active call are safe. A takeover records a local `takeover` event in saved transcripts and reports `manual_takeover` with `taken_over: true` in `--json`.
 - `follow_up` creates one local task after a call with caller speech. It stores an unverified excerpt of up to 200 characters from the last three caller turns plus urgency, time, ID and completion state in `call-tasks/` under the runtime directory. This is independent of transcript saving. A notification can show caller words unless you use `--no-notify`. Completing a task keeps its file and does not contact anyone. Use `--limit` to show fewer tasks. Chat history filters such as `--session` and `--since` are unavailable for tasks and transcripts.
 
 ```sh
@@ -452,7 +453,7 @@ chatvault-mcp calls --tasks
 chatvault-mcp calls --tasks --done ID
 ```
 
-**中文示例**　把示例里的公开资料换成「快递可以放前台」，保存到自己的 `agent.json`。只写任何来电人都能知道的内容。接听后可在窗口输入「问他几点到」，看 AI 的实际回复。指示可能被来电人听到，送达状态不代表 AI 已经照说。启用待办后，即使没有保存逐字稿，每通有来电人发言的电话也会在本机保存一条待核实的留言摘录。上面的 `ID` 用列表里的待办编号替换，标记完成不会回复来电人。
+**中文示例**　把示例里的公开资料换成「快递可以放前台」，保存到自己的 `agent.json`。只写任何来电人都能知道的内容。接听后可在窗口输入「问他几点到」，看 AI 的实际回复。指示可能被来电人听到，送达状态不代表 AI 已经照说。启用待办后，即使没有保存逐字稿，每通有来电人发言的电话也会在本机保存一条待核实的留言摘录。上面的 `ID` 用列表里的待办编号替换，标记完成不会回复来电人。GPT-Live 通话中点击实时窗口的「接管通话」无需启用 `steering`：立即停止音频上传和播放，取消排队指示和当前回复，恢复麦克风和扬声器；重复点击或没有通话时点击都安全。
 
 ## Local call transcripts
 

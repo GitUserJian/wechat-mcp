@@ -1271,14 +1271,25 @@ class VirtualAudioSession:
             if warning not in self.warnings:
                 self.warnings.append(warning)
 
-    def _close_audio(self) -> None:
+    def restore_now(self) -> bool:
+        """Stop capture and restore the saved route immediately, even during a call."""
+        try:
+            self._close_audio(wait_for_hangup=False)
+            return self._journal_payload is None
+        except (OSError, RuntimeError):
+            warning = "Audio cleanup incomplete. Check your devices and restart the assistant after hang-up."
+            if warning not in self.warnings:
+                self.warnings.append(warning)
+            return False
+
+    def _close_audio(self, *, wait_for_hangup: bool = True) -> None:
         try:
             if self._capture is not None:
                 capture, self._capture = self._capture, None
                 capture.close()
         finally:
             if self._journal_payload is not None:
-                if (self.route == "silent" and self.switch_defaults
+                if (wait_for_hangup and self.route == "silent" and self.switch_defaults
                         and not _silent_idle(changed_at=self._changed_at, wait_for_end=True)):
                     self.warnings.append("Cannot confirm hang-up. End the call and restart to restore audio.")
                 else:

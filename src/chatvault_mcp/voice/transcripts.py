@@ -35,6 +35,7 @@ _LABELS = {
     "waiting": ("Waiting for a call", "等待来电"),
     "connecting": ("Connecting", "正在连接"),
     "in_call": ("In call", "通话中"),
+    "taken_over": ("You took over the call", "你已接管通话"),
     "ended": ("Call ended", "通话已结束"),
 }
 
@@ -42,9 +43,16 @@ _LABELS = {
 class Conversation:
     """One writer. Numbered text revisions keep simultaneous speakers in their own bubbles."""
 
-    def __init__(self, engine: str, directory: Path | None = None, *, steering=None, follow_up: bool = False):
+    def __init__(self, engine: str, directory: Path | None = None, *, steering=None,
+                 takeover=None, follow_up: bool = False):
+        if takeover is None and engine == "openai-live":
+            from chatvault_mcp.voice.agent import Takeover
+
+            takeover = Takeover()
         self.follow_up = "pending" if follow_up else None
         self.steering = steering if engine == "openai-live" else None
+        self.takeover = takeover if engine == "openai-live" else None
+        self.taken_over = False
         self.directory = directory
         self.engine = engine
         self.state = "waiting"
@@ -54,6 +62,7 @@ class Conversation:
         self._turns = {}
         self._file = None
         self.view = None
+        self._lock = threading.RLock()
 
     def _close_file(self):
         stream, self._file = self._file, None
@@ -92,25 +101,41 @@ class Conversation:
             self._close_file()
 
     def status(self, state: str):
-        if state == self.state:
-            return
-        if state == "connecting":
-            self.started = time.time()
-        self._append({"state": state, "at": time.time()})
-        if state == "ended":
-            # The viewer stops refreshing as soon as it sees the final state.
-            self._close_file()
-        self.state = state
+        with self._lock:
+            if state == self.state:
+                return
+            if self.taken_over and state in ("connecting", "in_call"):
+                return
+            if state == "connecting":
+                self.started = time.time()
+            self._append({"state": state, "at": time.time()})
+            if state == "ended":
+                # The viewer stops refreshing as soon as it sees the final state.
+                self._close_file()
+            self.state = state
 
     def text(self, index: int, role: str, text: str):
-        at = self._turns[index]["at"] if index in self._turns else time.time()
-        item = {"index": index, "role": role, "text": text, "at": at}
-        self._append(item)
-        self._turns[index] = item
+        with self._lock:
+            at = self._turns[index]["at"] if index in self._turns else time.time()
+            item = {"index": index, "role": role, "text": text, "at": at}
+            self._append(item)
+            self._turns[index] = item
+
+    def manual_takeover(self) -> bool:
+        if self.takeover is None:
+            return False
+        changed = self.takeover.request()
+        with self._lock:
+            self.taken_over = True
+            if changed and self.state != "ended":
+                self._append({"event": "takeover", "at": self.takeover.requested_at or time.time()})
+                self.state = "taken_over"
+        return changed
 
     @property
     def turns(self):
-        return list(self._turns.values())
+        with self._lock:
+            return list(self._turns.values())
 
     def open_view(self):
         self.view = CallView(self)
@@ -160,6 +185,8 @@ def load_saved(directory: Path, call_id: str) -> Conversation:
                 break  # A crash can leave the final write incomplete.
             item = json.loads(line)
             complete = item.get("state") == "ended"
+            if item.get("event") == "takeover" or item.get("state") == "taken_over":
+                call.taken_over = True
             if "index" in item:
                 call._turns[item["index"]] = item
     if not complete:
@@ -171,6 +198,8 @@ def load_saved(directory: Path, call_id: str) -> Conversation:
 def _steering_status(call: Conversation, state: str) -> str | None:
     if call.steering is None:
         return None
+    if state == "taken_over":
+        return "ended"
     if state != "in_call":
         return "ended" if state == "ended" else "inactive"
     try:
@@ -182,8 +211,18 @@ def _steering_status(call: Conversation, state: str) -> str | None:
     return "paused"
 
 
-def _direction(pairs):
-    if len(pairs) != 1 or pairs[0][0] != "text":
+def _takeover_status(call: Conversation, state: str) -> str | None:
+    if call.takeover is None:
+        return None
+    if call.taken_over or call.takeover.requested:
+        return "taken_over"
+    if state == "ended":
+        return "ended"
+    return "active" if state == "in_call" else "inactive"
+
+
+def _control(pairs):
+    if len(pairs) != 1 or pairs[0][0] not in ("text", "action", "takeover"):
         raise ValueError
     return dict(pairs)
 
@@ -235,10 +274,13 @@ def render_call(call: Conversation, chinese: bool, state: str) -> str:
         }.get(call.steering.final_delivery)
         if delivery:
             subtitle += " · " + delivery[chinese]
+    if call.taken_over and state != "taken_over":
+        subtitle += " · " + ("Manually taken over", "已手动接管")[chinese]
     return render_html_transcript(
         title, messages, self_label=assistant, plain_text=True, title=title, subtitle=subtitle,
         chinese=chinese, empty=empty, refresh=state != "ended",
         steering_status=_steering_status(call, state),
+        takeover_status=_takeover_status(call, state),
     )
 
 
@@ -291,10 +333,9 @@ class CallView:
                 self._reply(200, body, html=True, ended=state == "ended")
 
             def do_POST(self):
-                if not self._allowed() or self.headers.get_all("Origin") != [origin] or call.steering is None:
+                if (not self._allowed() or self.headers.get_all("Origin") != [origin]
+                        or (call.steering is None and call.takeover is None)):
                     return self._reply(403)
-                if call.state != "in_call":
-                    return self._reply(409)
                 types = self.headers.get_all("Content-Type", [])
                 if (len(types) != 1 or not re.fullmatch(r"application/json(?:; *charset=utf-8)?", types[0], re.I)
                         or "Content-Encoding" in self.headers or "Transfer-Encoding" in self.headers):
@@ -320,11 +361,26 @@ class CallView:
                 except TimeoutError:
                     return self._reply(408)
                 try:
-                    data = json.loads(body.decode("utf-8"), object_pairs_hook=_direction)
-                    text = data.get("text") if isinstance(data, dict) else None
-                    if not isinstance(text, str) or not text.strip() or len(text) > 120 or not text.isprintable():
-                        return self._reply(400)
+                    data = json.loads(body.decode("utf-8"), object_pairs_hook=_control)
                 except (ValueError, RecursionError):
+                    return self._reply(400)
+                if isinstance(data, dict) and ("action" in data or "takeover" in data):
+                    if "action" in data:
+                        is_takeover = data["action"] == "takeover"
+                    else:
+                        is_takeover = data["takeover"] is True
+                    if not is_takeover:
+                        return self._reply(400)
+                    if call.takeover is None:
+                        return self._reply(403)
+                    call.manual_takeover()
+                    return self._reply(202, b'{"status":"taken_over"}')
+                if call.steering is None:
+                    return self._reply(403)
+                if call.state != "in_call":
+                    return self._reply(409)
+                text = data.get("text") if isinstance(data, dict) else None
+                if not isinstance(text, str) or not text.strip() or len(text) > 120 or not text.isprintable():
                     return self._reply(400)
                 if _steering_status(call, call.state) not in ("ready", "accepted", "failed", "unknown"):
                     return self._reply(409)

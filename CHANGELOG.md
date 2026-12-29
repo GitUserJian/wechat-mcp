@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Live call takeover** ([docs/TOOLS.md](docs/TOOLS.md#call-assistant-on-macos)) (#60). **Take over call** in the GPT-Live live view stops audio upload and playback, cancels steering and the active response, and restores the microphone and speakers immediately, even before hang-up. It works without the agent file or steering permission, is idempotent, records a local `takeover` event in saved transcripts and reports `manual_takeover` with `taken_over: true` in `--json`.
 - [Offline incremental sync demo](docs/E2E_SYNC.md#offline-incremental-demo) (#64). `e2e-sync demo` verifies two-device convergence, receipt priority, restart and replay, and device revocation using temporary synthetic data.
 - [Offline reconciliation preview](docs/VISION_FALLBACK.md#offline-reconciliation) (#62). `vision --reconcile PERCEIVED EXISTING` compares two JSONL files and reports matches, new observations, duplicates and possible conflicts without importing messages.
 - [Opt-in SuperAgent watch triage](docs/CONFIG.md#superagent-watch-triage) (#61). `sync --watch --superagent-rules FILE` routes newly appended messages through local triage and saves metadata-only alerts with per-account, per-database restart positions. Late messages remain eligible.

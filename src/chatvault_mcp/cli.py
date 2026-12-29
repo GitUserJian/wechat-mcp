@@ -4014,6 +4014,7 @@ def call_assistant_cmd(
 
         directory = runtime / "call-transcripts" if save_transcript else None
         conversation = Conversation(engine, directory, steering=backend.steering if live else None,
+                                    takeover=backend.takeover if live else None,
                                     follow_up=agent.follow_up)
         backend.observer = conversation
         if view:

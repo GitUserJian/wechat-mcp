@@ -145,3 +145,65 @@ class Steering:
                 self._state = "failed"
             elif self._state in ("sending", "sent"):
                 self._state = "unknown"
+
+
+class Takeover:
+    """Thread-safe one-shot manual takeover control for a live call."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._active = False
+        self._ended = False
+        self._requested = False
+        self._requested_at = None
+        self._listeners = []
+
+    def status(self) -> str:
+        with self._lock:
+            if self._requested:
+                return "taken_over"
+            if self._ended:
+                return "ended"
+            return "active" if self._active else "inactive"
+
+    @property
+    def requested(self) -> bool:
+        with self._lock:
+            return self._requested
+
+    @property
+    def requested_at(self) -> float | None:
+        with self._lock:
+            return self._requested_at
+
+    def activate(self) -> None:
+        with self._lock:
+            if not self._ended:
+                self._active = True
+
+    def listen(self, listener) -> None:
+        with self._lock:
+            if self._ended:
+                pending = False
+            else:
+                self._listeners.append(listener)
+                pending = self._requested
+        if pending:
+            listener()
+
+    def request(self) -> bool:
+        with self._lock:
+            if self._requested:
+                return False
+            self._requested = True
+            self._requested_at = time.time()
+            listeners = list(self._listeners)
+        for listener in listeners:
+            listener()
+        return True
+
+    def end(self) -> None:
+        with self._lock:
+            self._active = False
+            self._ended = True
+            self._listeners.clear()

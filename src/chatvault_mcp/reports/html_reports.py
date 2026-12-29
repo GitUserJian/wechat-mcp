@@ -681,7 +681,57 @@ _STEERING_LABELS = {
 }
 
 
-def _steering_html(status: str, chinese: bool) -> str:
+_TAKEOVER_CSS = """
+#takeover {
+  position: sticky; bottom: 0; padding: 12px 0 max(14px, env(safe-area-inset-bottom));
+  background: var(--bg); border-top: 1px solid var(--border); font-size: .82rem; color: var(--muted);
+}
+#steering #takeover {
+  position: static; margin-top: 8px; padding: 8px 0 0; border-top: 1px dashed var(--border);
+  background: transparent;
+}
+.takeover-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+#takeover-status::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px;
+  border-radius: 50%; background: currentColor; vertical-align: .08em;
+}
+#takeover-status:is([data-status=active])::before { background: var(--accent); }
+#takeover-status:is([data-status=inactive])::before { background: var(--warn); }
+#takeover-button { min-height: 40px; border-radius: 11px; padding: 0 18px; font-weight: 600; }
+#takeover-button:enabled { background: var(--accent); border-color: transparent; color: #081e11; }
+#takeover-button:disabled { background: var(--surface-alt); color: var(--muted); cursor: default; }
+.takeover-notice { margin-top: 6px; }
+#takeover-error:not(:empty) { background: var(--warn-soft); color: var(--text); }
+"""
+
+_TAKEOVER_LABELS = {
+    "inactive": ("Waiting for live call", "等待通话接通"),
+    "active": ("AI is handling the call", "AI 正在接听"),
+    "taken_over": ("Taken over · AI stopped, audio restored", "已接管 · AI 已停止，音频已恢复"),
+    "ended": ("Call ended", "通话已结束"),
+}
+
+
+def _takeover_html(status: str, chinese: bool, *, tag: str = "footer") -> str:
+    button_label = ("Take over call", "接管通话")[chinese]
+    notice = ("Stops the AI and restores your microphone and speakers.",
+              "停止 AI，并恢复你的麦克风和扬声器。")[chinese]
+    offline = ("Disconnected", "连接已断开")[chinese]
+    busy = ("Takeover failed. Try again.", "接管失败，请重试。")[chinese]
+    disabled = " disabled" if status in ("taken_over", "ended") else ""
+    return (
+        f'<{tag} id="takeover" data-offline="{offline}" data-busy="{busy}" '
+        f'data-taken-over="{_TAKEOVER_LABELS["taken_over"][chinese]}">'
+        '<div class="takeover-row">'
+        f'<span role="status" id="takeover-status" data-status="{status}">{_TAKEOVER_LABELS[status][chinese]}</span>'
+        f'<button id="takeover-button" class="btn" type="button"{disabled}>{button_label}</button>'
+        f'</div><div class="takeover-notice">{notice}</div>'
+        '<div id="takeover-error" role="alert"></div>'
+        f"</{tag}>"
+    )
+
+
+def _steering_html(status: str, chinese: bool, takeover_status: str | None = None) -> str:
     label = ("Guide the assistant", "指导 AI 助理")[chinese]
     hint = ("What should the assistant do next?", "希望助理接下来怎么回应？")[chinese]
     notice = ("The caller may hear your direction. Up to 120 characters.",
@@ -691,6 +741,7 @@ def _steering_html(status: str, chinese: bool) -> str:
     invalid = ("Use one line of up to 120 printable characters.", "请输入一行可显示的文字，最多 120 个字符。")[chinese]
     busy = ("Unavailable · Direction not sent", "暂时无法发送，指示未送出")[chinese]
     disabled = "" if status in ("ready", "accepted", "failed", "unknown") else " disabled"
+    takeover = _takeover_html(takeover_status, chinese, tag="div") if takeover_status is not None else ""
     return (
         f'<footer id="steering" data-offline="{offline}" data-invalid="{invalid}" data-busy="{busy}" '
         f'data-queued="{_STEERING_LABELS["queued"][chinese]}" data-unknown="{_STEERING_LABELS["unknown"][chinese]}">'
@@ -702,7 +753,7 @@ def _steering_html(status: str, chinese: bool) -> str:
         f'aria-describedby="steering-notice steering-count steering-error" placeholder="{hint}"{disabled}>'
         f'<button id="steering-send" class="btn" type="button" disabled>{send}</button></div>'
         f'<div class="steering-meta"><span id="steering-notice">{notice}</span>'
-        '<span id="steering-count">0/120</span></div><div id="steering-error" role="alert"></div></footer>'
+        f'<span id="steering-count">0/120</span></div><div id="steering-error" role="alert"></div>{takeover}</footer>'
     )
 
 
@@ -785,6 +836,63 @@ _STEERING_JS = """
   send.addEventListener("click", submit);
   window.addEventListener("pagehide", () => { input.value = ""; validate(); });
   validate();
+"""
+
+_TAKEOVER_JS = """
+{
+  const root = document.getElementById("takeover");
+  if (root) {
+    const labels = root.dataset;
+    const button = document.getElementById("takeover-button");
+    const controlStatus = document.getElementById("takeover-status");
+    const controlError = document.getElementById("takeover-error");
+    let taking = false;
+    function showTakeoverStatus(state, message, disabled) {
+      if (controlStatus.dataset.status !== state) {
+        controlStatus.dataset.status = state;
+        controlStatus.textContent = message;
+      }
+      if (button.disabled !== disabled) button.disabled = disabled;
+    }
+    async function requestTakeover() {
+      if (taking || button.disabled) return;
+      taking = true;
+      button.disabled = true;
+      controlError.textContent = "";
+      try {
+        const response = await fetch(location.href, {
+          method: "POST", mode: "same-origin", redirect: "error", cache: "no-store",
+          referrerPolicy: "origin", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({action: "takeover"}),
+          signal: AbortSignal.timeout(3500)
+        });
+        if (response.status === 202) {
+          showTakeoverStatus("taken_over", labels.takenOver, true);
+        } else {
+          controlError.textContent = labels.busy;
+          showTakeoverStatus(controlStatus.dataset.status, controlStatus.textContent, false);
+        }
+      } catch (_) {
+        showTakeoverStatus("offline", labels.offline, true);
+        controlError.textContent = labels.busy;
+      } finally {
+        taking = false;
+      }
+    }
+    button.addEventListener("click", requestTakeover);
+    const previousUpdate = updateStatus;
+    updateStatus = function(page) {
+      if (previousUpdate) previousUpdate(page);
+      const next = page && page.getElementById("takeover-status");
+      if (!next) {
+        showTakeoverStatus("offline", labels.offline, true);
+      } else if (!taking) {
+        const nextButton = page.getElementById("takeover-button");
+        showTakeoverStatus(next.dataset.status, next.textContent, !nextButton || nextButton.disabled);
+      }
+    };
+  }
+}
 """
 
 _REFRESH_CSS = """
@@ -883,6 +991,7 @@ def _wrap_html_document(
     chinese: bool = False,
     refresh: bool = False,
     steering_status: str | None = None,
+    takeover_status: str | None = None,
 ) -> str:
     placeholder = "搜索消息、姓名、标签…" if chinese else "Search messages, names, tags..."
     search_label = "搜索报告" if chinese else "Search report"
@@ -893,9 +1002,16 @@ def _wrap_html_document(
         extra_css += _REFRESH_CSS
     if steering_status is not None:
         extra_css += _STEERING_CSS
-        body_html += _steering_html(steering_status, chinese)
+    if takeover_status is not None:
+        extra_css += _TAKEOVER_CSS
+    if steering_status is not None:
+        body_html += _steering_html(steering_status, chinese, takeover_status)
         if refresh:
             script += _STEERING_JS
+    elif takeover_status is not None:
+        body_html += _takeover_html(takeover_status, chinese)
+    if takeover_status is not None and refresh:
+        script += _TAKEOVER_JS
     script += "})();\n"
     search_html = (
         '<input type="search" id="search-input" class="search-input" '

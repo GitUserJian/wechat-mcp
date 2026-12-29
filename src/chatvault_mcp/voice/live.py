@@ -28,7 +28,7 @@ import subprocess
 import time
 from typing import Callable
 
-from chatvault_mcp.voice.agent import AgentOptions, Steering
+from chatvault_mcp.voice.agent import AgentOptions, Steering, Takeover
 from chatvault_mcp.voice.assistant import classify_urgency
 from chatvault_mcp.voice.audio import AudioDeviceError, VirtualAudioSession, ffmpeg_executable
 from chatvault_mcp.voice.screening import CallerEnded, ScreeningOutcome
@@ -126,6 +126,9 @@ class LiveBackend:
                  *, agent: AgentOptions = AgentOptions()):
         self.agent = agent
         self.steering = Steering() if agent.steering else None
+        self.takeover = Takeover()
+        if self.steering:
+            self.takeover.listen(self.steering.end)
         self.session = session
         self.voice = voice
         self.log = logger
@@ -157,7 +160,7 @@ class LiveBackend:
         return {
             "engine": "openai-live", "voice": self.voice, "duration_seconds": self.duration,
             "usage": self.usage, "usage_finalized": self.finalized,
-            "server_reason": self.server_reason,
+            "server_reason": self.server_reason, "taken_over": self.takeover.requested,
             "estimated_cost_usd": round(seconds * LIVE_USD_PER_MINUTE / 60, 6),
         }
 
@@ -177,7 +180,7 @@ class LiveBackend:
             if outcome.reason == "interrupted":
                 outcome.action = "interrupted"
         except CallerEnded:
-            outcome.reason = "ended_by_caller"
+            outcome.reason = "manual_takeover" if self.takeover.requested else "ended_by_caller"
         except (LiveError, AudioDeviceError) as exc:
             outcome.reason = "live_error"
             outcome.error = str(exc)
@@ -187,7 +190,17 @@ class LiveBackend:
         finally:
             if self.steering:
                 self.steering.end()
+            if self.takeover.requested:
+                self._restore_takeover()
+                if not any(item.get("event") == "takeover" for item in outcome.events):
+                    outcome.events.append({
+                        "event": "takeover",
+                        "at": self.takeover.requested_at or time.time(),
+                    })
+                if outcome.reason == "ended_by_caller":
+                    outcome.reason = "manual_takeover"
             self.session.close()
+            self.takeover.end()
         self.caller_utterances = [m["text"] for m in self.transcript if m["role"] == "caller"]
         self.assistant_replies = [m["text"] for m in self.transcript if m["role"] == "assistant"]
         outcome.transcript = "\n".join(f"{m['role']}: {m['text']}" for m in self.transcript)
@@ -201,6 +214,10 @@ class LiveBackend:
         if outcome.error:
             self.log(f"[openai-live] {outcome.error}")
         return outcome
+
+    def _restore_takeover(self) -> bool:
+        restore = getattr(self.session, "restore_now", None)
+        return bool(restore()) if restore is not None else False
 
     async def _watch(self):
         slow_since = None
@@ -254,11 +271,23 @@ class LiveBackend:
                     )
             warned = False
             self._route_confirmed = asyncio.Event()
+            takeover_event = asyncio.Event()
+            self.takeover.activate()
+
+            def notify_takeover():
+                with contextlib.suppress(RuntimeError):
+                    loop.call_soon_threadsafe(takeover_event.set)
+
+            self.takeover.listen(notify_takeover)
+            if self.takeover.requested or takeover_event.is_set():
+                return "manual_takeover"
             steps = self.session.start_steps(
                 wait_timeout=wait_timeout, rms_threshold=vad_rms,
                 frame_bytes=RATE * 60 // 1000 * 2, live=True,
             )
             for ringing in steps:
+                if self.takeover.requested or takeover_event.is_set():
+                    return "manual_takeover"
                 if ringing and self._warm is None:
                     if not warned:
                         self.log("[openai-live] Caller audio goes to OpenAI and is billed after answer.")
@@ -269,16 +298,23 @@ class LiveBackend:
                 await asyncio.sleep(0.15)
                 if interrupted.is_set():
                     return "interrupted"
+                if self.takeover.requested or takeover_event.is_set():
+                    return "manual_takeover"
+            if self.takeover.requested or takeover_event.is_set():
+                return "manual_takeover"
             if self.observer:
                 self.observer.status("connecting")
             if not warned:
                 self.log("[openai-live] Caller audio goes to OpenAI and is billed by session duration.")
             tasks = [asyncio.create_task(coro) for coro in (
-                self._watch(), self._exchange(connect, key, disclosure, outcome), interrupted.wait(),
+                self._watch(), self._exchange(connect, key, disclosure, outcome),
+                interrupted.wait(), takeover_event.wait(),
             )]
             done, _ = await asyncio.wait(tasks, timeout=limit, return_when=asyncio.FIRST_COMPLETED)
             if interrupted.is_set():
                 return "interrupted"
+            if self.takeover.requested or takeover_event.is_set():
+                return "manual_takeover"
             if not done:
                 return "time_limit"
             for task in tasks:
@@ -290,6 +326,12 @@ class LiveBackend:
                 for task in tasks:
                     task.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
+                if self.takeover.requested:
+                    if self.steering:
+                        self.steering.end()
+                    restore = self._restore_takeover
+                    if getattr(self.session, "restore_now", None) is not None:
+                        await asyncio.to_thread(restore)
                 if self.started_at is not None:
                     self.duration = round(time.monotonic() - self.started_at, 3)
                 await self._discard_warm()
@@ -437,6 +479,8 @@ class LiveBackend:
             tick = time.monotonic()
             last_frame = 0.0
             while True:
+                if self.takeover.requested:
+                    return
                 for sender in senders:
                     if sender.done():
                         sender.result()
@@ -461,7 +505,7 @@ class LiveBackend:
             await asyncio.gather(*senders, player.wait(), return_exceptions=True)
 
     async def _directions(self):
-        while not self.finalized:
+        while not self.finalized and not self.takeover.requested:
             direction = self.steering.take(self._can_stream(0))
             if direction:
                 try:
@@ -475,10 +519,12 @@ class LiveBackend:
     async def _upload(self):
         frame = bytearray()
         last_frame = 0.0
-        while True:
+        while not self.takeover.requested:
             data = await asyncio.to_thread(
                 self.session.read_frame, _FRAME_BYTES - len(frame), timeout=0.1
             )
+            if self.takeover.requested:
+                return
             if not self._route_confirmed.is_set():
                 frame.clear()
                 continue
@@ -488,6 +534,8 @@ class LiveBackend:
                     frame.clear()
                     continue
                 last_frame = time.monotonic()
+                if self.takeover.requested:
+                    return
                 await self._socket.send(json.dumps({
                     "type": "session.input_audio.append", "audio": base64.b64encode(frame).decode(),
                 }))

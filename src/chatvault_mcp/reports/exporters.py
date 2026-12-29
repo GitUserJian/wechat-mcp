@@ -756,6 +756,7 @@ def render_html_transcript(
     plain_text: bool = False,
     refresh: bool = False,
     steering_status: str | None = None,
+    takeover_status: str | None = None,
 ) -> str:
     """Render the shared bubble view without writing a file."""
     sorted_msgs = _visible_messages(messages, session_name, privacy_policy, session_meta_map)
@@ -906,6 +907,7 @@ def render_html_transcript(
         embedded_data={} if plain_text else {"session": session_name, "messages": safe_records},
         extra_css=_TRANSCRIPT_CSS,
         chinese=chinese, refresh=refresh, steering_status=steering_status,
+        takeover_status=takeover_status,
     )
     body_html = ""
     safe_records.clear()
