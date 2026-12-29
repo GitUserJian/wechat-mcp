@@ -2,6 +2,26 @@
 
 Use `chatvault-mcp e2e-sync` to copy a reviewed, static directory between clients that share a passphrase. No account discovery, background watcher, update check, API server or network service runs for these commands. The existing `chatvault-mcp sync` database workflow and the [experimental signed delta engine](E2E_SYNC_SPIKE.md) remain separate.
 
+## Offline incremental demo
+
+Run this self-test without a passphrase, account or export.
+
+```sh
+chatvault-mcp e2e-sync demo
+```
+
+The demo creates two synthetic devices and a local file relay in a private temporary directory. It ignores the snapshot options and reads no stdin. Each run generates fresh identities, keys and ciphertext. A successful run prints the same JSON summary.
+
+```json
+{"applied_a": 3, "applied_b": 3, "converged_before_revocation": true, "deferred_on_revoked": 2, "devices": 2, "ignored_revoked": 1, "receipt_verified": true, "recovered_outbox": 3, "replay_duplicates": 3}
+```
+
+1. A enrolls B. Both devices independently update a watermark, a setting and a receipt. Each applies its own changes first.
+2. B receives A's three signed, encrypted changes and reopens from disk with its temporary recovery key. It recognizes all three changes replayed in reverse order and sends its own pending batch. Both devices must agree on the highest watermark, the setting chosen by the device ID tie-break and the `sent` receipt over `staged`. No message is sent.
+3. A revokes B and rotates the key. B defers both the control record and the next update. A ignores B's subsequent old-key write. Previously shared data remains accessible to B.
+
+A verification failure exits nonzero without a success report. The demo removes its temporary files on normal exit and handled errors. An abrupt process termination can leave synthetic state behind. The [delta prototype](E2E_SYNC_SPIKE.md) stores local materialized state in plaintext. It has no access to a real archive or outbound ledger through this command. The snapshot commands below still exchange whole exports and use a separate format.
+
 ## Try two clients
 
 Run these commands from a fresh working directory. Enter the same strong, unique passphrase at each hidden prompt. Keep it in a password manager. Losing it means losing access.

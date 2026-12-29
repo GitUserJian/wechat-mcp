@@ -307,6 +307,7 @@ NON_READ_CLI_COMMANDS: Dict[str, str] = {
     "daemon uninstall": "macOS LaunchAgent uninstaller",
     "decrypt": "raw SQLCipher file decryptor",
     "demo": "demo sandbox management",
+    "e2e-sync demo": "disposable synthetic delta exchange",
     "e2e-sync init": "encrypted snapshot vault initialization",
     "e2e-sync pull": "restore authenticated files to a new directory",
     "e2e-sync push": "encrypt an explicit static export tree",

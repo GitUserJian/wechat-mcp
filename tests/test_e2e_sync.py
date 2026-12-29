@@ -331,6 +331,19 @@ def test_corrupted_tampered_ciphertext_strict_and_wrong_key(tmp_path: Path) -> N
     reasons = {entry["reason"] for entry in device_b.quarantine_log()}
     assert {"malformed_envelope", "vault_mismatch"}.issubset(reasons)
 
+    # Even a valid signature cannot substitute for an authenticated envelope.
+    cursor = device_b.cursor
+    relay.append("envelopes", decrypt_changeset(valid_envelope, epoch_key))
+    with pytest.raises(DecryptionError):
+        device_b.pull(strict=True)
+    device_b = SyncEngine.open(tmp_path / "b", relay, passphrase=PASS_B)
+    assert device_b.cursor == cursor
+    assert "tamper-target" not in device_b.kv()
+    relay.append("envelopes", valid_envelope)
+    retry = device_b.pull()
+    assert (retry.quarantined, retry.applied) == (1, 1)
+    assert "tamper-target" in device_b.kv()
+
 
 def test_tampered_or_mismatched_grant_rejected(tmp_path: Path) -> None:
     relay = MemoryRelay()
@@ -680,3 +693,55 @@ def test_join_after_revocation_uses_latest_snapshot_and_revocation(tmp_path: Pat
     assert "epoch-one" in device_d.kv()
     assert device_d.kv() == device_a.kv()
     assert set(device_d.devices()) == set(device_a.devices())
+
+
+def test_demo_rejects_corrupted_delta_and_cleans_up(tmp_path, monkeypatch):
+    from click.testing import CliRunner
+
+    from chatvault_mcp.cli import main
+
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    append = FileRelay.append
+
+    def corrupt_delta(self, stream, payload):
+        if stream == "envelopes" and self.fetch(stream):
+            payload = {**payload, "ciphertext": _flip_b64_byte(payload["ciphertext"])}
+        return append(self, stream, payload)
+
+    monkeypatch.setattr(FileRelay, "append", corrupt_delta)
+    env = {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+    result = CliRunner().invoke(main, ["e2e-sync", "demo"], env=env)
+    assert result.exit_code == 1
+    assert result.output == "Error: Offline sync demo failed verification.\n"
+    assert not list(tmp_path.iterdir())
+
+
+def test_interrupted_push_replays_only_unapplied_deltas_after_restart(tmp_path, monkeypatch):
+    relay = FileRelay(tmp_path / "relay")
+    a = _create(tmp_path, relay, "a")
+    b = _enroll(a, tmp_path, relay, "b", PASS_B)
+    a.set_watermark("session", 1)
+    a.set_receipt("receipt", {"state": "sent"})
+    append = relay.append
+
+    def lose_ack(stream, payload):
+        append(stream, payload)
+        raise OSError("interrupted after append")
+
+    monkeypatch.setattr(relay, "append", lose_ack)
+    with pytest.raises(OSError, match="interrupted"):
+        a.push()
+    assert b.pull(strict=True).applied == 1
+    assert b.watermarks() == {"session": 1}
+    assert b.receipts() == {}
+
+    restarted = FileRelay(tmp_path / "relay")
+    a = SyncEngine.open(tmp_path / "a", restarted, passphrase=PASS_A)
+    b = SyncEngine.open(tmp_path / "b", restarted, passphrase=PASS_B)
+    assert a.push() == 2
+    retry = b.pull(strict=True)
+    assert (retry.applied, retry.duplicates) == (1, 1)
+    assert b.receipts() == {"receipt": {"state": "sent"}}
+    assert b.watermarks() == a.watermarks()
+    assert a.push() == 0
+    assert b.pull(strict=True).applied == 0

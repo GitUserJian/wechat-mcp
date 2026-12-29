@@ -1825,6 +1825,7 @@ def test_r3_all_cli_commands_enumerated_and_privacy_readers_fail_closed(
         "doctor",
         "group-join check",
         "group-join state",
+        "e2e-sync demo",
         "e2e-sync init",
         "e2e-sync pull",
         "e2e-sync push",

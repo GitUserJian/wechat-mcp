@@ -2,7 +2,7 @@
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License, version 3 or later.
 
-"""Offline snapshot commands. Never load an account, print a path or accept secrets on argv."""
+"""Offline encrypted sync commands. Never load an account, print a path or accept secrets on argv."""
 
 from __future__ import annotations
 
@@ -10,10 +10,13 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 
 import click
 
 from chatvault_mcp.sync_e2e.crypto import DecryptionError, SyncError
+from chatvault_mcp.sync_e2e.demo import run_demo
+from chatvault_mcp.sync_e2e.relay import RelayError
 from chatvault_mcp.sync_e2e.snapshot import DirectoryTransport, SnapshotClient
 
 
@@ -35,7 +38,7 @@ from chatvault_mcp.sync_e2e.snapshot import DirectoryTransport, SnapshotClient
 @click.option("--passphrase-stdin", is_flag=True, help="Read one passphrase line from stdin instead of prompting.")
 @click.pass_context
 def e2e_sync(ctx: click.Context, state_dir: Path, relay: Path, passphrase_stdin: bool) -> None:
-    """Exchange encrypted snapshots of static exports through a local directory."""
+    """Exchange encrypted export snapshots or run the offline delta demo."""
     ctx.obj = (state_dir, relay, passphrase_stdin)
 
 
@@ -83,3 +86,14 @@ def pull(output: Path) -> None:
 def status() -> None:
     """Authenticate the relay and compare the local and published versions."""
     _run(SnapshotClient.status)
+
+
+@e2e_sync.command()
+def demo() -> None:
+    """Verify incremental sync on two temporary synthetic devices. Ignores snapshot options."""
+    try:
+        with TemporaryDirectory(prefix="chatvault-sync-") as root:
+            report = run_demo(Path(root))
+    except (SyncError, RelayError, OSError, ValueError, RuntimeError):
+        raise click.ClickException("Offline sync demo failed verification.") from None
+    click.echo(json.dumps(report, sort_keys=True))

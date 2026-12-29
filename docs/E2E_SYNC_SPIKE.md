@@ -1,6 +1,6 @@
 # Issue #64 E2E encrypted multi-device sync spike
 
-For the local CLI and encrypted export format, see [Encrypted export snapshots](E2E_SYNC.md). This historical document describes the separate delta prototype.
+Run the [offline incremental demo](E2E_SYNC.md#offline-incremental-demo) to exercise this delta prototype. The [encrypted export snapshots](E2E_SYNC.md) use a separate format.
 
 Status: design spike and minimal runnable vertical slice. Local branch only; no network, cloud, iOS, VPS, UI or production audit. Implementation commit: `83e561b` (this document is committed separately).
 
@@ -53,7 +53,7 @@ The clear limit is that revocation cannot erase data already synced or old epoch
 
 ## Gap to the #64 vision
 
-The spike models synthetic watermarks, receipts and KV state only. It is not wired to the real SQLite watermarks, recall archive, search index, staged outbound ledger, media blobs or transaction boundaries. There is no snapshot/log compaction (new devices replay history and receive historical epoch keys), no network transport, no Keychain integration, no mobile or remote MCP access, no CLI/MCP surface and no pairing UX. Receipt priority is a placeholder for the existing ledger state machine.
+The spike models synthetic watermarks, receipts and KV state only. It is not wired to the real SQLite watermarks, recall archive, search index, staged outbound ledger, media blobs or transaction boundaries. There is no snapshot/log compaction (new devices replay history and receive historical epoch keys), no network transport, no Keychain integration, no MCP surface and no pairing UX. The CLI only runs a disposable synthetic demo. Receipt priority is a placeholder for the existing ledger state machine.
 
 ## Decisions needed
 
@@ -66,7 +66,7 @@ The spike models synthetic watermarks, receipts and KV state only. It is not wir
 
 Wire one real producer/consumer (for example staged outbound receipts and synced watermarks) into the existing SQLite transactions; add snapshot/compaction and join without historical epoch keys; define a network-agnostic opaque blob transport and choose a relay from the decisions above; add one-time pairing secrets and SAS, signed device roster/revocation chain, and relay checkpoints; then Keychain-backed keys, local state encryption, fuzzing and an independent security review.
 
-## Verification
+## Original spike verification
 
 - `tests/test_e2e_sync.py`: 11 synthetic tests (incremental convergence, concurrent merges, three-device out-of-order/duplicates, corrupted ciphertext, wrong keys/passphrases, tampered grants, forged signatures, restart/outbox, relay opacity, revocation and post-revocation join).
 - `tests/test_sanitization.py` passes; `ruff check src tests` passes; full `pytest -q -n auto` passes with no regressions.

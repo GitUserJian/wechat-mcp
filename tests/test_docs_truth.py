@@ -24,6 +24,7 @@ import re
 import shlex
 
 import click
+from click.testing import CliRunner
 from fastapi.testclient import TestClient
 
 from chatvault_mcp import cli, config
@@ -295,6 +296,22 @@ def test_docs_config_keys_and_env_vars_match_code() -> None:
                 if var not in known_expanded:
                     unknown_envs.append(f"{rel}:{lineno} -> {var}")
     assert not unknown_envs, f"Unknown env vars in docs/skills: {unknown_envs}"
+
+
+def test_documented_offline_sync_demo_is_reproducible(tmp_path, monkeypatch) -> None:
+    doc = (PROJECT_ROOT / "docs/E2E_SYNC.md").read_text(encoding="utf-8")
+    example = re.search(r"```sh\nchatvault-mcp e2e-sync demo\n```.*?```json\n(.*?)\n```", doc, re.S)
+    assert example
+    expected = json.loads(example.group(1))
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    env = {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+    runner = CliRunner()
+    snapshot_options = ["--state-dir", str(tmp_path / "client"), "--relay", str(tmp_path / "relay"), "--passphrase-stdin"]
+    for options in ([], snapshot_options):
+        result = runner.invoke(cli.main, ["e2e-sync", *options, "demo"], env=env)
+        assert result.exit_code == 0, result.output
+        assert result.output == json.dumps(expected, sort_keys=True) + "\n"
+        assert not list(tmp_path.iterdir())
 
 
 def test_docs_cli_invocations_match_click_commands() -> None:
