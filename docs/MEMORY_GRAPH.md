@@ -15,6 +15,7 @@ chatvault-mcp graph members "Launch Squad"
 chatvault-mcp graph neighbors "Alice"
 chatvault-mcp graph interactions "Alice"
 chatvault-mcp graph topics "Launch Squad"
+chatvault-mcp graph facts "Alice" --at 1700003000
 chatvault-mcp graph facts "Alice" --history
 ```
 
@@ -34,7 +35,9 @@ The CLI emits JSON with schema `wechat.graph.v1`. Use `--json` for single-line o
 | `neighbors TARGET` | Stored memberships plus observed author–conversation links. The membership flag and number of messages on each link are separate. Self-links are omitted. There is no inference that two group members know each other. |
 | `interactions [TARGET]` | Counts and first/last times per session and author. In a DM, incoming messages usually have the peer as both session and author. |
 | `topics [TARGET]` | Counts of messages naming projects or SKUs, e.g. `Project Atlas`, `项目：星河`, `SKU-42`. Each topic counts at most once per message. |
-| `facts [TARGET]` | Current commitments, decisions and preferences with summary, attributes, validity interval, and source session/server/local IDs. Add `--history` to see superseded versions. Verify these rule-based guesses against the source. |
+| `facts [TARGET]` | Current commitments, decisions and preferences with summary, attributes, validity interval, and source session/server/local IDs. Use `--at TS` for a specific time or `--history` for all versions. Verify these rule-based guesses against the source. |
+
+`graph facts --at TS` takes a nonnegative integer in Unix seconds. A fact is visible from `valid_from` up to, but excluding, `valid_to`. If a correction takes effect at `1700003000`, a query at that second returns the corrected version. The query uses the current snapshot and privacy settings. You cannot combine `--at` with `--history`.
 
 For interactions, topics and facts a target matches either the conversation or its author. Counts include all visible message types with a resolved sender, positive timestamp and positive server ID. Unmapped tables, unresolved senders, pending local rows and unresolvable membership IDs are skipped. Only plain text up to 2,048 characters is considered for fact and topic extraction to bound regex work. No OCR, embeddings, imported archives or implicit contradiction resolution are involved.
 

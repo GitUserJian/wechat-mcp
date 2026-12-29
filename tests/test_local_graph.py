@@ -189,6 +189,45 @@ def test_version_and_failure_atomicity(graph, monkeypatch):
             graph.update(rebuild=rebuild)
 
 
+def test_cli_facts_at_correction(graph):
+    with closing(sqlite3.connect(graph.reader.msg_dir / "message_1.db")) as db, db:
+        _insert(db, DM_TABLE, 3, 17, 2, "Actually, change qty from 500 to 300.", ts=120)
+    graph.update()
+    runner = CliRunner()
+
+    def facts(*options):
+        args = ["graph", "facts", "Alice A", "--db-dir", str(graph.reader.db_dir), "--json", *options]
+        result = runner.invoke(main, args)
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.output)
+        assert payload == {"schema": "wechat.graph.v1", "view": "facts", "items": payload["items"]}
+        return payload["items"]
+
+    corrected, group, original = facts("--history")
+    assert [f["attributes"]["quantity"] for f in (corrected, group, original)] == [300, 400, 500]
+    assert facts("--at", "0") == []
+    assert facts("--at", "100") == [original]
+    assert facts("--at", "110") == [group, original]
+    assert facts("--at", "110", "--limit", "1", "--offset", "1") == [original]
+    assert facts("--at", "120") == [corrected, group]
+    assert facts("--at", "130") == facts() == [corrected, group]
+
+
+@pytest.mark.parametrize(("args", "error"), [
+    (["facts", "--at", "yesterday"], "Invalid value for '--at'"),
+    (["facts", "--at", "1.5"], "Invalid value for '--at'"),
+    (["facts", "--at", "-1"], "Invalid value for '--at'"),
+    (["facts", "--at", str(2**63)], "Invalid value for '--at'"),
+    (["update", "--at", "0"], "--at only applies to facts"),
+    (["facts", "--at", "100", "--history"], "--at and --history"),
+])
+def test_cli_rejects_invalid_graph_at(tmp_path, monkeypatch, args, error):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    result = CliRunner().invoke(main, ["graph", *args])
+    assert result.exit_code == 2
+    assert error in result.output
+
+
 def test_cli_config_and_safe_errors(graph, tmp_path):
     runner = CliRunner()
     cfg = tmp_path / "config.json"

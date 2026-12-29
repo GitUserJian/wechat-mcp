@@ -40,6 +40,8 @@ from chatvault_mcp.privacy import PrivacyPolicy
 from chatvault_mcp.privacy_scope import is_session_excluded, is_target_excluded
 from chatvault_mcp.private_files import prepare_private_database
 
+_VALID_AT_SQL = "valid_from <= {at} AND (valid_to IS NULL OR valid_to > {at})"
+
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS graph_nodes (
     id TEXT PRIMARY KEY,
@@ -1089,7 +1091,7 @@ class MemoryGraphStore:
         if active_only:
             clauses.append("valid_to IS NULL AND superseded_by IS NULL")
         elif at is not None:
-            clauses.append("valid_from <= ? AND (valid_to IS NULL OR valid_to > ?)")
+            clauses.append(_VALID_AT_SQL.format(at="?"))
             params.extend([int(at), int(at)])
         order = "valid_from DESC, recorded_at DESC, id DESC" if active_only else "valid_from ASC, recorded_at ASC, id ASC"
         rows = conn.execute(

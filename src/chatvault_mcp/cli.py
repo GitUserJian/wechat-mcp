@@ -2931,11 +2931,13 @@ def _load_reader_context(
 @click.option("--limit", type=click.IntRange(1, 500), default=50, show_default=True)
 @click.option("--offset", type=click.IntRange(min=0), default=0, help="Skip this many matching rows")
 @click.option("--history", is_flag=True, help="Include superseded facts")
+@click.option("--at", type=click.IntRange(0, 2**63 - 1), metavar="TS",
+              help="Show facts valid at TS (Unix seconds). Cannot be combined with --history.")
 @click.option("--json", "as_json", is_flag=True, help="Emit compact JSON")
 @click.pass_context
 def graph_cmd(
     ctx: click.Context, action: str, target: str, config: str | None, db_dir: str | None,
-    limit: int, offset: int, history: bool, as_json: bool,
+    limit: int, offset: int, history: bool, at: int | None, as_json: bool,
 ) -> None:
     """Build or query the local memory graph. TARGET is an exact ID or unique display name.
 
@@ -2948,6 +2950,10 @@ def graph_cmd(
 
     if history and action != "facts":
         raise click.UsageError("--history only applies to facts.")
+    if at is not None and action != "facts":
+        raise click.UsageError("--at only applies to facts.")
+    if at is not None and history:
+        raise click.UsageError("--at and --history cannot be combined.")
     if target and action in ("update", "rebuild", "stats"):
         raise click.UsageError("This action does not take a target.")
     if action in ("neighbors", "members") and not target.strip():
@@ -2959,7 +2965,7 @@ def graph_cmd(
             if action in ("update", "rebuild"):
                 result = graph.update(rebuild=action == "rebuild")
             else:
-                result = graph.query(action, target, limit=limit, offset=offset, history=history)
+                result = graph.query(action, target, limit=limit, offset=offset, history=history, at=at)
     except PrivacyMetadataError:
         raise
     except MemoryGraphError as exc:

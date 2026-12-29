@@ -28,7 +28,7 @@ from typing import Generator
 from chatvault_mcp.db.reader import HistoryReader
 from chatvault_mcp.db.shards import md5_table
 from chatvault_mcp.memory.extract import DeterministicExtractor, extract_topics
-from chatvault_mcp.memory.store import MemoryGraphError, MemoryGraphStore, _parse_message
+from chatvault_mcp.memory.store import MemoryGraphError, MemoryGraphStore, _parse_message, _VALID_AT_SQL
 from chatvault_mcp.privacy import PrivacyPolicy
 from chatvault_mcp.privacy_scope import PolicyProvider, SessionMetaIndex, is_session_excluded
 from chatvault_mcp.private_files import reject_path_symlinks, restrict_existing_database
@@ -304,7 +304,10 @@ class LocalGraph:
             self._validate(stamp)
             return {**_stats(db), "processed": processed, "rebuilt": rebuild}
 
-    def query(self, view: str, target: str = "", *, limit: int = 50, offset: int = 0, history: bool = False) -> dict:
+    def query(
+        self, view: str, target: str = "", *, limit: int = 50, offset: int = 0,
+        history: bool = False, at: int | None = None,
+    ) -> dict:
         if offset < 0:
             raise MemoryGraphError("Offset cannot be negative.")
         if not 1 <= limit <= 500:
@@ -322,7 +325,7 @@ class LocalGraph:
                 or not db.execute("SELECT 1 FROM graph_state WHERE scope=? AND revision=?", stamp).fetchone()
             ):
                 raise MemoryGraphError(_STALE)
-            result = _stats(db) if view == "stats" else _lookup(db, view, target, limit, offset, history)
+            result = _stats(db) if view == "stats" else _lookup(db, view, target, limit, offset, history, at)
             self._validate(stamp)
             return result
 
@@ -340,7 +343,9 @@ def _check_version(db: sqlite3.Connection) -> int:
     return version
 
 
-def _lookup(db: sqlite3.Connection, view: str, target: str, limit: int, offset: int, history: bool) -> dict:
+def _lookup(
+    db: sqlite3.Connection, view: str, target: str, limit: int, offset: int, history: bool, at: int | None,
+) -> dict:
     """Resolve exact IDs or unique names. An unresolved filter must never broaden a query."""
     uid = None
     if target:
@@ -388,11 +393,12 @@ def _lookup(db: sqlite3.Connection, view: str, target: str, limit: int, offset: 
             GROUP BY kind,topic ORDER BY messages DESC,kind,name
         """
     elif view == "facts":
-        sql = """
+        validity = _VALID_AT_SQL.format(at=":at") if at is not None else "(:history OR e.valid_to IS NULL)"
+        sql = f"""
             SELECT e.id,n.kind,e.summary,e.attributes_json,e.valid_from,e.valid_to,e.superseded_by,
                    v.session_id AS session,v.sender_wxid AS actor,v.server_id,v.local_id
             FROM graph_edges e JOIN graph_nodes n ON n.id=e.dst_id JOIN graph_evidence v ON e.id=v.edge_id
-            WHERE e.relation!='about' AND (:history OR e.valid_to IS NULL)
+            WHERE e.relation!='about' AND {validity}
               AND (:uid IS NULL OR v.session_id=:uid OR v.sender_wxid=:uid)
             ORDER BY e.valid_from DESC,e.id
         """
@@ -402,6 +408,7 @@ def _lookup(db: sqlite3.Connection, view: str, target: str, limit: int, offset: 
         "uid": uid,
         "kind": "group" if view == "groups" else "person",
         "history": history,
+        "at": at,
         "members": view == "members",
         "limit": limit,
         "offset": offset,
