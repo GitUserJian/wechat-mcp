@@ -23,6 +23,7 @@ import itertools
 import logging
 import os
 from pathlib import Path
+import re
 import sqlite3
 import threading
 import time
@@ -1617,6 +1618,40 @@ class HistoryReader:
             sources.append((self.shards.get_connection(), f'"v_{table}"', None, "_shard"))
         return sources
 
+    def iter_message_streams(self) -> Iterator[tuple[sqlite3.Connection, str, str, int]]:
+        """Yield pinned regular chat tables and their append positions across all physical shards."""
+        with self.shards.pinned():
+            streams = list(self.shards.iter_shard_connections())
+            if not self.shards.inventory_complete() or len(streams) != len(self.shards.discover_shards()):
+                raise sqlite3.DatabaseError("Incomplete message snapshot")
+            for shard, db in streams:
+                if shard.startswith("biz_"):
+                    continue
+                tables = db.execute("SELECT name FROM main.sqlite_master WHERE type='table' AND name GLOB 'Msg_*'")
+                for (table,) in tables:
+                    if re.fullmatch(r"Msg_[0-9a-f]{32}", table):
+                        end = db.execute(f'SELECT MAX(rowid) FROM main."{table}"').fetchone()[0] or 0
+                        yield db, shard, table, end
+
+    def iter_appended_messages(
+        self, db: sqlite3.Connection, shard: str, session: str, after_rowid: int,
+    ) -> Iterator[dict]:
+        """Read arrivals in insertion order on one pinned shard, including backdated rows."""
+        table = f'"{md5_table(session)}"'
+        packed = voice_column(db, table, main=True)
+        rows = db.execute(
+            f"""SELECT local_id, server_id, local_type, sort_seq, real_sender_id,
+                       create_time, status, source, message_content, compress_content,
+                       WCDB_CT_message_content, NULL, {packed}
+                FROM main.{table} WHERE rowid > ? ORDER BY rowid""", (after_rowid,),
+        )
+        while batch := rows.fetchmany(128):
+            messages, _ = self._rows_to_messages([(row, shard) for row in batch], session=session)
+            for row, message in zip(batch, messages):
+                message["session"] = session
+                message["source"] = decompress_content(row[7])
+                yield message
+
     def iter_transcript(self, session: str) -> Iterator[dict]:
         """Stream one chronological pass. The caller must check source revisions before publishing results."""
         self.sender.reload_if_changed()
@@ -1647,9 +1682,11 @@ class HistoryReader:
             messages, _ = self._rows_to_messages(rows[:limit], session=session, compact=False)
             return messages, next_position
 
-    def message_revision(self) -> tuple:
+    def message_revision(self, *, include_metadata: bool = False) -> tuple:
         """Detect shard replacement or journal changes across related reads."""
         shards = self.shards.discover_shards()
+        if include_metadata:
+            shards = [*shards, self.contact_db, self.session_db]
         journals = [Path(str(path) + "-wal") for path in shards]
         return self.shards._shard_fingerprints([*shards, *journals])
 

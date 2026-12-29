@@ -23,10 +23,11 @@ from chatvault_mcp.db.decompress import MAX_CONTENT_BYTES, clean_content, trunca
 _MAX_PACKED_BYTES = 65536
 
 
-def voice_column(db: sqlite3.Connection, table: str) -> str:
-    """Attached views align the optional column. Only overflow tables need a schema probe."""
+def voice_column(db: sqlite3.Connection, table: str, *, main: bool = False) -> str:
+    """Probe the physical shard explicitly when a TEMP view shadows its table."""
+    schema = "main." if main else ""
     if not table.startswith('"v_') and not any(
-        row[1].lower() == "packed_info_data" for row in db.execute(f"PRAGMA table_info({table})")
+        row[1].lower() == "packed_info_data" for row in db.execute(f"PRAGMA {schema}table_info({table})")
     ):
         return "NULL"
     return (

@@ -13,13 +13,14 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Offline message triage. Only metadata from accepted alerts reaches SQLite or the sink."""
+"""Local message triage. Alert outputs contain metadata only."""
 
 from __future__ import annotations
 
 from contextlib import closing, contextmanager
 from dataclasses import fields
 import hashlib
+import json
 from pathlib import Path
 import sqlite3
 from typing import Callable, Iterator, Literal
@@ -27,6 +28,7 @@ from typing import Callable, Iterator, Literal
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from chatvault_mcp.privacy import PrivacyPolicy, strip_invisible_controls
+from chatvault_mcp.privacy_scope import SessionMetaIndex
 from chatvault_mcp.private_files import prepare_private_database
 from chatvault_mcp.superagent.events import _clean_identifier, generate_message_events
 from chatvault_mcp.superagent.firewall import AttentionFirewall, AttentionPolicy
@@ -46,6 +48,13 @@ class Settings(BaseModel):
     max_per_minute: int = Field(default=10, ge=1, le=600)
     tier0: dict = {}
     attention: dict = {}
+
+    @classmethod
+    def from_file(cls, path: Path) -> Settings:
+        from chatvault_mcp.maintenance.common import document
+
+        with path.expanduser().open("rb") as source:
+            return cls.model_validate(document(source.read(65537)))
 
     @field_validator("tier0", "attention")
     @classmethod
@@ -103,7 +112,7 @@ class _Message(BaseModel):
 
 
 @contextmanager
-def alert_history(path: Path | None = None) -> Iterator[sqlite3.Connection]:
+def alert_history(path: Path | None = None, *, watch: bool = False) -> Iterator[sqlite3.Connection]:
     if path is not None:
         path = path.absolute()
         prepare_private_database(path)
@@ -111,18 +120,27 @@ def alert_history(path: Path | None = None) -> Iterator[sqlite3.Connection]:
         with db:
             db.execute("BEGIN IMMEDIATE")
             tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            if tables and tables != {"alerts_v1"}:
+            expected = {"alerts_v1", "watch_offsets"} if watch else {"alerts_v1"}
+            if tables and tables != expected:
                 raise ValueError("Expected a dedicated triage database")
-            db.execute("CREATE TABLE IF NOT EXISTS alerts_v1 (id TEXT PRIMARY KEY, chat TEXT, at INTEGER)")
+            if watch:
+                db.execute("CREATE TABLE IF NOT EXISTS watch_offsets (stream TEXT PRIMARY KEY, position INTEGER)")
+                db.execute("CREATE TABLE IF NOT EXISTS alerts_v1 (id TEXT PRIMARY KEY, chat TEXT, at INTEGER, summary TEXT)")
+            else:
+                db.execute("CREATE TABLE IF NOT EXISTS alerts_v1 (id TEXT PRIMARY KEY, chat TEXT, at INTEGER)")
             db.execute("CREATE INDEX IF NOT EXISTS by_chat ON alerts_v1(chat, at)")
             db.execute("CREATE INDEX IF NOT EXISTS by_time ON alerts_v1(at)")
         yield db
 
 
 class LocalTriage:
-    def __init__(self, settings: Settings, privacy: PrivacyPolicy, history: sqlite3.Connection):
-        if privacy.excluded_tags:
+    def __init__(
+        self, settings: Settings, privacy: PrivacyPolicy, history: sqlite3.Connection,
+        *, metadata: SessionMetaIndex | None = None,
+    ):
+        if privacy.excluded_tags and metadata is None:
             raise ValueError("JSONL has no authoritative tag metadata")
+        self.metadata = metadata
         self.settings = settings
         self.privacy = privacy
         self.history = history
@@ -132,7 +150,22 @@ class LocalTriage:
     def process(self, row: dict, emit: Callable[[dict], None]) -> str:
         """Process a single row and commit the limit counters only after successful output."""
         msg = _Message.model_validate(row).model_dump()
-        visible = self.privacy.filter_message(msg)
+        alert = self.classify(msg)
+        if isinstance(alert, str):
+            return alert
+        with self.history as db:
+            db.execute("BEGIN IMMEDIATE")
+            status = self.record(alert)
+            if status == "emitted":
+                emit(alert)
+            return status
+
+    def classify(self, msg: dict) -> dict | str:
+        """Filter the full source row before generating events or storing any alert."""
+        meta = self.metadata
+        visible = self.privacy.filter_message(
+            msg, session_meta_map=meta.meta_map if meta else None, _name_index=meta.name_index if meta else None,
+        )
         if visible is None:
             return "excluded"
         events = generate_message_events(
@@ -153,7 +186,7 @@ class LocalTriage:
         at = event["occurred_at"]
         digest = self.firewall.evaluate([(event, result)], now=at)
         chat = hashlib.blake2b(event["session"].encode(), digest_size=16).hexdigest()
-        alert = {
+        return {
             "schema": ALERT_SCHEMA,
             "alert_id": events[0]["event_id"],
             "session_ref": chat,
@@ -166,30 +199,31 @@ class LocalTriage:
             "route": "interrupt" if digest["interrupts"] else "digest",
             "notification_sent": False,
         }
-        return self._deliver(alert, emit)
 
-    def _deliver(self, alert: dict, emit: Callable[[dict], None]) -> str:
+    def record(self, alert: dict, *, archive: bool = False) -> str:
+        """Reserve budget inside the caller's transaction. Watch summaries also serve as durable IDs."""
+        db = self.history
         at = alert["occurred_at"]
         chat = alert["session_ref"]
-        with self.history as db:
-            db.execute("BEGIN IMMEDIATE")
-            if db.execute("SELECT 1 FROM alerts_v1 WHERE id=?", (alert["alert_id"],)).fetchone():
-                return "duplicate"
-            # Watch archives interleave chats. Check both sides of a late arrival so
-            # replay cannot revive a previously throttled row after the clock advances.
+        if db.execute("SELECT 1 FROM alerts_v1 WHERE id=?", (alert["alert_id"],)).fetchone():
+            return "duplicate"
+        if not archive:
             now = max(at, db.execute("SELECT MAX(at) FROM alerts_v1").fetchone()[0] or 0)
             if at <= now - _RETENTION:
                 return "expired"
-            cooldown = self.settings.cooldown_seconds
-            if db.execute(
-                "SELECT 1 FROM alerts_v1 WHERE chat=? AND at>? AND at<?",
-                (chat, at - cooldown, at + cooldown),
-            ).fetchone():
-                return "cooldown"
-            recent = db.execute("SELECT COUNT(*) FROM alerts_v1 WHERE at>? AND at<?", (at - 60, at + 60)).fetchone()[0]
-            if recent >= self.settings.max_per_minute:
-                return "rate_limited"
+        # Check both sides of a late arrival, even across restarts.
+        cooldown = self.settings.cooldown_seconds
+        if db.execute(
+            "SELECT 1 FROM alerts_v1 WHERE chat=? AND at>? AND at<?",
+            (chat, at - cooldown, at + cooldown),
+        ).fetchone():
+            return "cooldown"
+        recent = db.execute("SELECT COUNT(*) FROM alerts_v1 WHERE at>? AND at<?", (at - 60, at + 60)).fetchone()[0]
+        if recent >= self.settings.max_per_minute:
+            return "rate_limited"
+        if archive:
+            db.execute("INSERT INTO alerts_v1 VALUES (?,?,?,?)", (alert["alert_id"], chat, at, json.dumps(alert)))
+        else:
             db.execute("DELETE FROM alerts_v1 WHERE at<=?", (now - 2 * _RETENTION,))
             db.execute("INSERT INTO alerts_v1 VALUES (?,?,?)", (alert["alert_id"], chat, at))
-            emit(alert)
         return "emitted"

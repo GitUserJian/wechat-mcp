@@ -471,6 +471,43 @@ Saving is off by default. Set `CHATVAULT_SAVE_TRANSCRIPT=1` to keep text and tim
   ```
 - **Optional account passphrase auto-heal (`keys --save-passphrase`):** When extracting or importing keys via `chatvault-mcp keys --save-passphrase` (supported across LLDB, `--shadow-bootstrap`, `--passphrase-file`, `--passphrase-hex`, and `wcdb-key-tool`/`greenbubbles` `--import`), `chatvault-mcp` can store the 32-byte account passphrase in macOS Keychain (`wechat-mcp-passphrase`, via stdin pipe) or an owner-only `0600` file (`--passphrase-store file`). If the desktop chat client later rotates a shard's SQLCipher salt (for example during `VACUUM`), `SyncManager` automatically derives and verifies the new shard key, updates `keys.json` (`0600`), and decrypts immediately without re-attaching LLDB. *Security note:* opting in allows background Keychain reads via `/usr/bin/security` (or from `0600` `passphrase.key`) without interactive prompts; remove anytime with `chatvault-mcp keys --clear-passphrase`, and verify every shard's Page 1 HMAC health anytime with `chatvault-mcp doctor`.
 
+### SuperAgent watch triage
+
+Opt in for one foreground watcher by passing a separate [triage rules file](LOCAL_TRIAGE.md#inputs-and-policy).
+Use `{}` for defaults. For example, save `{"attention":{"focus_mode":true}}` as `triage.json` and run
+
+```sh
+chatvault-mcp sync --watch --core-only --config config.json --superagent-rules triage.json
+```
+
+The first successful snapshot records starting positions without sending read receipts or producing alerts.
+Later cycles, including the first cycle after a restart, read appended rows in regular
+message shards. Each table has its own SQLite rowid position. Older or equal message
+timestamps are eligible, even beyond the offline replay window. In-place edits and
+rows inserted at or below a saved rowid are outside this mode. Use a separate
+decrypted directory for each account.
+
+Rules load at startup. The account ID supplies the default `self_id`. Contact,
+group and tag exclusions run before scoring. When exclusions are active, unverified
+senders are skipped. Missing contact metadata stops triage until a later cycle.
+Cooldown, rate limits and quiet hours use message time. A nonempty cycle prints
+only counts such as `superagent: interrupt=0 digest=2`. Routes are suggestions.
+No notifications, models, workers or trigger actions are started by this option.
+
+The private file `<runtime_dir>/superagent/<scope>.sqlite` is scoped by account,
+source directory and decrypted directory. The watcher commits its positions and
+[alert metadata](LOCAL_TRIAGE.md#try-it) together, without message text, names
+or `input_line`. To read the latest alerts, substitute the file for `FILE` below.
+
+```sh
+sqlite3 -readonly FILE 'SELECT summary FROM alerts_v1 ORDER BY rowid DESC LIMIT 10'
+```
+
+The file retains summaries and linkable identifiers until deleted. Protect it as
+private data. Removing it while stopped resets both history and starting positions.
+Omit `--superagent-rules` to disable triage without deleting state. Re-enabling it
+catches up on rows appended while it was off.
+
 ### Linux and Windows background sync
 
 Use absolute paths inside each configuration. Keep one stable label per account and avoid names that differ only by case. On macOS, preview the generated arguments with `--print-only` before installing.

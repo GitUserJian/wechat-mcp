@@ -921,6 +921,8 @@ def keys(
 @click.option("--debounce-ms", type=int, default=300, show_default=True, help="Coalesce window (ms) for WAL write bursts in --watch mode")
 @click.option("--fallback-interval", type=float, default=DEFAULT_WATCH_INTERVAL, show_default=True, help="Fallback stat/rescan check interval (seconds) in --watch mode")
 @click.option("--full-sync-interval", type=float, default=300.0, show_default=True, help="Periodic full sync interval (seconds) in --watch mode")
+@click.option("--superagent-rules", type=click.Path(dir_okay=False, path_type=Path),
+              help="Opt in to local watch triage with a JSON rules file (requires --watch).")
 @click.option("--triggers/--no-triggers", default=False, show_default=True, help="Evaluate config-driven read-only triggers after each watch sync cycle")
 @click.option("--triggers-file", type=click.Path(dir_okay=False), default=None, help="Optional JSON file containing read-only trigger rules")
 @click.option("--status-file", type=click.Path(dir_okay=False), default=None, help="Optional atomic status file path for aggregate sync counts")
@@ -939,6 +941,7 @@ def sync(
     debounce_ms: int,
     fallback_interval: float,
     full_sync_interval: float,
+    superagent_rules: Path | None,
     triggers: bool,
     triggers_file: str | None,
     status_file: str | None,
@@ -948,6 +951,8 @@ def sync(
     config: str | None,
 ) -> None:
     """Synchronize, snapshot, checkpoint WAL, and decrypt WeChat databases."""
+    if superagent_rules is not None and not watch:
+        raise click.UsageError("--superagent-rules requires --watch.")
     if refresh:
         click.echo("Refreshing Moments timeline...")
         if not refresh_moments():
@@ -970,6 +975,15 @@ def sync(
     status_path = Path(status_file).expanduser() if status_file else None
 
     if watch:
+        triage = None
+        if superagent_rules is not None:
+            from chatvault_mcp.maintenance.common import MaintenanceError
+            from chatvault_mcp.superagent.watch import WatchTriage
+
+            try:
+                triage = WatchTriage(cfg, superagent_rules)
+            except (OSError, ValueError, MaintenanceError, RecursionError):
+                raise click.ClickException("Invalid or unreadable SuperAgent rules.") from None
         stop_event = threading.Event()
         prev_handlers = {}
         for sig in (signal.SIGINT, signal.SIGTERM):
@@ -1057,6 +1071,13 @@ def sync(
                 f"skipped={cycle_summary.skipped} failed={cycle_summary.failed} "
                 f"source_busy={cycle_summary.source_busy} using_previous_snapshot={cycle_summary.using_previous_snapshot}"
             )
+            if triage is not None and not cycle_summary.failed:
+                try:
+                    counts = triage.evaluate_once()
+                    if counts:
+                        click.echo(f"  superagent: interrupt={counts['interrupt']} digest={counts['digest']}")
+                except Exception:
+                    click.echo("  SuperAgent triage failed. Will retry on the next sync cycle.", err=True)
             if trigger_engine is not None and trigger_reader is not None:
                 try:
                     trigger_reader.refresh()
@@ -7406,10 +7427,7 @@ def triage_cmd(ctx: click.Context, input_file: str, rules: Path | None, state_fi
         privacy = PrivacyPolicy.from_env_and_config(_extract_privacy_and_live_settings(config))
         if privacy.excluded_tags:
             raise click.ClickException("Cannot resolve excluded tags from JSONL. Triage stopped.")
-        settings = Settings()
-        if rules:
-            with rules.expanduser().open("rb") as source:
-                settings = Settings.model_validate(document(source.read(65537)))
+        settings = Settings.from_file(rules) if rules else Settings()
     except ValidationError as exc:
         location = exc.errors(include_input=False)[0]["loc"]
         label = location[0] if location and location[0] in Settings.model_fields else "unknown field"

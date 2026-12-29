@@ -1,0 +1,174 @@
+# Copyright (C) 2026 chatvault-mcp contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+"""Contract for opt-in watch triage, using synthetic decrypted snapshots."""
+
+from contextlib import closing
+from dataclasses import replace
+import json
+import os
+import shutil
+import sqlite3
+
+from click.testing import CliRunner
+import pytest
+
+from chatvault_mcp.cli import main
+from chatvault_mcp.crypto.sync import SyncSummary
+from chatvault_mcp.db.shards import md5_table
+from chatvault_mcp.privacy_scope import PrivacyMetadataError
+from chatvault_mcp.superagent.local import LocalTriage
+from chatvault_mcp.superagent.watch import WatchTriage
+from tests.test_security_wave import _build_synthetic_db
+
+
+@pytest.fixture
+def workspace(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    cfg, reader = _build_synthetic_db(tmp_path)
+    reader.close()
+    cfg.excluded_tags = ["secret"]
+    rules = tmp_path / "rules.json"
+    rules.write_text(json.dumps({"cooldown_seconds": 0, "attention": {"focus_mode": True}}))
+    return cfg, rules
+
+
+def append(cfg, sid, at, *, sender=1, session="room_team@chatroom", shard=0, source=""):
+    with closing(sqlite3.connect(cfg.decrypted_dir / f"message/message_{shard}.db")) as db, db:
+        db.execute(
+            f'INSERT INTO "{md5_table(session)}" VALUES(?, ?, 1, 1, ?, ?, 2, ?, ?, NULL, 0, 0)',
+            (sid, sid, sender, at, source, "private-canary?"),
+        )
+
+
+def summaries(path):
+    with closing(sqlite3.connect(path)) as db:
+        return [json.loads(row[0]) for row in db.execute("SELECT summary FROM alerts_v1 ORDER BY rowid")]
+
+
+def test_cli_opt_in_and_private_output(workspace, monkeypatch):
+    cfg, rules = workspace
+    monkeypatch.setattr("chatvault_mcp.cli.load_config", lambda **kwargs: cfg)
+
+    def watch(manager, *, on_cycle, **kwargs):
+        on_cycle(SyncSummary(up_to_date=1), "initial")
+        append(cfg, 4001, 1800000000)
+        append(cfg, 4002, 1800000000, sender=2)
+        append(cfg, 4003, 1800000000, sender=3)
+        append(cfg, 4004, 1800000000, sender=2, session="wxid_secret_bob")
+        append(cfg, 4005, 1800000000, sender=99)
+        on_cycle(SyncSummary(synced=1), "incremental")
+        on_cycle(SyncSummary(up_to_date=1), "periodic_full")
+
+    monkeypatch.setattr("chatvault_mcp.cli.run_sync_watch", watch)
+    runner = CliRunner()
+    off = runner.invoke(main, ["sync", "--watch"])
+    assert off.exit_code == 0 and "superagent" not in off.output.lower()
+    assert not (cfg.runtime_dir / "superagent").exists()
+    args = ["sync", "--superagent-rules", str(rules)]
+    assert runner.invoke(main, args).exit_code == 2
+    result = runner.invoke(main, [*args, "--watch"])
+    assert result.exit_code == 0, result.output
+    assert result.output.count("superagent: interrupt=0 digest=1") == 1, result.output
+    path = WatchTriage(cfg, rules).path
+    (alert,) = summaries(path)
+    assert alert["mode"] == "focus" and alert["route"] == "digest"
+    assert alert["notification_sent"] is False
+    if os.name != "nt":
+        assert path.stat().st_mode & 0o777 == 0o600
+    for sensitive in ("private-canary", "wxid_", "room_team", "Alice", "BobSecret"):
+        assert sensitive not in result.output and sensitive.encode() not in path.read_bytes()
+
+
+def test_late_arrivals_restart_and_independent_scopes(workspace, tmp_path):
+    cfg, rules = workspace
+    watchers = [WatchTriage(c, rules) for c in (cfg, replace(cfg, wxid="other"), replace(cfg, db_dir=tmp_path))]
+    assert len({w.path for w in watchers}) == 3
+    for watcher in watchers:
+        assert not watcher.evaluate_once()
+    append(cfg, 4010, 1800000000)
+    assert watchers[0].evaluate_once() == {"digest": 1}
+    append(cfg, 4010, 1800000000)  # Same server message delivered again.
+    append(cfg, 4011, 1700000000)  # Delayed beyond the offline replay window.
+    append(cfg, 4012, 1700000000)  # Same-second sibling.
+    restarted = WatchTriage(cfg, rules)
+    assert restarted.evaluate_once() == {"digest": 2}
+    assert not WatchTriage(cfg, rules).evaluate_once()
+    for other in watchers[1:]:
+        assert other.evaluate_once() == {"digest": 3}
+        assert summaries(other.path) == summaries(restarted.path)
+    assert [a["occurred_at"] for a in summaries(restarted.path)] == [1800000000, 1700000000, 1700000000]
+
+
+def test_failed_cycle_rolls_back_alerts_and_position(workspace, monkeypatch):
+    cfg, rules = workspace
+    watcher = WatchTriage(cfg, rules)
+    watcher.evaluate_once()
+    append(cfg, 4020, 1800000000)
+    append(cfg, 4021, 1800000001)
+
+    classify = LocalTriage.classify
+
+    def fail(self, row):
+        if row["server_id"] == 4021:
+            raise RuntimeError("private-canary")
+        return classify(self, row)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(LocalTriage, "classify", fail)
+        with pytest.raises(RuntimeError, match="private-canary"):
+            watcher.evaluate_once()
+    assert not summaries(watcher.path)
+    assert WatchTriage(cfg, rules).evaluate_once() == {"digest": 2}
+
+
+def test_invalid_rules_fail_before_watch(workspace, monkeypatch):
+    cfg, rules = workspace
+    rules.write_text('{"attention":{"focus_mode":"private-value"}}')
+    monkeypatch.setattr("chatvault_mcp.cli.load_config", lambda **kwargs: cfg)
+    monkeypatch.setattr("chatvault_mcp.cli.run_sync_watch", lambda *a, **kw: pytest.fail("watch started"))
+    res = CliRunner().invoke(main, ["sync", "--watch", "--superagent-rules", str(rules)])
+    assert res.exit_code == 1 and "SuperAgent rules" in res.output and "private-value" not in res.output
+    assert not (cfg.runtime_dir / "superagent").exists()
+
+
+def test_privacy_metadata_failure_does_not_advance_checkpoint(workspace):
+    cfg, rules = workspace
+    watcher = WatchTriage(cfg, rules)
+    watcher.evaluate_once()
+    append(cfg, 4030, 1800000000)
+    append(cfg, 4031, 1800000000, sender=2)
+    contact = cfg.decrypted_dir / "contact/contact.db"
+    saved = contact.rename(contact.with_suffix(".offline"))
+    with pytest.raises(PrivacyMetadataError):
+        watcher.evaluate_once()
+    assert not summaries(watcher.path)
+    saved.rename(contact)
+    assert watcher.evaluate_once() == {"digest": 1}
+
+
+def test_same_chat_across_shards_and_source_mention(workspace):
+    cfg, rules = workspace
+    rules.write_text(json.dumps({"tier0": {"p0_direct_mention": True}, "cooldown_seconds": 0}))
+    directory = cfg.decrypted_dir / "message"
+    shutil.copyfile(directory / "message_0.db", directory / "message_3.db")
+    watcher = WatchTriage(cfg, rules)
+    assert not watcher.evaluate_once()
+    append(cfg, 4040, 1800000000)
+    append(cfg, 4040, 1800000000, shard=3)
+    append(cfg, 4041, 1800000000, shard=3, source="<msgsource><atuserlist>wxid_self</atuserlist></msgsource>")
+    assert watcher.evaluate_once() == {"digest": 1, "interrupt": 1}
+    assert not WatchTriage(cfg, rules).evaluate_once()
+    assert [alert["priority"] for alert in summaries(watcher.path)] == ["P2", "P0"]
