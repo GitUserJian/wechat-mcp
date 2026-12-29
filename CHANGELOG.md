@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-29
+
 ### Added
 - [Self-contained macOS desktop demo](desktop/README.md) (#66). Build a local app and repeat its offline first-launch check with two disposable synthetic workspaces and 32 bilingual SwiftUI views.
 - **Live call takeover** ([docs/TOOLS.md](docs/TOOLS.md#call-assistant-on-macos)) (#60). **Take over call** in the GPT-Live live view stops audio upload and playback, cancels steering and the active response, and restores the microphone and speakers immediately, even before hang-up. It works without the agent file or steering permission, is idempotent, records a local `takeover` event in saved transcripts and reports `manual_takeover` with `taken_over: true` in `--json`.
@@ -14,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [Offline reconciliation preview](docs/VISION_FALLBACK.md#offline-reconciliation) (#62). `vision --reconcile PERCEIVED EXISTING` compares two JSONL files and reports matches, new observations, duplicates and possible conflicts without importing messages.
 - [Opt-in SuperAgent watch triage](docs/CONFIG.md#superagent-watch-triage) (#61). `sync --watch --superagent-rules FILE` routes newly appended messages through local triage and saves metadata-only alerts with per-account, per-database restart positions. Late messages remain eligible.
 - [Workflow compensation](docs/WORKFLOW.md#reverse-an-applied-change) (#65). `workflow compensate ID` proposes an inverse CSV or JSONL change for fresh approval. Execution rejects stale revisions and appends a new row while retaining the original receipt and evidence.
+- Point-in-time graph facts (#63): `chatvault-mcp graph facts TARGET --at UNIX_SECONDS` queries facts valid in `[valid_from, valid_to)`, mutually exclusive with `--history`.
+- Compatibility matrix now separates the pending macOS 27.3.1 + WeChat 4.2.1 (270692) shadow report from verified builds and adds a safe four-field feedback template (#46).
 
 ## [0.11.0] - 2026-12-28
 
@@ -328,7 +332,8 @@ This release fixes privacy leaks in the hide list. Upgrade if you use one.
 - FastMCP server (40 tools: 30 `wechat_core_*` + 10 legacy aliases) with `wechat.core.v1` envelopes, PII redaction, and `wechat-core://events/{group}` push subscriptions.
 - FastAPI REST service (`:8300`), `kqueue` vnode file watcher with `EventJournal`, dual-signal anti-recall archive, 4-stage group link summary pipeline, and automated sanitization test suite.
 
-[Unreleased]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.10.2...v0.11.0
 [0.10.2]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/Popcornnnnnnnn/chatvault-mcp/compare/v0.10.0...v0.10.1
