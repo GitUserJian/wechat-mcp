@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- [Offline reconciliation preview](docs/VISION_FALLBACK.md#offline-reconciliation) (#62). `vision --reconcile PERCEIVED EXISTING` compares two JSONL files and reports matches, new observations, duplicates and possible conflicts without importing messages.
 - [Opt-in SuperAgent watch triage](docs/CONFIG.md#superagent-watch-triage) (#61). `sync --watch --superagent-rules FILE` routes newly appended messages through local triage and saves metadata-only alerts with per-account, per-database restart positions. Late messages remain eligible.
 - [Workflow compensation](docs/WORKFLOW.md#reverse-an-applied-change) (#65). `workflow compensate ID` proposes an inverse CSV or JSONL change for fresh approval. Execution rejects stale revisions and appends a new row while retaining the original receipt and evidence.
 

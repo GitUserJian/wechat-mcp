@@ -223,3 +223,116 @@ def test_helper_compilation_is_local_cached_and_versioned(tmp_path, monkeypatch)
     assert calls == ["/usr/bin/xcode-select", "/usr/bin/swiftc"]
     source.write_text("// changed")
     assert runtime._helper(tmp_path) != first
+
+
+def test_offline_reconciliation_is_isolated_redacted_and_repeatable(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(cli, "load_config", lambda **kwargs: pytest.fail("Unexpected DB access"))
+    monkeypatch.setattr(runtime, "run_vision", lambda *args: pytest.fail("Unexpected capture"))
+    perceived = tmp_path / "perceived.jsonl"
+    existing = tmp_path / "existing.jsonl"
+    common = {"session": "private-chat", "sender": "peer", "text": "Private line"}
+    snapshot = {**common, "message_id": "private-id", "timestamp": 1000}
+    existing.write_text(json.dumps(snapshot) + "\n" + json.dumps(snapshot), encoding="utf-8")
+    event = {**common, "observed_at": 1001, "confidence": 0.75}
+    rows = [
+        {**event, "session": "other-chat"},
+        {**event, "observed_at": 1002, "confidence": 0.2},
+        {**event, "text": "  private   LINE ", "confidence": 0.6},
+        {**event, "observed_at": 1000, "text": "Different private line"},
+        {**event, "sender": "self", "confidence": 0.4},
+        {**event, "observed_at": 1400},
+        {**event, "session": "other-chat", "observed_at": 1010},
+    ]
+    perceived.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+    for path in (perceived, existing):
+        path.chmod(0o644)
+
+    def files():
+        return {p: (p.read_bytes(), p.stat().st_mode) for p in tmp_path.rglob("*") if p.is_file()}
+
+    before = files()
+    args = ["vision", "--reconcile", str(perceived), str(existing)]
+    first = CliRunner().invoke(cli.main, args)
+    assert first.exit_code == 0, first.output
+    assert first.output == CliRunner().invoke(cli.main, args).output
+    assert files() == before
+    assert "private" not in first.output.lower() and "other-chat" not in first.output
+    result = json.loads(first.output)
+    assert result["schema_version"] == 1 and result["status"] == "preview"
+    assert result["counts"] == {"matched": 1, "new": 3, "duplicate": 2, "conflict": 1}
+    candidates = result["candidates"]
+    assert [c["perceived_line"] for c in candidates] == list(range(1, 8))
+    assert [c["status"] for c in candidates] == [
+        "new", "duplicate", "matched", "conflict", "new", "new", "duplicate",
+    ]
+    assert [c.get("existing_line") for c in candidates] == [None, None, 1, 1, None, None, None]
+    assert [c.get("duplicate_of") for c in candidates] == [None, 3, None, None, None, None, 1]
+    assert [c["confidence"] for c in candidates] == [r["confidence"] for r in rows]
+    assert [c["low_confidence"] for c in candidates] == [False, True, True, False, True, False, False]
+
+
+def test_preview_repeated_text_preserves_distinct_snapshot_occurrences(tmp_path):
+    perceived, existing = tmp_path / "events", tmp_path / "snapshot"
+    common = {"session": "sample", "sender": "self", "text": "hello"}
+    perceived.write_text((json.dumps({**common, "observed_at": 1000, "confidence": 1}) + "\n") * 3)
+    existing.write_text("\n".join(
+        json.dumps({**common, "message_id": key, "timestamp": ts})
+        for key, ts in [("far", 700), ("near", 1001)]
+    ))
+    result = CliRunner().invoke(cli.main, ["vision", "--reconcile", str(perceived), str(existing)])
+    assert result.exit_code == 0
+    rows = json.loads(result.output)["candidates"]
+    assert [c.get("existing_line") for c in rows] == [2, 1, None]
+    assert rows[-1]["duplicate_of"] == 2
+
+
+@pytest.mark.parametrize("bad", [
+    b"private-invalid", b"\xff", b"[]", b'{"session":"private"}',
+    b'{"session":"a","sender":"peer","text":"private","observed_at":1,"confidence":NaN}',
+    b'{"session":"a","sender":"peer","text":"private","observed_at":1,"confidence":1.1}',
+    b'{"session":" ","sender":"peer","text":"private","observed_at":1,"confidence":1}',
+    b'{"session":"a","session":"b","sender":"peer","text":"private","observed_at":1,"confidence":1}',
+    br'{"session":"a","sender":"peer","text":"\ud800","observed_at":1,"confidence":1}',
+])
+def test_preview_rejects_invalid_inputs_without_partial_output_or_diagnostics(tmp_path, bad):
+    perceived, existing = tmp_path / "private-events", tmp_path / "private-snapshot"
+    existing.touch()
+    perceived.write_bytes(b'{"session":"a","sender":"peer","text":"private","observed_at":1,"confidence":1}\n' + bad)
+    args = ["vision", "--reconcile", str(perceived), str(existing)]
+    result = CliRunner().invoke(cli.main, args)
+    assert result.exit_code == 1 and "private" not in result.output
+    error = json.loads(result.output)
+    assert error["reason"] == "invalid_perceived" and "candidates" not in error
+
+
+def test_preview_snapshot_identity_is_scoped_to_session(tmp_path):
+    perceived, existing = tmp_path / "events", tmp_path / "private-snapshot"
+    perceived.touch()
+    row = {"session": "a", "message_id": "private-id", "sender": "self", "text": "hello", "timestamp": 10}
+    args = ["vision", "--reconcile", str(perceived), str(existing)]
+    for session in (None, "a", "b"):
+        if session:
+            existing.write_text(json.dumps(row) + "\n" + json.dumps({**row, "session": session, "text": "other"}))
+        result = CliRunner().invoke(cli.main, args)
+        assert "private" not in result.output
+        if session == "b":
+            assert result.exit_code == 0 and json.loads(result.output)["candidates"] == []
+        else:
+            assert result.exit_code == 1 and json.loads(result.output)["reason"] == "invalid_existing"
+
+
+@pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="Requires POSIX access checks")
+def test_preview_unreadable_input_never_echoes_path(tmp_path):
+    path = tmp_path / "private-name"
+    path.touch(mode=0)
+    result = CliRunner().invoke(cli.main, ["vision", "--reconcile", str(path), str(path)])
+    assert result.exit_code == 1 and "private" not in result.output
+    assert json.loads(result.output)["reason"] == "invalid_perceived"
+
+
+def test_preview_cannot_mix_capture_options_or_omit_inputs():
+    runner = CliRunner()
+    for extra in (["--watch"], ["--show-text"], ["--window-id", "1"], ["--interval", "1"], ["--check"]):
+        assert runner.invoke(cli.main, ["vision", "--reconcile", "a", "b", *extra]).exit_code == 2
+    assert runner.invoke(cli.main, ["vision", "--reconcile", "a"]).exit_code == 2

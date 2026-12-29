@@ -135,6 +135,10 @@ main.add_command(workflow)
 
 
 @main.command("vision")
+@click.option(
+    "--reconcile", type=Path, nargs=2, metavar="PERCEIVED EXISTING",
+    help="Preview two JSONL files offline. Report matches, new rows, duplicates and conflicts by line number.",
+)
 @click.option("--check", is_flag=True, help="Check local setup and Screen Recording permission without capturing.")
 @click.option("--list-windows", is_flag=True, help="List visible WeChat window IDs and sizes without titles.")
 @click.option("--once", is_flag=True, help="Read the visible chat pane once (default).")
@@ -147,6 +151,7 @@ main.add_command(workflow)
 @click.pass_context
 def vision(
     ctx: click.Context,
+    reconcile: tuple[Path, Path] | None,
     check: bool,
     list_windows: bool,
     once: bool,
@@ -157,13 +162,18 @@ def vision(
     viewport: tuple[float, ...] | None,
     show_text: bool,
 ) -> None:
-    """Read visible WeChat bubbles locally on macOS 14+ without keys or DB access.
+    """Read visible WeChat bubbles on macOS 14+ or preview JSONL offline.
 
-    Outputs one JSON object per poll. Text is omitted unless --show-text is set.
+    --reconcile runs without screen, key or DB access and never imports messages.
+    Capture outputs one JSON object per poll. Text is omitted unless --show-text is set.
     Keep a single chat visible. Window tracking cannot detect chat switches.
     """
-    from chatvault_mcp.vision.runtime import run_vision
+    from chatvault_mcp.vision.runtime import run_preview, run_vision
 
+    if reconcile is not None:
+        if any((check, list_windows, once, watch, interval, max_polls, window_id, viewport, show_text)):
+            raise click.UsageError("--reconcile cannot be combined with capture or diagnostic options.")
+        ctx.exit(run_preview(*reconcile))
     if sum((check, list_windows, once, watch)) > 1:
         raise click.UsageError("Choose one of --check, --list-windows, --once or --watch.")
     if not watch and (max_polls is not None or interval is not None):

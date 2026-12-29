@@ -2,6 +2,8 @@
 
 Use `chatvault-mcp vision` when the local database or its keys are unavailable. The command reads one visible WeChat window on demand. It never opens an account database, changes sync settings, starts a service, scrolls or raises the window.
 
+For a file-only comparison on any platform, skip setup and go to [Offline reconciliation](#offline-reconciliation).
+
 ## First run
 
 Use macOS 14 or later with Xcode Command Line Tools and a macOS 14+ SDK. Install missing tools with `xcode-select --install`. The first invocation compiles a bundled Swift helper locally. Other CLI commands need no Swift installation.
@@ -52,11 +54,46 @@ Every poll writes and flushes one JSON object to stdout. The default is a single
 chatvault-mcp vision --once --show-text
 ```
 
+## Offline reconciliation
+
+Use two local UTF-8 JSONL files from the same account. This mode needs no macOS helper, screen permission or configured archive. It never loads account data, saves state or imports messages. Protect both files as private transcripts. Archive contact filters do not apply.
+
+```sh
+chatvault-mcp vision --reconcile perceived.jsonl existing.jsonl
+```
+
+`perceived.jsonl` contains one observation per line. For captured messages, take each message's `sender`, `text` and `confidence` from a private `--show-text` poll, copy the poll's `observed_at` and supply the correct `session` yourself. Redacted polls lack the text required for comparison.
+
+```jsonl
+{"session":"sample","sender":"peer","text":"Ready?","observed_at":1001,"confidence":0.93}
+{"session":"sample","sender":"peer","text":"Ready?","observed_at":1002,"confidence":0.89}
+{"session":"sample","sender":"self","text":"Yes","observed_at":1003,"confidence":0.61}
+{"session":"sample","sender":"peer","text":"Room 3","observed_at":1004,"confidence":0.9}
+```
+
+`existing.jsonl` contains one snapshot message per line. Use the same session labels in both files. Repeated identical rows count once. Reusing a `message_id` for different rows within one session invalidates the snapshot.
+
+```jsonl
+{"session":"sample","message_id":"m1","sender":"peer","text":"ready?","timestamp":1000}
+{"session":"sample","message_id":"m2","sender":"peer","text":"Room 8","timestamp":1004}
+```
+
+Supply exactly the fields shown. Use nonblank strings, `peer` or `self` for sender, nonnegative Unix seconds for times and a number from 0 to 1 for confidence. Each file may be empty and must be a regular file without symlinks, at most 8 MiB and 10,000 lines. Invalid or unreadable input returns `invalid_perceived` or `invalid_existing` with exit code 1 and no partial results.
+
+The single JSON object has `schema_version: 1`, `status: preview`, `counts` and `candidates` in perceived file order. Each candidate includes its one-based `perceived_line`, OCR `confidence` and `low_confidence` (below 0.75). Review flagged rows even when matched. Text, hashes and identifiers stay out of the output.
+
+Within each session, observations are processed by time, breaking ties by input order. The example produces one of each status in this priority order.
+
+- `matched` links to the nearest unused `existing_line` with the same sender and normalized text within ±300 seconds.
+- `duplicate` points via `duplicate_of` to a prior matched or new perceived line with the same sender and normalized text within 300 seconds. Repeated short replies can be mistaken for duplicates.
+- `conflict` points to the first `existing_line` with the same sender and exact timestamp but different text. Observation times can differ from send times, so this flags a possible discrepancy only.
+- `new` means none of the above applied.
+
 ## Privacy and limits
 
 ScreenCaptureKit captures a window in memory. The helper crops it before Vision recognition (Simplified Chinese and English). Default mode passes per-process tokens for matching instead of OCR text through the private pipe. The CLI omits tokens, hashes, images and titles. No screenshots or transcript are saved. A private compiled helper and an empty advisory lock live under `~/Library/Caches/chatvault-mcp/vision/`. Watch history is in memory and starts fresh on every invocation. No update check or network service is used.
 
-The command does not backfill history, identify group members, decode media or merge anything into the archive. A dark theme, timestamps, cards, images and quotes may cause false detections. The Python [reconciliation module](../src/chatvault_mcp/vision/reconcile.py) can match caller-supplied database rows separately. The CLI has no such input and adds no MCP tools.
+The command does not backfill history, identify group members, decode media or merge anything into the archive. A dark theme, timestamps, cards, images and quotes may cause false detections. Only the offline preview compares explicit files. Neither mode adds MCP tools.
 
 ## Diagnostics
 

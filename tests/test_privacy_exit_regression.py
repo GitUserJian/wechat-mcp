@@ -345,7 +345,7 @@ NON_READ_CLI_COMMANDS: Dict[str, str] = {
     "setup": "onboarding wizard",
     "sync": "live WeChat DB sync",
     "upgrade": "package upgrade check",
-    "vision": "local screen OCR outside the archive, redacted by default (see test_vision_cli)",
+    "vision": "local OCR or metadata-only preview of explicit JSONL files, no archive access (see test_vision_cli)",
     "workflow approve": "local workflow decision",
     "workflow compensate": "local compensation preview from an applied ledger record",
     "workflow dry-run": "local workflow export preview",

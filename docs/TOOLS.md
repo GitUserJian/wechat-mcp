@@ -225,6 +225,7 @@ The standard stdio server advertises resources and prompts separately from tools
 
 Global flags include `--version`, `-c`/`--config FILE` and `-v`/`--verbose`.
 
+  - `chatvault-mcp vision --reconcile PERCEIVED EXISTING` previews [two local JSONL files](VISION_FALLBACK.md#offline-reconciliation) by session. It reports line references and OCR confidence without capturing the screen or accessing the archive.
   - `chatvault-mcp sync --watch --superagent-rules FILE` enables [local watch triage](CONFIG.md#superagent-watch-triage). The first successful snapshot sets the starting point. Later alerts go to a private SQLite file. Only counts appear in the terminal.
   - `chatvault-mcp triage [INPUT_FILE] [--rules FILE] [--state-file FILE] [--stats]` reads [offline JSONL](LOCAL_TRIAGE.md) and writes metadata-only alerts to stdout. Both commands use the same rules. Neither adds an MCP tool.
   - `chatvault-mcp workflow --rules FILE [--workspace DIR] compensate ID` creates a [local compensation preview](WORKFLOW.md#reverse-an-applied-change) for an applied CSV or JSONL change. Use the new ID for `dry-run`, `approve` or `reject`, and `execute`. Only an approved, current proposal can append a row. Workflow commands are CLI-only.

@@ -13,7 +13,7 @@ In default mode, each text box gets a process-local HMAC token. Equal-length str
 - [runtime.py](../src/chatvault_mcp/vision/runtime.py) compiles the bundled source on demand, holds a single-process advisory lock across the whole watch and consumes the native stream.
 - [ocr.py](../src/chatvault_mcp/vision/ocr.py) groups same-side boxes into rows and combines adjacent rows using their line heights. The previous suffix and current prefix determine the overlap.
 - [pipeline.py](../src/chatvault_mcp/vision/pipeline.py) shares frame reconciliation between the native stream and injected test adapters. The CLI never passes a state path.
-- [reconcile.py](../src/chatvault_mcp/vision/reconcile.py) supports DB-first matching for callers that already have trusted rows and plaintext observations. Sender, normalized content and a five-minute observation window are heuristics. The CLI only uses the no-database path.
+- [reconcile.py](../src/chatvault_mcp/vision/reconcile.py) supports DB-first matching for callers that already have trusted rows and plaintext observations. Sender, normalized content and a five-minute observation window are heuristics. Live capture passes no database rows. The [offline preview](../src/chatvault_mcp/vision/preview.py) groups explicit JSONL rows by session and reports line references.
 
 ## Verification
 
