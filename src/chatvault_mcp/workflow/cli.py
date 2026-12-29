@@ -145,6 +145,15 @@ def reject(options, proposal_id, approver):
 @workflow.command()
 @click.argument("proposal_id")
 @click.pass_obj
+def compensate(options, proposal_id):
+    """Propose reversing an applied export. Requires separate approval and execution."""
+    with workspace(*options, write=True) as runner:
+        return runner.compensate(proposal_id)
+
+
+@workflow.command()
+@click.argument("proposal_id")
+@click.pass_obj
 def execute(options, proposal_id):
     """Publish one approved proposal or resume an interrupted export."""
     with workspace(*options, write=True) as runner:

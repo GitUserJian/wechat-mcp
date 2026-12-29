@@ -39,6 +39,23 @@ run_workflow reject "$packing" --approver reviewer_b
 
 To exercise CSV in a fresh workspace, use `approve` followed by `execute` for the packing ID in place of the rejection. The output is `packing.csv`. A rejected ID stays closed, including after input replay. All successful commands print JSON. Errors exit nonzero.
 
+## Reverse an applied change
+
+After the order example, run `compensate` with the **applied** ID. It saves a new preview with the exact inverse diff. Review the new ID before approving it.
+
+```sh
+run_workflow compensate "$order"
+undo='prop-7b3e6e3cfaace166e85b0f25'
+run_workflow dry-run "$undo"
+run_workflow approve "$undo" --approver reviewer_b
+run_workflow execute "$undo"
+run_workflow show "$order"
+```
+
+The original approval does not carry over. Execution appends revision 3 with the original values (300, blue, quote version 3). Revision 2, its receipt, message evidence and approval history remain intact. The new proposal's `operation` evidence points to the original ID and proposal digest. Messages cannot revise or cancel a compensation. Use `reject` to close it.
+
+The target must still match the applied revision and all its fields, and the export must match the ledger. The runner checks at proposal creation, approval, dry-run and execution. A later revision fails even if the values have changed back. Reject any stale preview or approval and review the latest change separately. Repeating `compensate` returns the same decision for an applied or rejected compensation. Retrying `execute` never appends another copy.
+
 ## Configure and evaluate
 
 Pass `--rules FILE` and optionally `--workspace DIR` **before** the subcommand. The default workspace is `.chatvault-workflow` beside the rules. Use a dedicated directory per account and ruleset. ChatVault restricts directory and file permissions on POSIX. Keep rules, inputs and workspace outside version control.
@@ -76,6 +93,6 @@ chatvault-mcp --config archive.json workflow --rules rules.json --workspace revi
 * `dry-run ID` checks preconditions and previews a pending row without approving or writing it. `approve` accepts a preview. `reject` closes a preview or revokes an unexecuted approval. A correction also invalidates an earlier approval and requires fresh review. A cancellation closes the prior proposal. A `needs_clarification` notice cannot execute and leaves any earlier pending change in place. Reject that change if it should be withdrawn.
 * `execute ID` checks approval, policy, expected revision, before values and the previous export. Each row contains the proposal ID, target, resulting revision and full new state. CSV has a header and the union of fields configured for that adapter. Later changes use the last applied state. Re-executing an applied ID returns its receipt without rewriting the export.
 * Writers share a workspace lock. The runner saves an execution marker in `ledger.json` before atomically replacing the export. If interrupted, find `interrupted: true` in `list` and retry **the same ID**. It can finish from the exact previous file or acknowledge the exact new file. Other mutations wait for recovery. If an export diverges, preserve the files and reconcile against a trusted backup. Never edit the ledger or delete the lock to force a retry.
-* This is a small local queue. The ledger and exports are read and rewritten as whole files. Avoid external writers. There is no CLI rollback, remote delivery guarantee or background watcher. Use a new approved correction for an applied order. Future ERP, Excel, Calendar or MCP integrations should implement the [adapter contract](../src/chatvault_mcp/workflow/adapters.py) with destination-specific idempotency and reconciliation. The local file recovery check only applies to these byte-for-byte exports.
+* This is a small local queue. The ledger and exports are read and rewritten as whole files. Avoid external writers. Compensation only appends a local correction. It cannot reverse downstream actions taken from an earlier export. Future ERP, Excel, Calendar or MCP integrations should implement the [adapter contract](../src/chatvault_mcp/workflow/adapters.py) with destination-specific idempotency and reconciliation. The local file recovery check only applies to these byte-for-byte exports.
 
 See the [original spike](WORKFLOW_SPIKE.md) for parser examples and the in-memory rollback model.

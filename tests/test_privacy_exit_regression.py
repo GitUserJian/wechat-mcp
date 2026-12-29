@@ -347,6 +347,7 @@ NON_READ_CLI_COMMANDS: Dict[str, str] = {
     "upgrade": "package upgrade check",
     "vision": "local screen OCR outside the archive, redacted by default (see test_vision_cli)",
     "workflow approve": "local workflow decision",
+    "workflow compensate": "local compensation preview from an applied ledger record",
     "workflow dry-run": "local workflow export preview",
     "workflow execute": "approved local workflow export",
     "workflow list": "local workflow ledger list",

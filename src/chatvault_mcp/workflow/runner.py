@@ -33,6 +33,7 @@ from chatvault_mcp.workflow.ledger import (
     LedgerRecord,
     record_projection,
 )
+from chatvault_mcp.workflow.model import ActionProposal, seal_proposal
 from chatvault_mcp.workflow.parser import ProposalBook, message_evidence
 from chatvault_mcp.workflow.policy import WorkflowPolicy
 from chatvault_mcp.workflow.sources import Event, Rules, digest
@@ -99,6 +100,9 @@ class Runner:
             proposal = record.proposal
             if key != proposal.proposal_id or proposal.adapter not in self.adapters:
                 raise LedgerError("Invalid proposal identity.")
+            source = proposal.evidence[0]
+            if source.kind == "operation" and proposal != self._compensation(source.ref_id):
+                raise LedgerError("Invalid compensation binding.")
             if record.state in (ExecutionState.APPROVED, ExecutionState.APPLIED):
                 policy.validate_approver(record.approver)
                 if (key, record.approver) not in approvals:
@@ -120,12 +124,14 @@ class Runner:
 
     def evaluate(self, events: Iterable[Event]) -> dict:
         self._check_idle()
+        seen = {
+            r.proposal.evidence[0].ref_id: r for r in self.by_id.values() if r.proposal.evidence[0].kind == "message"
+        }
         book = ProposalBook(
             record.proposal
-            for record in self.by_id.values()
+            for record in seen.values()
             if record.state in (ExecutionState.PREVIEW, ExecutionState.APPROVED)
         )
-        seen = {r.proposal.evidence[0].ref_id: r for r in self.by_id.values()}
         matched = {}
         scanned = duplicates = 0
         for event in events:
@@ -188,11 +194,54 @@ class Runner:
             "audit": [e for e in self.ledger.audit_log() if e["proposal_id"] == key],
         }
 
+    def _compensation(self, key: str) -> ActionProposal:
+        record = self.by_id.get(key)
+        if (
+            record is None
+            or record.state != ExecutionState.APPLIED
+            or record.receipt.get("adapter") != record.proposal.adapter
+        ):
+            raise LedgerError("Compensation requires an applied proposal with a matching receipt.")
+        original = record.proposal
+        return seal_proposal(
+            {
+                "intent": original.intent,
+                "adapter": original.adapter,
+                "target": original.target,
+                "summary": f"Compensate {key} on {original.target}",
+                "preconditions": {
+                    "expected_revision": original.preconditions.expected_revision + 1,
+                    "expected_fields": original.post_state,
+                },
+                "pre_state": original.post_state,
+                "post_state": original.pre_state,
+                "diff": [{"field": c.field, "before": c.after, "after": c.before} for c in original.diff],
+                "evidence": [{"kind": "operation", "ref_id": key, "sha256": record.request_hash}],
+                "confidence": original.confidence,
+            }
+        )
+
+    def compensate(self, key: str) -> dict:
+        self._check_idle()
+        proposal = self._compensation(key)
+        existing = self.by_id.get(proposal.proposal_id)
+        if existing is None or existing.state in (ExecutionState.PREVIEW, ExecutionState.APPROVED):
+            self.adapters[proposal.adapter].check(proposal, recovering=False)
+        self.by_id[proposal.proposal_id] = self.ledger.preview(proposal, proposal.proposal_id)
+        return self.show(proposal.proposal_id)
+
     def decide(self, key: str, actor: str, *, reject: bool) -> dict:
         self._check_idle()
         if reject:
             self.ledger.reject(key, actor)
         else:
+            record = self.by_id.get(key)
+            if (
+                record
+                and record.state in (ExecutionState.PREVIEW, ExecutionState.APPROVED)
+                and record.proposal.evidence[0].kind == "operation"
+            ):
+                self.adapters[record.proposal.adapter].check(record.proposal, recovering=False)
             self.ledger.approve(key, actor)
         return self.show(key)
 

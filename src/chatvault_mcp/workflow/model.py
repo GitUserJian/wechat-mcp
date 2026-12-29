@@ -54,11 +54,11 @@ def _check_state_fields(values: dict[str, Any], label: str) -> None:
 
 
 class EvidenceRef(BaseModel):
-    """Reference to a source message or file; raw message bodies are never required."""
+    """Reference to a message, file or applied operation without raw message bodies."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    kind: Literal["message", "file"]
+    kind: Literal["message", "file", "operation"]
     ref_id: str = Field(min_length=1, max_length=128)
     session: str | None = Field(default=None, max_length=128)
     sender: str | None = Field(default=None, max_length=128)

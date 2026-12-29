@@ -106,6 +106,82 @@ def test_examples_approval_gate_and_replay(work):
     assert not (work / "packing.csv").exists()
 
 
+def test_compensation_requires_new_approval_and_preserves_history(work):
+    key = evaluate(*EVENTS[:2])["proposals"][-1]["proposal_id"]
+    invoke("approve", key, *APPROVER)
+    invoke("compensate", key, error="applied")
+    original = invoke("execute", key)
+    output = work / "orders.jsonl"
+    first = output.read_bytes()
+    reverse = invoke("compensate", key)
+    undo = reverse["proposal_id"]
+    assert undo != key and reverse["state"] == "preview" and reverse["approver"] is None
+    assert reverse["evidence"][0]["kind"] == "operation" and reverse["evidence"][0]["ref_id"] == key
+    assert reverse["pre_state"] == original["post_state"]
+    assert reverse["post_state"] == original["pre_state"]
+    assert reverse["preconditions"] == {"expected_revision": 2, "expected_fields": original["post_state"]}
+    assert invoke("compensate", key) == reverse
+    assert evaluate(*EVENTS[:2])["proposals"][-1]["proposal_id"] == key
+    invoke("execute", undo, error="approval required")
+    invoke("approve", undo, "--approver", "other", error="approver_not_allowed")
+    row = invoke("dry-run", undo)["would_write"]
+    assert row == {"proposal_id": undo, "target": original["target"], "revision": 3, **original["pre_state"]}
+    invoke("approve", undo, "--approver", "reviewer_b")
+    assert output.read_bytes() == first
+    applied = invoke("execute", undo)
+    assert applied["state"] == "applied" and applied["approver"] == "reviewer_b"
+    assert invoke("compensate", key) == invoke("execute", undo) == applied
+    assert invoke("show", key) == original
+    assert output.read_bytes().startswith(first)
+    assert json.loads(output.read_bytes()[len(first) :]) == row
+    for private in ("buyer_a", "sample-sales", "还是昨天", "修正"):
+        assert private not in str(applied) and private not in (work / "ledger.json").read_text(encoding="utf-8")
+
+
+def test_compensation_rejection_is_final_and_checks_export(work):
+    key = evaluate(EVENTS[2])["proposals"][0]["proposal_id"]
+    invoke("approve", key, *APPROVER)
+    invoke("execute", key)
+    output = work / "packing.csv"
+    first = output.read_bytes()
+    output.write_bytes(b"external edit")
+    invoke("compensate", key, error="differs")
+    assert len(invoke("list")["proposals"]) == 1
+    output.write_bytes(first)
+    undo = invoke("compensate", key)["proposal_id"]
+    invoke("approve", undo, *APPROVER)
+    rejected = invoke("reject", undo, *APPROVER)
+    assert rejected["state"] == "rejected" and invoke("compensate", key) == rejected
+    invoke("approve", undo, *APPROVER, error="rejected")
+    invoke("execute", undo, error="rejected")
+    assert output.read_bytes() == first
+
+
+@pytest.mark.parametrize("stage", ["before_preview", "before_approval", "before_execute"])
+def test_compensation_refuses_stale_revision_even_if_values_match(work, stage):
+    key = evaluate(EVENTS[2])["proposals"][0]["proposal_id"]
+    invoke("approve", key, *APPROVER)
+    invoke("execute", key)
+    if stage != "before_preview":
+        undo = invoke("compensate", key)["proposal_id"]
+        if stage == "before_execute":
+            invoke("approve", undo, *APPROVER)
+    for quantity in (100, 80):
+        event = dict(EVENTS[2], message_id=f"next-{quantity}", text=f"PK-02 数量改成{quantity}件")
+        change = evaluate(event)["proposals"][0]["proposal_id"]
+        invoke("approve", change, *APPROVER)
+        invoke("execute", change)
+    files = [work / "ledger.json", work / "packing.csv"]
+    before = [path.read_bytes() for path in files]
+    invoke("compensate", key, error="stale")
+    if stage != "before_preview":
+        invoke("approve", undo, *APPROVER, error="stale")
+    if stage == "before_execute":
+        invoke("dry-run", undo, error="stale")
+        invoke("execute", undo, error="stale")
+    assert [path.read_bytes() for path in files] == before
+
+
 def test_correction_cancellation_and_ambiguity_across_invocations(work):
     original = evaluate(EVENTS[0])["proposals"][0]["proposal_id"]
     invoke("approve", original, *APPROVER)

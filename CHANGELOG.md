@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- [Workflow compensation](docs/WORKFLOW.md#reverse-an-applied-change) (#65). `workflow compensate ID` proposes an inverse CSV or JSONL change for fresh approval. Execution rejects stale revisions and appends a new row while retaining the original receipt and evidence.
+
 ## [0.11.0] - 2026-12-28
 
 ### Added
