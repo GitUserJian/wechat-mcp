@@ -91,6 +91,19 @@ The default package keeps every feature; no extra installation is required. Dail
 - **仓库内检查**：`tests/test_sanitization.py` 会扫描已跟踪的文本文件，检查个人 `wxid`、真实群号、开发者主目录路径、私钥/令牌、二进制数据库、配置模板和 `.gitignore` 规则；公开文案的商标中性另有测试保护。
 - **漏洞报告**：安全漏洞按 [SECURITY.md](../SECURITY.md) 通过 GitHub Security Advisory 私下提交，不要先开公开 issue。
 
+### Shadow bootstrap feedback
+
+遇到 `Shadow bootstrap failed [code]` 时，只填下面四项。原样保留方括号和实际诊断码，旧版没有诊断码时填 `unavailable`。请保持 SIP 等系统保护开启，不要附上原始调试输出、日志、密钥、账号标识或路径。
+
+Share only these four fields. Copy the bracketed code exactly, or write `unavailable` if none appeared. Keep macOS protections enabled. Omit debugger output, logs, keys, account identifiers and paths.
+
+```text
+Diagnostic code: [code]
+ChatVault MCP: <version>
+WeChat: <version> (<build>)
+macOS: <version>
+```
+
 ## 商标与非关联声明 · Trademark and independence
 
 微信、WeChat、Weixin 等名称与标识归腾讯及其关联公司所有。ChatVault MCP 是独立开源项目（非官方），与腾讯公司、微信团队没有雇佣、赞助、授权或背书关系；使用这些名称仅用于说明兼容的本地数据来源。

@@ -152,6 +152,24 @@
           "notes": "历史未记录。"
         }
       }
+    },
+    {
+      "platform": "macos",
+      "platform_version": "27.3.1",
+      "wechat_version": "4.2.1",
+      "wechat_build": "270692",
+      "methods": {
+        "shadow": {
+          "status": "unverified",
+          "checked_at": null,
+          "chatvault_version": null,
+          "verified_dbs": null,
+          "total_dbs": null,
+          "duration_seconds": null,
+          "error_code": null,
+          "notes": "#46：未出现登录窗口。等待报告者提供新版提示中方括号内的诊断码和当前微信版本。"
+        }
+      }
     }
   ]
 }

@@ -2,6 +2,8 @@
 
 每次微信桌面端版本或 build 变化，先确认「取钥是否仍可用」。维护者只运行检查脚本并读取 JSON，不需要做逆向；矩阵文件是 [`docs/key-compatibility.json`](key-compatibility.json)，schema 为 `chatvault.key-compatibility.v1`。
 
+遇到 `Shadow bootstrap failed [code]` 时，请使用[安全反馈模板](SAFETY.md#shadow-bootstrap-feedback)。请保持系统保护开启，不要上传日志。
+
 ## 快速检查：`status`
 
 `status` 只读检测当前系统版本、微信版本与 build、仓库内 chatvault-mcp 版本，并在矩阵中按 `(platform, platform_version, wechat_version, wechat_build)` 查询已验证的方法：系统版本精确匹配优先；历史记录中 `platform_version` 为 `null` 时可作为兼容回退；其他系统版本不会误报为 `verified`。微信版本来源：macOS 读取 `WeChat.app/Contents/Info.plist`；Windows 读取 `Weixin.exe` 的文件版本（默认 `C:\Program Files\Tencent\Weixin\Weixin.exe`，`--wechat-app` 可指向 exe、安装目录或版本目录，版本与 build 均记录为该文件版本）；Linux 等没有稳定版本元数据的平台可用 `--wechat-version` / `--wechat-build` 声明。它不会附加进程或真正取钥，也不读取聊天内容。
@@ -51,6 +53,10 @@ python tools/key_compat.py check --method vm --wechat-version <版本> --wechat-
 
 以下内容与 [`key-compatibility.json`](key-compatibility.json) 一致（由测试校验）；`checked_at` 使用本地日期，`checked_at`、`chatvault_version` 或计数为 `-` 表示历史记录中未记录，不作补造。
 
+### 实测与历史记录
+
+只有标为 `pass` 的方法已通过验证。macOS 上的两次 `lldb` 验证分别对应 4.2.2 (270861) 和 4.2.1 (270604)，均不能证明 4.2.1 (270692) 的 `shadow` 可用。
+
 | 平台 / 系统版本 | 微信版本 (build) | 方法 | 状态 | checked_at | chatvault | verified/total | 说明 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | macOS 27.3.1 | 4.2.2 (270861) | `lldb` | pass | 2026-12-27 | 0.9.2 | 22/25 | 隔离全新配置 HMAC 22/22、核心库同步 7/7；另外 3 个未打开库无密钥。 |
@@ -65,6 +71,16 @@ python tools/key_compat.py check --method vm --wechat-version <版本> --wechat-
 | macOS（版本未记录） | 4.2.1 (270604) | `lldb` | pass | 2026-12-13 | - | 19/19 | 历史记录：lldb 已成功；docs/PROGRESS.md 记录 2026-12-13 在 4.2.1 (270604) 上提取并 HMAC 验证全部 19 个 SQLCipher 数据库；chatvault 版本未记录。 |
 | macOS（版本未记录） | 4.2.1 (270604) | `vm` | unverified | - | - | - | 历史未记录。 |
 | macOS（版本未记录） | 4.2.1 (270604) | `shadow` | unverified | - | - | - | 历史未记录。 |
+
+### 待核实的用户报告
+
+| 平台 / 系统版本 | 微信版本 (build) | 方法 | 状态 | checked_at | chatvault | verified/total | 说明 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| macOS 27.3.1 | 4.2.1 (270692) | `shadow` | unverified | - | - | - | #46：未出现登录窗口。等待报告者提供新版提示中方括号内的诊断码和当前微信版本。 |
+
+[#46](https://github.com/Popcornnnnnnnn/chatvault-mcp/issues/46) 报告者使用的是 v0.7.0。旧版警告不足以确认是系统权限问题。新版改进了诊断提示，故障原因仍待确认。
+
+诊断码只用于排查。将此行改为 `pass` 需要在相同 macOS 版本、微信版本和 build 上取得经授权的 `shadow` 真机验证结果，满足上文的 Page 1 HMAC 判定条件，并记录验证日期、ChatVault 版本和脱敏计数。
 
 ## 结果边界
 
