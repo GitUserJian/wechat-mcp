@@ -23,6 +23,7 @@ Start with the demo before connecting an account. The [changelog](../CHANGELOG.m
 
 ## 开发与维护 · Development
 
+- [macOS 离线演示包与首次启动检查 / macOS demo app and first-launch check](../desktop/README.md)
 - [MCP and REST reference](TOOLS.md) · [Configuration](CONFIG.md) · [Architecture](ARCHITECTURE.md)
 - [Contributing](../CONTRIBUTING.md) · [Safety and scope](SAFETY.md) · [Acceptance checks](ACCEPTANCE.md) · [Progress](PROGRESS.md) · [Roadmap](ROADMAP.md)
 

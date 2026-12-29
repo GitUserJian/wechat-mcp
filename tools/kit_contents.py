@@ -43,6 +43,7 @@ ROOT_FILES = frozenset(
         "server.json",
         "uv.lock",
         "desktop/Package.swift",
+        "desktop/README.md",
         "companion/Package.swift",
     }
 )

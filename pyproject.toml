@@ -82,6 +82,7 @@ include = [
     "/companion/Package.swift",
     "/companion/Sources",
     "/desktop/Package.swift",
+    "/desktop/README.md",
     "/desktop/Sources",
     "/desktop/Tests",
     "/desktop/Fixtures",

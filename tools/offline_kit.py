@@ -18,6 +18,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from tools import demo_bundle
 from tools.kit_contents import (
     GATES,
     NATIVE,
@@ -183,10 +184,12 @@ def package(work: Path, uv: str, env: dict, source: Path, members: set[str], ver
     return unpacked
 
 
-def native(work: Path, source: Path, env: dict, isolated: bool) -> str:
+def native(work: Path, source: Path, env: dict, isolated: bool, *, demo: bool = False) -> str:
     tools = run("Identify Swift", [SWIFT, "--version"], source, env).decode()
     compiler = re.search(r"Swift version ([0-9.]+)", tools)
     check(compiler is not None, "Missing Swift version")
+    if demo:
+        sdk = run("Identify macOS SDK", ["/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-version"], source, env)
     for component, name in zip(("companion", "desktop"), NATIVE, strict=True):
         package = source / component
         check(
@@ -208,12 +211,22 @@ def native(work: Path, source: Path, env: dict, isolated: bool) -> str:
         ]
         if isolated:
             command.extend(["--disable-sandbox", "-Xswiftc", "-Xfrontend", "-Xswiftc", "-disable-sandbox"])
-        result = run(f"Compile and check {name}", command, source, env)
         if component == "desktop":
+            # XCTest may require a newer deployment target than the app.
+            result = run(f"Compile and check {name}", command, source, env)
             check(re.search(rb"Executed [1-9][0-9]* tests?, with 0 failures", result), "No desktop test evidence")
+        if demo:
+            command[1] = "build"
+            for flag in ("-platform_version", "macos", "13.0", sdk.decode().strip()):
+                command.extend(["-Xlinker", flag])
+        if demo or component == "companion":
+            run(f"Build {name}", command, source, env)
         target = work / "kit" / name
         shutil.copyfile(scratch / "release" / name, target)
         target.chmod(0o700)
+        if demo:
+            info = run(f"Verify {name} SDK", ["/usr/bin/vtool", "-show-build", target], source, env)
+            check(re.search(rb"(?m)^\s*sdk\s+" + re.escape(sdk.strip()) + rb"$", info), "Unexpected SDK")
     return compiler.group(1)
 
 
@@ -247,10 +260,17 @@ def store(folder: Path, output: Path, report: dict) -> str:
     return sha
 
 
-def build(output: Path | None, isolated: bool = False) -> dict:
+def build(output: Path | None, isolated: bool = False, *, demo: bool = False) -> dict:
     check(sys.platform == "darwin", "A local macOS build host is required")
     uv = shutil.which("uv")
     check(uv is not None, "Install uv separately and prefill the offline cache")
+    if demo:
+        managed = subprocess.check_output([uv, "--offline", "python", "dir"], text=True, timeout=10)
+        check(
+            sys.version_info[:2] == (3, 13)
+            and Path(sys.executable).resolve().is_relative_to(Path(managed.strip()).resolve()),
+            "Run the demo builder with uv-managed CPython 3.13",
+        )
     commit = revision()
     if output is not None:
         check(not os.path.lexists(output) and output.parent.is_dir(), "Choose a new directory under an existing parent")
@@ -265,7 +285,7 @@ def build(output: Path | None, isolated: bool = False) -> dict:
         version = version_of(source)
         env = environment(work, uv)
         unpacked = package(work, uv, env, source, members, version)
-        swift = native(work, unpacked, env, isolated)
+        swift = native(work, unpacked, env, isolated, demo=demo)
         kit = work / "kit"
         files = inventory(kit, version)
         result = run(
@@ -300,6 +320,18 @@ def build(output: Path | None, isolated: bool = False) -> dict:
             "gates": GATES,
             "checks": checks,
         }
+        if demo:
+            store(kit, work / "verified", report)
+            entry = demo_bundle.assemble(work, unpacked, version)
+            result = json.loads(run("Check the bundled desktop offline", [entry, "--check"], work, env))
+            check(
+                result["state"] == "first_launch_passed" and result["version"] == version and revision() == commit,
+                "Unexpected first launch result",
+            )
+            if output is not None:
+                output.mkdir(mode=0o700)
+                shutil.copytree(work / demo_bundle.APP, output / demo_bundle.APP)
+            return {**result, "commit": commit, "saved": output is not None, "gates": GATES}
         sha = store(kit, output or work / "verified", report)
         return {"state": report["state"], "commit": commit, "sha256": sha, "saved": output is not None, "gates": GATES}
 
@@ -307,13 +339,14 @@ def build(output: Path | None, isolated: bool = False) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(required=True, dest="operation")
-    create = commands.add_parser("build", help="Check an isolated kit. By default discard all products.")
-    create.add_argument("--output", type=Path, help="Keep a new private local development kit.")
-    create.add_argument(
-        "--already-isolated",
-        action="store_true",
-        help="Use only in an existing outer macOS sandbox that prevents nested Swift sandboxing.",
-    )
+    for name, description in (("build", "Check an isolated kit."), ("demo", "Build and check the macOS demo app.")):
+        create = commands.add_parser(name, help=description)
+        create.add_argument("--output", type=Path, help="Save in a new private directory. Discard by default.")
+        create.add_argument(
+            "--already-isolated",
+            action="store_true",
+            help="Use only in an existing outer macOS sandbox that prevents nested Swift sandboxing.",
+        )
     dist = commands.add_parser("check-dist", help="Compare a built sdist and wheel with the current Git commit.")
     dist.add_argument("folder", type=Path)
     verify = commands.add_parser("check", help="Read back files against an independently retained report digest.")
@@ -321,8 +354,8 @@ def main() -> None:
     verify.add_argument("--sha256", required=True)
     args = parser.parse_args()
     try:
-        if args.operation == "build":
-            result = build(args.output, args.already_isolated)
+        if args.operation in ("build", "demo"):
+            result = build(args.output, args.already_isolated, demo=args.operation == "demo")
         elif args.operation == "check-dist":
             with tempfile.TemporaryDirectory() as temp:
                 work = Path(temp)

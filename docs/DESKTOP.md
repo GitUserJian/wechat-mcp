@@ -4,6 +4,8 @@ Use the independent macOS window to edit reply rules, test a message, compare gr
 
 ## Try the demo
 
+For a disposable app with its own runtime and sample workspaces, [build and check ChatVault Demo](../desktop/README.md). The steps below build the individual programs for development.
+
 Use a source checkout or source archive with the Python package installed, macOS 13 or later and a Swift toolchain with the macOS SDK. The wheel supplies the Python backend and silent sample. Build the two dependency-free Swift executables separately. Keep both in an owner-controlled directory. All examples below use the same shell.
 
 ```sh
