@@ -44,7 +44,7 @@ except ImportError:  # pragma: no cover - optional [media] extra
     pilk = None  # type: ignore[assignment]
 import pytest
 
-from tests.conftest import TEST_API_TOKEN, authenticated_api_client
+from tests.conftest import TEST_API_TOKEN, assert_windows_watcher_idle, authenticated_api_client
 from tests.fixtures.crypto_generator import generate_synthetic_encrypted_db
 from chatvault_mcp import private_files
 from chatvault_mcp.api.server import create_api_app
@@ -937,7 +937,8 @@ def test_kqueue_watcher_cloexec_delete_purge_and_concurrent_close(tmp_path: Path
 
         watcher.watch_file(f1, VnodeFlags.NOTE_WRITE | VnodeFlags.NOTE_DELETE)
         for fd in watcher.handles.values():
-            assert os.get_inheritable(fd) is False
+            inheritable = os.get_handle_inheritable if sys.platform == "win32" else os.get_inheritable
+            assert inheritable(fd) is False
 
         # Deletion purges path from watches & _last_event_time
         f1.unlink()
@@ -945,6 +946,11 @@ def test_kqueue_watcher_cloexec_delete_purge_and_concurrent_close(tmp_path: Path
         assert ev is not None
         assert f1.resolve() not in watcher.watches
         assert f1.resolve() not in watcher._last_event_time
+
+        if watcher.backend_name == "windows":
+            # Manual dispatch above does not consume the OS directory notification.
+            assert watcher.wait(timeout=1.0)
+            assert_windows_watcher_idle(watcher)
 
         # Concurrent close while wait() is blocking returns False cleanly
         def close_soon():
@@ -967,6 +973,8 @@ def test_kqueue_watcher_cloexec_delete_purge_and_concurrent_close(tmp_path: Path
     with VnodeWatch(tmp_path, auto_rescan=True, debounce_interval_ms=0.0) as awatcher:
         if awatcher._queue is not None:
             assert target_db.resolve() in awatcher.handles
+            if awatcher.backend_name == "windows":
+                assert_windows_watcher_idle(awatcher)
             old_inode = target_db.stat().st_ino
             staged = tmp_path / "message_0.db.tmp"
             staged.write_bytes(b"v2-replaced")
@@ -976,6 +984,8 @@ def test_kqueue_watcher_cloexec_delete_purge_and_concurrent_close(tmp_path: Path
             assert target_db.resolve() in awatcher.watches
             assert target_db.resolve() in awatcher.handles
 
+            if awatcher.backend_name == "windows":
+                assert_windows_watcher_idle(awatcher)
             # Subsequent write on new inode is still detected
             with target_db.open("ab") as fh:
                 fh.write(b"-more")

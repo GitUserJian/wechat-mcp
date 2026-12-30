@@ -1919,8 +1919,9 @@ def run_sync_watch(
     status_file: Optional[Path] = None,
     stop_event: Optional[threading.Event] = None,
     on_cycle: Optional[Callable[[SyncSummary, str], None]] = None,
+    on_idle: Optional[Callable[[], None]] = None,
 ) -> SyncSummary:
-    """Run continuous native-watch (kqueue/inotify) incremental sync with fallback sweeps."""
+    """Run continuous native-watch incremental sync with fallback sweeps."""
     from chatvault_mcp.watcher.factory import create_watcher
 
     def _safe_write_status(summary: SyncSummary, cli_exit: Optional[int] = None) -> None:
@@ -2008,14 +2009,16 @@ def run_sync_watch(
                     # core-only sync here would leave them stale until the full sweep.
                     cycle_summary = manager.sync_all(force=False, failure_cooldown_seconds=30.0)
                 last_fallback_ts = time.monotonic()
-                if cycle_summary is not None and (
-                    cycle_summary.synced > 0 or changed or (due_fallback and cycle_summary.failed > 0)
+                if cycle_summary is not None and (cycle_summary.synced or cycle_summary.failed):
+                    last_summary = cycle_summary
+                    _safe_write_status(cycle_summary)
+                if on_cycle is not None and cycle_summary is not None and (
+                    cycle_summary.synced or changed or (cycle_summary.failed and cycle_summary.source_busy)
                 ):
-                    if cycle_summary.synced > 0 or cycle_summary.failed > 0:
-                        last_summary = cycle_summary
-                        _safe_write_status(cycle_summary)
-                    if on_cycle is not None and (cycle_summary.synced > 0 or changed or cycle_summary.source_busy):
-                        on_cycle(cycle_summary, "incremental" if changed else "fallback_core")
+                    on_cycle(cycle_summary, "incremental" if changed else "fallback_core")
+                elif due_fallback and on_idle is not None:
+                    # Attachment bytes may arrive without another database write.
+                    on_idle()
             except Exception as exc:
                 logger.warning("Sync watcher cycle error (%s); retrying", type(exc).__name__)
                 _safe_write_status(last_summary, cli_exit=1)

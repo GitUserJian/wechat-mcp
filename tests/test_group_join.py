@@ -428,6 +428,119 @@ def test_watcher_scans_allowlisted_images_once_and_marks_done(tmp_path):
     assert len(runner.calls) == 1
 
 
+@pytest.mark.parametrize("delay", [5, 61])
+@pytest.mark.parametrize("missing_page", [False, True])
+def test_late_image_survives_restart_without_replaying_newer_images(
+    tmp_path, monkeypatch, delay, missing_page
+):
+    now = int(time.time())
+    monkeypatch.setattr(time, "time", lambda: now)
+    chats = [{"username": "123@chatroom", "display_name": "Demo source group", "is_group": True}]
+    reader = _FakeReader([{"server_id": i, "create_time": now + i - 3} for i in (1, 2)], chats)
+    media = _FakeMedia(tmp_path / "image.png")
+    decoded = []
+    engine = _engine(tmp_path, decoder=lambda path: decoded.append(path.name))
+    cfg = _config(tmp_path, backfill_seconds=10)
+
+    def derive(resource_id, session, server_id):
+        path = tmp_path / (server_id + ".png")
+        if not path.exists():
+            raise FileNotFoundError("media still downloading")
+        return {"image_path": str(path)}
+
+    media.derive_image = derive
+
+    def restart():
+        return GroupJoinWatcher(reader, cfg, media_manager=media, engine=engine,
+                                state_path=tmp_path / "state.json")
+
+    (tmp_path / "2.png").write_bytes(b"ready")
+    watcher = restart()
+    first = watcher.evaluate_once()
+    assert watcher.has_pending_images
+    assert decoded == ["2.png"]
+    assert first["events"] == []
+    assert not (tmp_path / "events.jsonl").exists()
+    messages = reader.messages
+    start = now
+    if missing_page:
+        now += 3
+        for page in ([], messages[1:]):
+            reader.messages = page
+            watcher = restart()
+            assert watcher.evaluate_once()["events"] == []
+            assert watcher.has_pending_images
+        if delay == 5:
+            reader.messages = messages
+    now = start + delay
+    (tmp_path / "1.png").write_bytes(b"late")
+    watcher = restart()
+    second = watcher.evaluate_once()
+    assert not watcher.has_pending_images
+    assert reader.calls[-1][1]["since_time"] <= reader.messages[0]["create_time"]
+    if delay == 5:
+        assert decoded == ["2.png", "1.png"]
+        assert second["events"] == []
+    else:
+        assert decoded == ["2.png"]
+        assert [ev["status"] for ev in second["events"]] == ["image_unavailable"]
+        assert second["events"][0]["source_server_id"] == 1
+    reader.messages = messages
+    assert restart().evaluate_once()["scanned_images"] == 0
+
+
+def test_duplicate_shard_rows_share_one_image_deadline(tmp_path, monkeypatch):
+    start = int(time.time())
+    chats = [{"username": "123@chatroom", "display_name": "Demo source group", "is_group": True}]
+    rows = [
+        {"shard": shard, "local_id": 1, "server_id": 101, "create_time": start}
+        for shard in ("main", "other")
+    ]
+    reader = _FakeReader(rows, chats)
+    media = _FakeMedia(tmp_path / "ready.png")
+    calls = []
+
+    def derive(resource_id, session, server_id):
+        calls.append(server_id)
+        if server_id == "101":
+            raise FileNotFoundError("ambiguous image")
+        return {"image_path": str(media.image_path)}
+
+    media.derive_image = derive
+    watcher = GroupJoinWatcher(
+        reader, _config(tmp_path), media_manager=media,
+        engine=_engine(tmp_path, decoder=lambda path: None), state_path=tmp_path / "state.json",
+    )
+    now = start
+    monkeypatch.setattr(time, "time", lambda: now)
+    for elapsed in (0, 5, 55):
+        now = start + elapsed
+        assert watcher.evaluate_once()["events"] == []
+    now = start + 60
+    rows.append({"server_id": 102, "create_time": now})
+    result = watcher.evaluate_once()
+    assert [(e["status"], e["source_server_id"]) for e in result["events"]] == [("image_unavailable", 101)]
+    assert calls == ["101", "101", "101", "102"]
+    assert not watcher.has_pending_images
+    assert watcher.evaluate_once()["scanned_images"] == 0
+    assert reader.calls[-1][1]["since_time"] == start + 60
+
+
+def test_missing_file_after_image_resolution_is_not_retried(tmp_path):
+    chats = [{"username": "123@chatroom", "display_name": "Demo source group", "is_group": True}]
+    reader = _FakeReader([{"server_id": 1, "create_time": int(time.time())}], chats)
+
+    def failed_decoder(path):
+        raise FileNotFoundError("decoder not installed")
+
+    watcher = GroupJoinWatcher(reader, _config(tmp_path, backfill_seconds=10),
+                               media_manager=_FakeMedia(tmp_path / "fake.png"),
+                               engine=_engine(tmp_path, decoder=failed_decoder),
+                               state_path=tmp_path / "state.json")
+    assert watcher.evaluate_once()["events"][0]["status"] == "image_unavailable"
+    assert watcher.evaluate_once()["scanned_images"] == 0
+
+
 def test_watcher_ignores_non_group_images_and_reports_decoder_unavailable(tmp_path):
     image = tmp_path / "plain.png"
     image.write_bytes(b"fake")

@@ -591,11 +591,15 @@ def test_run_sync_watch_and_cli_core_only_status_file(tmp_path: Path):
     stop_event = threading.Event()
     cycles: List[str] = []
 
-    def _on_cycle(_sum, reason: str) -> None:
+    def _on_cycle(summary, reason: str) -> None:
         cycles.append(reason)
         if reason == "initial":
             initial_done.set()
-        elif reason in ("incremental", "fallback_core"):
+        elif reason in ("incremental", "fallback_core") and summary.synced:
+            # A late setup notification can wake the loop before the replacement.
+            with contextlib.closing(sqlite3.connect(dec_dir / "session" / "session.db")) as db:
+                if db.execute("SELECT id FROM t").fetchall() != [(2,)]:
+                    return
             inc_done.set()
             stop_event.set()
 
@@ -607,7 +611,7 @@ def test_run_sync_watch_and_cli_core_only_status_file(tmp_path: Path):
                 mgr,
                 core_only=True,
                 debounce_ms=50,
-                fallback_interval=0.25,
+                fallback_interval=60.0 if sys.platform == "win32" else 0.25,
                 status_file=status_file,
                 stop_event=stop_event,
                 on_cycle=_on_cycle,
@@ -621,19 +625,21 @@ def test_run_sync_watch_and_cli_core_only_status_file(tmp_path: Path):
         assert status_file.is_file()
         assert "ok (CLI exit 0)" in status_file.read_text(encoding="utf-8")
 
-        # Update session.db while watch loop is running
-        time.sleep(0.05)
-        generate_synthetic_encrypted_db(
+        # Publish a complete replacement so the watcher never sees a partial file.
+        replacement = generate_synthetic_encrypted_db(
             key,
             sql_script="CREATE TABLE t(id INT); INSERT INTO t VALUES(2);",
-            output_path=db_dir / "session" / "session.db",
+            output_path=tmp_path / "replacement.db",
         )
-        assert inc_done.wait(timeout=5.0), f"Watcher did not react; cycles={cycles}"
+        os.replace(replacement, db_dir / "session" / "session.db")
+        assert inc_done.wait(timeout=5.0), f"Updated session row was not synced; cycles={cycles}"
     finally:
         stop_event.set()
         th.join(timeout=5.0)
 
     assert "initial" in cycles
+    if sys.platform == "win32":
+        assert "incremental" in cycles  # The fallback is longer than the test timeout.
     assert any(c in ("incremental", "fallback_core") for c in cycles)
     assert len(out_box) == 1
     assert out_box[0].total == 1
@@ -885,6 +891,41 @@ def test_snapshot_clone_and_failure_cleanup(tmp_path):
         with patch.object(fs.os, "chmod", side_effect=PermissionError):
             assert not fs.clone_snapshot_fd(stream.fileno(), dst)
             assert not dst.exists()
+
+
+@pytest.mark.parametrize("failed", [0, 1])
+def test_run_sync_watch_idle_sweep_rechecks_media_without_replaying_cycle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failed: int
+):
+    stop = threading.Event()
+    events = []
+    elapsed = 0.0
+
+    def wait(timeout):
+        nonlocal elapsed
+        elapsed += timeout
+        if elapsed > 2:
+            stop.set()
+        return False
+
+    def sync_all(**kwargs):
+        events.append("sync")
+        return SyncSummary(total=1, up_to_date=1 - failed, failed=failed)
+
+    watcher = SimpleNamespace(is_event_driven=True, wait=wait, close=lambda: None)
+    manager = SimpleNamespace(config=SimpleNamespace(db_dir=tmp_path), sync_all=sync_all)
+    monkeypatch.setattr("chatvault_mcp.watcher.factory.create_watcher", lambda *a, **kw: watcher)
+    monkeypatch.setattr("chatvault_mcp.crypto.sync.time", SimpleNamespace(monotonic=lambda: elapsed))
+
+    run_sync_watch(
+        manager,
+        fallback_interval=2,
+        stop_event=stop,
+        on_cycle=lambda summary, reason: events.append(reason),
+        on_idle=lambda: events.append("idle"),
+    )
+
+    assert events == ["sync", "initial", "sync", "idle"]
 
 
 def test_run_sync_watch_starts_watcher_before_initial_and_syncs_non_core_events(
