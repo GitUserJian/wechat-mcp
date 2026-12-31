@@ -26,8 +26,9 @@ import xml.parsers.expat as expat
 from chatvault_mcp.db.doc_parser import safe_xml_fromstring
 
 from chatvault_mcp.db.decompress import clean_content
-from chatvault_mcp.db.emoticons import _extract_recorditem, _sanitize_pagepath
+from chatvault_mcp.db.emoticons import _extract_recorditem
 from chatvault_mcp.db.favorites import _strip_sensitive_url
+from chatvault_mcp.mini_program import extract_mini_program_info, is_mini_program_appmsg
 from chatvault_mcp.privacy import (
     CardPreview, ForwardPreview, MiniProgramPreview, NoticePreview, QuotePreview,
     _is_forward, is_forward_message, is_regular_message_shard, mini_program_sources,
@@ -399,6 +400,8 @@ def _format_mmreader_template(
         template_fields["actions"] = actions
     if text_content and not lines_list and not topline_dict:
         template_fields["text_content"] = text_content
+    if not template_fields:
+        return None
 
     parts: list[str] = []
     label = f"[模板消息] {card_title}" if card_title else "[模板消息]"
@@ -518,54 +521,72 @@ def _format_appmsg(
     des = _findtext_any(appmsg, "des")
     refermsg = appmsg.find("refermsg")
 
-    # 0. Service account / WeChat Pay mmreader template cards & multi-article pushes
+    # 0. Mini-program cards and service-account article lists take precedence over
+    # embedded template_header/template_detail, which are only a fallback.
+    if refermsg is None and not _is_forward(root) and is_mini_program_appmsg(root, sub_type):
+        info = extract_mini_program_info(root)
+        app_name = info.get("app_name", "")
+        label = title or des or "小程序"
+        prefix = f"[小程序:{app_name}]" if app_name else "[小程序]"
+        out = {
+            "text": _truncate_text(f"{prefix} {label}", max_chars),
+            "kind": "mini_program",
+            "is_compact_summary": True,
+        }
+        if title:
+            out["title"] = title
+        if app_name:
+            out["app_name"] = app_name
+        mp_meta: Dict[str, str] = {}
+        for key in ("app_name", "title", "description", "appid", "username", "pagepath"):
+            if info.get(key):
+                mp_meta[key] = info[key]
+        if mp_meta:
+            out["mini_program"] = mp_meta
+        return out
+
+    # 1. Service account / WeChat Pay mmreader template cards & multi-article pushes
     mmreader = None if is_regular_message_shard(shard) else appmsg.find("mmreader")
     if mmreader is not None and refermsg is None and app_type not in (19, 57, 62) and not _is_forward(root):
-        tpl = _format_mmreader_template(appmsg, mmreader, title, des)
-        if tpl is not None:
-            return tpl
         articles = _extract_mmreader_articles(mmreader)
-        if len(articles) >= 2:
-            entries_text = []
-            for idx, art in enumerate(articles, start=1):
-                t = art.get("title") or art.get("url") or "文章"
-                u = art.get("url")
-                entries_text.append(f"{idx}. {t} ({u})" if u else f"{idx}. {t}")
-            full_text = f"[图文 x{len(articles)}] " + " | ".join(entries_text)
+        if articles:
+            first = articles[0]
+            fallback_url = _safe_http_url(_findtext_any(appmsg, "url", "lowurl"))
+            if len(articles) > 1:
+                entries_text = []
+                for idx, art in enumerate(articles, start=1):
+                    t = art.get("title") or art.get("url") or "文章"
+                    u = art.get("url")
+                    entries_text.append(f"{idx}. {t} ({u})" if u else f"{idx}. {t}")
+                summary_text = f"[图文 x{len(articles)}] " + " | ".join(entries_text)
+            else:
+                art_title = first.get("title") or title or des or first.get("url") or "文章"
+                art_url = first.get("url") or fallback_url
+                art_des = first.get("digest") or des
+                parts = [f"[图文] {art_title}"]
+                if art_des and art_des != art_title:
+                    parts.append(f" — {_truncate_text(' '.join(art_des.split()), 120)}")
+                if art_url:
+                    parts.append(f" ({art_url})")
+                summary_text = _truncate_text("".join(parts), max_chars)
             out: Dict[str, Any] = {
-                "text": full_text,
+                "text": summary_text,
                 "kind": "article_list",
                 "is_compact_summary": True,
                 "articles": articles,
             }
-            first_title = articles[0].get("title") or title
-            first_url = articles[0].get("url")
+            first_title = first.get("title") or title
+            first_url = first.get("url") or (fallback_url if len(articles) == 1 else "")
             if first_title:
                 out["title"] = first_title
             if first_url:
                 out["url"] = first_url
             return out
-        if len(articles) == 1 and app_type in (4, 5):
-            art = articles[0]
-            art_title = art.get("title") or title or des or art.get("url") or "链接"
-            art_url = art.get("url") or _safe_http_url(_findtext_any(appmsg, "url", "lowurl"))
-            art_des = art.get("digest") or des
-            parts = [f"[链接] {art_title}"]
-            if art_des and art_des != art_title:
-                parts.append(f" — {_truncate_text(' '.join(art_des.split()), 120)}")
-            if art_url:
-                parts.append(f" ({art_url})")
-            out = {
-                "text": _truncate_text("".join(parts), max_chars),
-                "kind": "link",
-                "is_compact_summary": True,
-                "articles": articles,
-            }
-            if art_title:
-                out["title"] = art_title
-            if art_url:
-                out["url"] = art_url
-            return out
+        has_weappinfo = appmsg.find("weappinfo") is not None
+        if app_type not in (33, 36) and not has_weappinfo:
+            tpl = _format_mmreader_template(appmsg, mmreader, title, des)
+            if tpl is not None:
+                return tpl
 
     # 1. Quoted reply (never expose raw fromusr/chatusr wxid when displayname is absent)
     if app_type == 57 or refermsg is not None:
@@ -731,37 +752,6 @@ def _format_appmsg(
             out["title"] = title
         if safe_url:
             out["url"] = safe_url
-        return out
-
-    # 4. Mini-program
-    if app_type in (33, 36):
-        weapp = appmsg.find("weappinfo")
-        app_name = _findtext_any(appmsg, "weappinfo/sourcedisplayname", "sourcedisplayname", "appname")
-        weapp_appid = _findtext_any(weapp, "appid") if weapp is not None else ""
-        weapp_pagepath = _sanitize_pagepath(_findtext_any(weapp, "pagepath") if weapp is not None else "")
-        weapp_username = _findtext_any(weapp, "username") if weapp is not None else ""
-        label = title or des or "小程序"
-        prefix = f"[小程序:{app_name}]" if app_name else "[小程序]"
-        out = {
-            "text": _truncate_text(f"{prefix} {label}", max_chars),
-            "kind": "mini_program",
-            "is_compact_summary": True,
-        }
-        if title:
-            out["title"] = title
-        if app_name:
-            out["app_name"] = app_name
-        mp_meta: Dict[str, str] = {}
-        if app_name:
-            mp_meta["app_name"] = app_name
-        if weapp_appid:
-            mp_meta["appid"] = weapp_appid
-        if weapp_pagepath:
-            mp_meta["pagepath"] = weapp_pagepath
-        if weapp_username:
-            mp_meta["username"] = weapp_username
-        if mp_meta:
-            out["mini_program"] = mp_meta
         return out
 
     # 5. Merged forward chat history

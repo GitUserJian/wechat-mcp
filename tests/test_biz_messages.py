@@ -34,6 +34,7 @@ from chatvault_mcp.db.reader import HistoryReader
 from chatvault_mcp.db.relationships import RelationshipAnalyzer
 from chatvault_mcp.db.shards import ShardManager, md5_table
 from chatvault_mcp.db.timeline import TimelineReader
+from chatvault_mcp.env import include_biz_messages
 from chatvault_mcp.mcp.server import create_mcp_server
 from chatvault_mcp.mcp.spotlighting import apply_spotlighting
 from chatvault_mcp.privacy import PrivacyPolicy, redact_message
@@ -118,11 +119,131 @@ _MULTI_ARTICLE_XML = """<msg>
 </msg>"""
 
 
+_COMBINED_TEMPLATE_ARTICLE_XML = """<msg>
+<appmsg appid="" sdkver="0">
+  <title>Weekly Digest #1</title>
+  <des>Top stories</des>
+  <type>5</type>
+  <mmreader>
+    <template_header>
+      <title>Weekly Digest #1</title>
+      <display_name>Tech Weekly</display_name>
+      <first_data>Top stories</first_data>
+      <pub_time>1733300100</pub_time>
+    </template_header>
+    <template_detail>
+      <line_content>
+        <topline>
+          <key><word>Issue</word></key>
+          <value><word>#1</word></value>
+        </topline>
+        <lines>
+          <line>
+            <key><word>Merchant</word></key>
+            <value><word>Demo Print Shop</word></value>
+          </line>
+        </lines>
+      </line_content>
+    </template_detail>
+    <category type="20" count="2">
+      <item>
+        <title>Combined Story Alpha</title>
+        <url>https://mp.weixin.qq.com/s?__biz=MzA1&amp;mid=200&amp;idx=1&amp;sn=abc&amp;chksm=DROP&amp;pass_ticket=SECRET</url>
+        <digest>Alpha summary</digest>
+        <author>Editor A</author>
+        <pub_time>1733300100</pub_time>
+      </item>
+      <item>
+        <title>Combined Story Beta</title>
+        <url>https://example.org/beta?token=LEAK</url>
+        <digest>Beta summary</digest>
+      </item>
+    </category>
+  </mmreader>
+</appmsg>
+</msg>"""
+
+
+_COMBINED_SINGLE_ARTICLE_XML = """<msg>
+<appmsg appid="" sdkver="0">
+  <title>Single Story</title>
+  <des>Single summary</des>
+  <type>5</type>
+  <mmreader>
+    <template_header>
+      <title>Single Story</title>
+      <display_name>Tech Weekly</display_name>
+      <first_data>One story</first_data>
+    </template_header>
+    <template_detail>
+      <text_content>Read the single story</text_content>
+    </template_detail>
+    <category type="20" count="1">
+      <item>
+        <title>Single Combined Story</title>
+        <url>https://mp.weixin.qq.com/s?__biz=MzA1&amp;mid=201&amp;idx=1&amp;sn=single&amp;chksm=DROP2&amp;pass_ticket=SECRET</url>
+        <digest>Single digest</digest>
+        <author>Editor B</author>
+      </item>
+    </category>
+  </mmreader>
+</appmsg>
+</msg>"""
+
+
+_COMBINED_MINI_PROGRAM_XML = """<msg>
+<appmsg appid="" sdkver="0">
+  <title>Card Title</title>
+  <des>Mini program notice</des>
+  <type>33</type>
+  <weappinfo>
+    <appid>wx_demo_appid</appid>
+    <username>gh_demo_app@app</username>
+    <sourcedisplayname>Demo Mini</sourcedisplayname>
+    <pagepath>pages/mini/detail?token=LEAK</pagepath>
+  </weappinfo>
+  <mmreader>
+    <template_header>
+      <title>Card Title</title>
+      <display_name>Pay Service</display_name>
+      <first_data>Open mini program</first_data>
+    </template_header>
+    <template_detail>
+      <text_content>Open Demo Mini</text_content>
+    </template_detail>
+  </mmreader>
+</appmsg>
+</msg>"""
+
+
 @pytest.fixture(autouse=True)
-def enable_biz(monkeypatch, tmp_path):
+def isolate_biz_env(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("CHATVAULT_INCLUDE_BIZ_MESSAGES", "1")
+    monkeypatch.delenv("CHATVAULT_INCLUDE_BIZ_MESSAGES", raising=False)
+    monkeypatch.delenv("WECHAT_INCLUDE_BIZ_MESSAGES", raising=False)
     monkeypatch.setenv("CHATVAULT_MCP_AUTO_SYNC", "0")
+
+
+@pytest.mark.parametrize("value", [None, "", "1", "true", "TRUE", "on", "yes", "unexpected"])
+def test_include_biz_messages_defaults_enabled(value):
+    env = {} if value is None else {"CHATVAULT_INCLUDE_BIZ_MESSAGES": value}
+    assert include_biz_messages(env=env) is True
+
+
+@pytest.mark.parametrize("value", ["0", "false", "FALSE", "off", " no "])
+def test_include_biz_messages_explicit_off(value):
+    assert include_biz_messages(env={"CHATVAULT_INCLUDE_BIZ_MESSAGES": value}) is False
+
+
+def test_include_biz_messages_legacy_alias_and_primary_override():
+    assert include_biz_messages(env={"WECHAT_INCLUDE_BIZ_MESSAGES": "0"}) is False
+    assert include_biz_messages(env={"WECHAT_INCLUDE_BIZ_MESSAGES": "1"}) is True
+    assert include_biz_messages(
+        env={"CHATVAULT_INCLUDE_BIZ_MESSAGES": "on", "WECHAT_INCLUDE_BIZ_MESSAGES": "0"}
+    ) is True
+    assert include_biz_messages(
+        env={"CHATVAULT_INCLUDE_BIZ_MESSAGES": "off", "WECHAT_INCLUDE_BIZ_MESSAGES": "1"}
+    ) is False
 
 
 def _build_biz_env(tmp_path: Path) -> Path:
@@ -148,7 +269,7 @@ def _build_biz_env(tmp_path: Path) -> Path:
             "CREATE TABLE SessionTable(username TEXT PRIMARY KEY, type INTEGER, unread_count INTEGER, summary TEXT, last_timestamp INTEGER, last_msg_sender TEXT);"
         )
         db.execute("INSERT INTO SessionTable VALUES('wxid_alice', 1, 0, 'hi', 1733300200, 'wxid_alice');")
-        db.execute("INSERT INTO SessionTable VALUES('gh_pay_demo', 0, 0, 'Payment Receipt', 1733300000, 'gh_pay_demo');")
+        db.execute("INSERT INTO SessionTable VALUES('gh_pay_demo', 0, 1, 'Payment Receipt', 1733300000, 'gh_pay_demo');")
         db.commit()
 
     t_alice = md5_table("wxid_alice")
@@ -271,7 +392,138 @@ def test_format_mmreader_template_and_multi_article():
     assert "Event Preview #3" in arts["text"]
 
 
-def test_sync_classifies_biz_message_as_core_message(tmp_path: Path):
+def test_mmreader_article_entries_precede_template_nodes():
+    multi = format_message_for_agent(_COMBINED_TEMPLATE_ARTICLE_XML, 49, 5, shard="biz_0")
+    assert multi["kind"] == "article_list"
+    assert "template_fields" not in multi
+    assert [a["title"] for a in multi["articles"]] == [
+        "Combined Story Alpha",
+        "Combined Story Beta",
+    ]
+    assert multi["title"] == "Combined Story Alpha"
+    assert multi["url"] == multi["articles"][0]["url"]
+    assert "__biz=MzA1" in multi["articles"][0]["url"]
+    assert "chksm" not in multi["articles"][0]["url"]
+    assert "pass_ticket" not in multi["articles"][0]["url"]
+    assert "token=LEAK" not in multi["articles"][1]["url"]
+    assert "[图文 x2]" in multi["text"]
+    assert "Combined Story Alpha" in multi["text"]
+    assert "Combined Story Beta" in multi["text"]
+
+    single = format_message_for_agent(_COMBINED_SINGLE_ARTICLE_XML, 49, 5, shard="biz_0")
+    assert single["kind"] == "article_list"
+    assert "template_fields" not in single
+    assert len(single["articles"]) == 1
+    assert single["articles"][0]["title"] == "Single Combined Story"
+    assert single["articles"][0]["digest"] == "Single digest"
+    assert single["title"] == "Single Combined Story"
+    assert single["url"] == single["articles"][0]["url"]
+    assert "pass_ticket" not in single["url"]
+    assert "chksm" not in single["url"]
+    assert "[图文] Single Combined Story" in single["text"]
+    assert "Single digest" in single["text"]
+
+    empty_category = _PAY_TEMPLATE_XML.replace(
+        "<mmreader>", '<mmreader><category type="20" count="0" />', 1
+    )
+    tpl = format_message_for_agent(empty_category, 49, 5, shard="biz_0")
+    assert tpl["kind"] == "template_card"
+    assert tpl["template_fields"]["fields"]["Amount"] == "¥18.50"
+
+
+def test_mmreader_mini_program_precedes_template_nodes():
+    fmt = format_message_for_agent(_COMBINED_MINI_PROGRAM_XML, 49, 33, shard="biz_0")
+    assert fmt["kind"] == "mini_program"
+    assert "template_fields" not in fmt
+    assert fmt["title"] == "Card Title"
+    assert fmt["app_name"] == "Demo Mini"
+    assert fmt["mini_program"] == {
+        "app_name": "Demo Mini",
+        "appid": "wx_demo_appid",
+        "description": "Mini program notice",
+        "pagepath": "pages/mini/detail",
+        "title": "Card Title",
+        "username": "gh_demo_app@app",
+    }
+    assert fmt["text"] == "[小程序:Demo Mini] Card Title"
+    assert "LEAK" not in str(fmt)
+
+
+def test_combined_article_card_reader_and_hide_list(tmp_path, monkeypatch):
+    root = _build_biz_env(tmp_path)
+    with contextlib.closing(sqlite3.connect(root / "message/biz_message_0.db")) as db, db:
+        db.execute(
+            f'INSERT INTO "{md5_table("gh_news_demo")}" VALUES(?, ?, ?, ?, 2, ?, 2, "", ?, NULL, 0, 0);',
+            (2, 3002, (5 << 32) | 49, 2, 1733300200, _COMBINED_TEMPLATE_ARTICLE_XML),
+        )
+    monkeypatch.setenv("CHATVAULT_EXCLUDED_CONTACTS", "unrelated")
+    with HistoryReader(root) as reader:
+        msg = next(
+            m
+            for m in reader.get_messages("gh_news_demo", compact=True)["messages"]
+            if m["server_id"] == 3002
+        )
+        assert msg["content_kind"] == "article_list"
+        assert "template_fields" not in msg
+        assert [a["title"] for a in msg["articles"]] == [
+            "Combined Story Alpha",
+            "Combined Story Beta",
+        ]
+        hit = reader.search_messages("Combined Story Alpha", compact=True)[0]
+        assert hit["content_kind"] == "article_list"
+        assert len(hit["articles"]) == 2
+        timeline = TimelineReader(reader, PrivacyPolicy.from_env_and_config()).query_timeline(
+            query="Combined Story Alpha"
+        )
+        assert timeline["count"] == 1
+        mcp = create_mcp_server(reader=reader, read_only=True, core_only=True)
+        visible = mcp.call_tool_sync(
+            "wechat_core_search_all", {"query": "Combined Story Alpha", "compact": True}
+        )
+        assert visible["matches"] == 1
+
+    monkeypatch.setenv("CHATVAULT_EXCLUDED_CONTACTS", "Demo Print Shop")
+    with HistoryReader(root) as reader:
+        policy = PrivacyPolicy.from_env_and_config()
+        assert TimelineReader(reader, policy).query_timeline(query="Combined Story Alpha")["count"] == 0
+        mcp = create_mcp_server(reader=reader, read_only=True, core_only=True)
+        hidden = mcp.call_tool_sync(
+            "wechat_core_search_all", {"query": "Combined Story Alpha", "compact": True}
+        )
+        assert hidden["matches"] == 0
+
+
+def test_biz_missing_session_row_and_contact_display_fallback(tmp_path):
+    root = _build_biz_env(tmp_path)
+    # gh_news_demo has a biz message table but no SessionTable row.
+    with HistoryReader(root) as reader:
+        info = reader.resolve_table_info(md5_table("gh_news_demo"))
+        assert (info["session"], info["chat_name"]) == ("gh_news_demo", "Tech Weekly")
+        hit = reader.search_messages("Deep Dive", compact=True)[0]
+        assert (hit["session"], hit["chat_name"]) == ("gh_news_demo", "Tech Weekly")
+
+    with contextlib.closing(sqlite3.connect(root / "contact/contact.db")) as db, db:
+        db.execute("UPDATE contact SET remark='', nick_name='', alias='' WHERE username='gh_news_demo'")
+    with HistoryReader(root) as reader:
+        info = reader.resolve_table_info(md5_table("gh_news_demo"))
+        assert (info["session"], info["chat_name"]) == ("gh_news_demo", "gh_news_demo")
+        hit = reader.search_messages("Deep Dive", compact=True)[0]
+        assert (hit["session"], hit["chat_name"]) == ("gh_news_demo", "gh_news_demo")
+        assert (hit["sender_wxid"], hit["sender"]) == ("gh_news_demo", "gh_news_demo")
+
+    with contextlib.closing(sqlite3.connect(root / "contact/contact.db")) as db, db:
+        db.execute("DELETE FROM contact WHERE username='gh_news_demo'")
+    with HistoryReader(root) as reader:
+        info = reader.resolve_table_info(md5_table("gh_news_demo"))
+        assert (info["session"], info["chat_name"]) == ("gh_news_demo", "gh_news_demo")
+        hit = reader.search_messages("Deep Dive", compact=True)[0]
+        assert (hit["session"], hit["chat_name"]) == ("gh_news_demo", "gh_news_demo")
+        assert (hit["sender_wxid"], hit["sender"]) == ("gh_news_demo", "gh_news_demo")
+        msg = reader.get_messages("gh_news_demo")["messages"][0]
+        assert (msg["sender_wxid"], msg["sender"]) == ("gh_news_demo", "gh_news_demo")
+
+
+def test_sync_classifies_biz_message_as_core_message(tmp_path: Path, monkeypatch):
     db_dir = tmp_path / "db_storage"
     msg_dir = db_dir / "message"
     msg_dir.mkdir(parents=True)
@@ -301,19 +553,128 @@ def test_sync_classifies_biz_message_as_core_message(tmp_path: Path):
     assert "message/biz_message_0.db" in core_entries
     assert "message/media_0.db" not in core_entries
 
+    monkeypatch.setenv("CHATVAULT_INCLUDE_BIZ_MESSAGES", "0")
+    off_entries = DatabaseCatalog(db_dir).scan()
+    assert off_entries["message/biz_message_0.db"].category == DatabaseCategory.MEDIA
+    assert "message/biz_message_0.db" not in mgr._scan_core_entries()
 
-def test_biz_opt_in_and_relationships(tmp_path, monkeypatch):
+    monkeypatch.setenv("CHATVAULT_INCLUDE_BIZ_MESSAGES", "on")
+    on_entries = DatabaseCatalog(db_dir).scan()
+    assert on_entries["message/biz_message_0.db"].category == DatabaseCategory.CORE_MESSAGE
+    assert "message/biz_message_0.db" in mgr._scan_core_entries()
+
+
+def test_biz_default_enabled_for_reader_and_watcher(tmp_path, monkeypatch):
+    from chatvault_mcp.watcher.base import PollingWatcher
+
     root = _build_biz_env(tmp_path)
-    monkeypatch.delenv("CHATVAULT_INCLUDE_BIZ_MESSAGES")
     with HistoryReader(root) as reader:
-        assert reader.get_stats()["messages"] == 1
-        assert reader.search_messages("Demo Print Shop") == []
-        assert "biz_0" not in reader.sender.snapshot_name2id()
-        assert DatabaseCatalog(root).scan()["message/biz_message_0.db"].category == DatabaseCategory.MEDIA
-    monkeypatch.setenv("CHATVAULT_INCLUDE_BIZ_MESSAGES", "1")
+        assert [p.name for p in reader.shards.discover_shards()] == [
+            "message_0.db",
+            "biz_message_0.db",
+        ]
+        assert "biz_0" in reader.shards.attached_labels()
+    with PollingWatcher(root, auto_rescan=True) as watch:
+        assert (root / "message/biz_message_0.db").resolve() in watch.watches
+        assert watch._is_db_name("biz_message_0.db-wal")
+
+    monkeypatch.setenv("CHATVAULT_INCLUDE_BIZ_MESSAGES", "false")
+    with HistoryReader(root) as reader:
+        assert [p.name for p in reader.shards.discover_shards()] == ["message_0.db"]
+        assert "biz_0" not in reader.shards.attached_labels()
+    with PollingWatcher(root, auto_rescan=True) as watch:
+        assert (root / "message/biz_message_0.db").resolve() not in watch.watches
+        assert not watch._is_db_name("biz_message_0.db-wal")
+
+    monkeypatch.setenv("CHATVAULT_INCLUDE_BIZ_MESSAGES", "true")
+    with HistoryReader(root) as reader:
+        assert [p.name for p in reader.shards.discover_shards()] == [
+            "message_0.db",
+            "biz_message_0.db",
+        ]
+    with PollingWatcher(root, auto_rescan=True) as watch:
+        assert watch._is_db_name("biz_message_0.db")
+
+
+def test_biz_default_on_explicit_off_and_on_override(tmp_path, monkeypatch):
+    root = _build_biz_env(tmp_path)
     with HistoryReader(root) as reader:
         assert reader.get_stats()["messages"] == 3
+        assert reader.search_messages("Demo Print Shop")[0]["session"] == "gh_pay_demo"
+        assert "biz_0" in reader.sender.snapshot_name2id()
+        assert DatabaseCatalog(root).scan()["message/biz_message_0.db"].category == DatabaseCategory.CORE_MESSAGE
         assert RelationshipAnalyzer(reader)._snapshot_shard_inventory()[1] == {md5_table("wxid_alice")}
+
+    for value in ("0", "false", "off"):
+        monkeypatch.setenv("CHATVAULT_INCLUDE_BIZ_MESSAGES", value)
+        with HistoryReader(root) as reader:
+            assert reader.get_stats()["messages"] == 1
+            assert reader.search_messages("Demo Print Shop") == []
+            assert "biz_0" not in reader.sender.snapshot_name2id()
+            assert DatabaseCatalog(root).scan()["message/biz_message_0.db"].category == DatabaseCategory.MEDIA
+            assert RelationshipAnalyzer(reader)._snapshot_shard_inventory()[1] == {md5_table("wxid_alice")}
+
+    for value in ("1", "true", "on"):
+        monkeypatch.setenv("CHATVAULT_INCLUDE_BIZ_MESSAGES", value)
+        with HistoryReader(root) as reader:
+            assert reader.get_stats()["messages"] == 3
+            assert reader.search_messages("Demo Print Shop")[0]["session"] == "gh_pay_demo"
+            assert "biz_0" in reader.sender.snapshot_name2id()
+
+
+def test_biz_default_paths_unread_preview_stats_timeline_and_interfaces(tmp_path, monkeypatch):
+    root = _build_biz_env(tmp_path)
+    with HistoryReader(root) as reader, authenticated_api_client(
+        create_api_app(reader=reader, api_token=TEST_API_TOKEN)
+    ) as client:
+        mcp = create_mcp_server(reader=reader, read_only=True, core_only=True)
+        assert mcp.call_tool_sync("wechat_core_stats", {})["messages"] == 3
+        assert client.get("/api/stats").json()["messages"] == 3
+
+        unread = mcp.call_tool_sync("wechat_core_unread", {"preview_messages": 1, "compact": True})
+        pay_session = next(s for s in unread["unread_sessions"] if s["username"] == "gh_pay_demo")
+        assert pay_session["recent_messages"][0]["shard"] == "biz_0"
+        assert pay_session["recent_messages"][0]["content_kind"] == "template_card"
+        api_unread = client.get("/api/unread", params={"preview_messages": 1}).json()
+        api_session = next(s for s in api_unread["sessions"] if s["username"] == "gh_pay_demo")
+        assert api_session["recent_messages"][0]["shard"] == "biz_0"
+
+        timeline = TimelineReader(reader).query_timeline(session="gh_pay_demo")
+        assert [m["shard"] for m in timeline["messages"]] == ["biz_0"]
+
+    cli = CliRunner().invoke(
+        main, ["timeline", "--db-dir", str(root), "--query", "Demo Print Shop", "--json"]
+    )
+    assert cli.exit_code == 0, cli.output
+    payload = json.loads(cli.output)
+    assert [m["shard"] for m in payload["messages"]] == ["biz_0"]
+
+    monkeypatch.setenv("CHATVAULT_INCLUDE_BIZ_MESSAGES", "off")
+    with HistoryReader(root) as reader, authenticated_api_client(
+        create_api_app(reader=reader, api_token=TEST_API_TOKEN)
+    ) as client:
+        mcp = create_mcp_server(reader=reader, read_only=True, core_only=True)
+        assert mcp.call_tool_sync("wechat_core_stats", {})["messages"] == 1
+        assert client.get("/api/stats").json()["messages"] == 1
+        unread = mcp.call_tool_sync("wechat_core_unread", {"preview_messages": 1, "compact": True})
+        assert all(
+            m.get("shard") != "biz_0"
+            for session in unread["unread_sessions"]
+            for m in session.get("recent_messages", [])
+        )
+        api_unread = client.get("/api/unread", params={"preview_messages": 1}).json()
+        assert all(
+            m.get("shard") != "biz_0"
+            for session in api_unread["sessions"]
+            for m in session.get("recent_messages", [])
+        )
+        assert TimelineReader(reader).query_timeline(session="gh_pay_demo")["count"] == 0
+
+    cli = CliRunner().invoke(
+        main, ["timeline", "--db-dir", str(root), "--query", "Demo Print Shop", "--json"]
+    )
+    assert cli.exit_code == 0, cli.output
+    assert json.loads(cli.output)["count"] == 0
 
 
 def test_biz_backfill_and_cache(tmp_path):
@@ -484,8 +845,7 @@ def test_legacy_biz_layout_does_not_break_other_shards(tmp_path):
 def test_regular_shares_keep_legacy_visibility_and_compact_fields(tmp_path, monkeypatch, number):
     from chatvault_mcp.privacy_scope import filter_index_hit
 
-    monkeypatch.delenv("CHATVAULT_INCLUDE_BIZ_MESSAGES")
-    monkeypatch.delenv("WECHAT_INCLUDE_BIZ_MESSAGES", raising=False)
+    monkeypatch.setenv("CHATVAULT_INCLUDE_BIZ_MESSAGES", "0")
     monkeypatch.setenv("CHATVAULT_EXCLUDED_CONTACTS", "Weekly,Merchant")
     root = _build_biz_env(tmp_path)
     path = root / "message/message_0.db"
