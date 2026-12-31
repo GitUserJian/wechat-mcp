@@ -27,9 +27,9 @@ Open **review/index.html** in a browser offline. The static page needs no instal
 
 Use an exact session ID. Both bounds are optional and inclusive. Dates without a zone use local time, with date-only values at midnight. With no bounds the whole visible snapshot session is selected, excluding separate recall archives. Narrow the range if it exceeds 5,000 messages, 16 MiB of manifest or 128 MiB of copied files. Individual reads are capped at 50 MiB. See [input selection](CONFIG.md#portable-archive-inputs).
 
-Choose a new directory under an existing parent. Export creates the directory with mode `0700` and files with mode `0600`. On the receiving machine, the user running verification must own the directory and files, with no group or other access. Text is filtered and redacted but **copied bytes are unredacted and the archive is unencrypted**. Protect it in transit.
+**Windows is unsupported for both export and verification.** Both commands require POSIX owner-only permissions. Export creates the directory with mode `0700` and files with mode `0600`. On the receiving machine, the user running verification must own the directory and files, with no group or other access. Preserve permissions when copying.
 
-Verification checks `manifest.json`, regenerates the expected page, and compares file hashes. It rejects unsafe links, extra entries and changed files with nonzero exit status. A successful check validates the copy, including any documented gaps. It cannot authenticate a maliciously replaced bundle. Open only trusted copies. No downloads, recovery or write-back occur.
+Text is filtered and redacted but **copied bytes are unredacted and the archive is unencrypted**. Protect it in transit. Verification checks `manifest.json`, regenerates the expected page, and compares file hashes. It rejects unsafe links, extra entries and changed files with nonzero exit status. A successful check validates the copy, including any documented gaps. It cannot authenticate a maliciously replaced bundle. Open only trusted copies. No downloads, recovery or write-back occur.
 
 ## Try a local export
 
